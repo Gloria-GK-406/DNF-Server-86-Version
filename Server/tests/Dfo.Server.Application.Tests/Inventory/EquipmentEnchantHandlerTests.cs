@@ -1,10 +1,14 @@
 using System.Runtime.CompilerServices;
 using Dfo.Server.Abstractions.Content;
+using Dfo.Server.Abstractions.Inventory;
+using Dfo.Server.Abstractions.Persistence;
+using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Application.Inventory;
 using Dfo.Server.Data.Game;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.World;
 using Dfo.Server.Protocol.Game.EnchantByBead;
+using Dfo.Server.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -48,16 +52,19 @@ public sealed class EquipmentEnchantHandlerTests
     }
 
     [Fact]
-    public async Task Pet_target_rejected_without_debit()
+    public async Task Pet_target_enchant_commits_the_card_and_debits_the_bead()
     {
         using var shop = Fixture();
-        await shop.SeedCore(12, Piece(), InventoryContainerType.Equipment);
+        await shop.SeedCore(140, Piece(), InventoryContainerType.Pet);
         await shop.Seed(121, 1000, 2, 3);
-        await Send(shop, 7, targetList: InventoryContainerType.Pet);
-        var rejection = Assert.Single(shop.Sender.Messages.OfType<EnchantByBeadResponse>());
-        Assert.False(rejection.Success);
-        Assert.Equal((byte)0x13, rejection.ErrorCode);
-        Assert.Equal(2, shop.Count(1000));
+
+        await Send(shop, 7, targetSlot: 140, targetList: InventoryContainerType.Pet);
+
+        var response = Assert.Single(shop.Sender.Messages.OfType<EnchantByBeadResponse>());
+        Assert.True(response.Success);
+        Assert.Equal(InventoryContainerType.Pet, response.TargetList);
+        Assert.Equal(140, response.TargetSlot);
+        Assert.Equal(1, shop.Count(1000));
     }
 
     [Fact]
@@ -226,8 +233,19 @@ public sealed class EquipmentEnchantHandlerTests
         Assert.Equal(1, shop.Count(1000));
     }
 
-    private static ShopFixture Fixture() => new(services =>
-        services.AddSingleton<IEquipmentEnchantContentSource>(new Content()));
+    private static ShopFixture Fixture()
+    {
+        var shop = new ShopFixture(services =>
+            services.AddSingleton<IEquipmentEnchantContentSource>(new Content()));
+        TestGameplay.Run(shop.Services, () => shop.Services.GetRequiredService<ICharacterContainerDomainService>().Register(
+            shop.Session.CharacterId,
+            new PersistentItemContainer(ContainerId.ForCharacter(shop.Session.CharacterId, InventoryContainerType.Pet),
+                new(InventoryContainerType.Pet, 0), shop.Services.GetRequiredService<IItemDomainStore>(),
+                shop.Services.GetRequiredService<IDomainTransactionAccessor>(),
+                shop.Services.GetRequiredService<IItemPlacementRuleService>(),
+                shop.Services.GetRequiredService<IItemSlotRuleService>())));
+        return shop;
+    }
 
     private static InventoryItemCoreState Piece() =>
         StackableItemCore.Create(1, 3000, 1234) with { Durability = 45 };

@@ -89,16 +89,21 @@ public sealed class EquipmentEnchantDomainTests
     }
 
     [Fact]
-    public async Task Pet_target_is_rejected_without_spending()
+    public async Task Pet_equipment_target_commits_the_card_and_spends_the_bead()
     {
         await TestGameplay.RunAsync(async () =>
         {
             using var shop = Fixture();
-            await shop.SeedCore(9, Piece());
+            var target = Piece() with { EnchantCardId = 42 };
+            await shop.SeedCore(140, target, InventoryContainerType.Pet);
             await shop.Seed(121, 1000, 2, 3);
-            var result = await Enchant(shop, new(BusinessInventorySpace.WornCreature, 0));
-            Assert.Equal(EquipmentEnchantRejection.InvalidRequest, result.Rejection);
-            Assert.Equal(2, shop.Count(1000));
+
+            var result = await Enchant(shop, new(BusinessInventorySpace.CreatureEquipment, 0));
+
+            Assert.Equal(EquipmentEnchantRejection.None, result.Rejection);
+            Assert.Equal(target with { EnchantCardId = 3600 },
+                await Read(shop, new(BusinessInventorySpace.CreatureEquipment, 0)));
+            Assert.Equal(1, shop.Count(1000));
         });
     }
 
@@ -177,11 +182,22 @@ public sealed class EquipmentEnchantDomainTests
         });
     }
 
-    private static ShopFixture Fixture() => new(services =>
+    private static ShopFixture Fixture()
     {
-        services.AddSingleton<IEquipmentEnchantContentSource>(new Content());
-        services.AddSingleton<IEquipmentEnchantDomainService, EquipmentEnchantDomainService>();
-    });
+        var shop = new ShopFixture(services =>
+        {
+            services.AddSingleton<IEquipmentEnchantContentSource>(new Content());
+            services.AddSingleton<IEquipmentEnchantDomainService, EquipmentEnchantDomainService>();
+        });
+        TestGameplay.Run(shop.Services, () => shop.Services.GetRequiredService<ICharacterContainerDomainService>().Register(
+            shop.Session.CharacterId,
+            new PersistentItemContainer(ContainerId.ForCharacter(shop.Session.CharacterId, InventoryContainerType.Pet),
+                new(InventoryContainerType.Pet, 0), shop.Services.GetRequiredService<IItemDomainStore>(),
+                shop.Services.GetRequiredService<IDomainTransactionAccessor>(),
+                shop.Services.GetRequiredService<IItemPlacementRuleService>(),
+                shop.Services.GetRequiredService<IItemSlotRuleService>())));
+        return shop;
+    }
 
     private static InventoryItemCoreState Piece() => StackableItemCore.Create(1, 3000, 1234)
         with { Durability = 45 };

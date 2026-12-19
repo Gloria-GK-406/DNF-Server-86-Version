@@ -61,7 +61,7 @@ updated: 2026-12-13
   - 就职通过四条专属任务（`[job change quest] 20`、`[reward type] [expert job]`）完成并初始化；放弃走 `CMD 0x00EF`（空请求）。
   - 配方学习复用设计图道具使用入口；生产走 `CMD 0x00EE`；装备提取走 `CMD 0x01A0`。
   - 摊位创建 / 进入 / 关闭走 `CMD 0x0257` / `0x0258` / `0x0259`；分解机使用 / 维修 / 升级走 `CMD 0x00EB` / `0x00EC` / `0x00F0`；附魔摊位附魔 / 维修走 `CMD 0x025A` / `0x0264`。
-  - NPC/便携分解继续由 `CMD 0x001A` 承接，普通宝珠上装继续由 `CMD 0x0110` 承接。
+  - NPC/便携分解继续由 `CMD 0x001A` 承接，普通宝珠上装继续由 `CMD 0x0110` 承接；`0x0110` 的 `TargetList=Pet` 分支接受宠物装备目标，使用同一宝珠规则并直接写回宠物装备 core。
 - **史诗图鉴制作**：
   - 点击图鉴装备制作发送 `CMD 0x0313`（4 字节小端 `u32 equipmentId`，不携带配方或材料数量）。
   - 必须在活动世界会话与显式写事务内执行，校验目标装备存在于 `etc/epicpieceinfo.etc` 且输出为普通装备（`PremiumType == 0`、`ItemWorldClass.Equipment`、目标空间 `CarriedEquipment`）。

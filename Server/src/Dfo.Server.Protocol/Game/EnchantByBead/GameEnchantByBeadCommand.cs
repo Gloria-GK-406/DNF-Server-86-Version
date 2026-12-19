@@ -39,7 +39,7 @@ public sealed class GameEnchantByBeadCommandHandler(
             await Reject(command.Dispatch, ct, 0x11).ConfigureAwait(false);
             return new(EquipmentEnchantRejection.InvalidRequest);
         }
-        if (request.TargetList is not (InventoryContainerType.Main or InventoryContainerType.Equipment)
+        if (request.TargetList is not (InventoryContainerType.Main or InventoryContainerType.Equipment or InventoryContainerType.Pet)
             || request.TargetSlot < 0
             || !onlineUsers.TryGetByConnection(command.Dispatch.Connection.ConnectionId, out var online)
             || online is null)
