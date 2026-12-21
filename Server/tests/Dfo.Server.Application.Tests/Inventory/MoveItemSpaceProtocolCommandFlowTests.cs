@@ -58,7 +58,9 @@ public sealed class MoveItemSpaceProtocolCommandFlowTests(ITestOutputHelper outp
         if(mode=="reverse"){Assert.Equal(7,SlotCount(f,0,65));Assert.Equal(0,SlotCount(f,0,3));}
         if(mode=="identical"){Assert.NotEqual(firstUID,secondUID);Assert.Equal(secondUID,f.Scalar("SELECT core_uid FROM item_slots WHERE list_type=0 AND slot_index=9"));Assert.Equal(firstUID,f.Scalar("SELECT core_uid FROM item_slots WHERE list_type=0 AND slot_index=10"));}
         if(mode is "wear" or "takeoff")Assert.Equal(3,Assert.Single(f.Sender.Outbound.Explicits).Delivery.RequiredDirectMessages.Count);
-        if(mode is "personal" or "account" or "shared")Assert.Equal(3,Assert.Single(f.Sender.Outbound.Explicits).Delivery.RequiredDirectMessages.Count);
+        // A cargo split into the named empty slot is left to the client's local move; a shared material keeps both snapshots (#197).
+        if(mode is "personal" or "account")Assert.IsType<MoveItemSpaceResponse>(Assert.Single(Assert.Single(f.Sender.Outbound.Explicits).Delivery.RequiredDirectMessages));
+        if(mode=="shared")Assert.Equal(3,Assert.Single(f.Sender.Outbound.Explicits).Delivery.RequiredDirectMessages.Count);
         Assert.Same(f.Connection,Assert.Single(f.Sender.Outbound.Entries).Connection);AssertNoLedger(f);
         Write("success",new{mode,length,before,after=await Assets(f),attempts=Attempts(t),postReads=t.PostReads,inputs=t.Inputs,frames=Frames(f)});
     }

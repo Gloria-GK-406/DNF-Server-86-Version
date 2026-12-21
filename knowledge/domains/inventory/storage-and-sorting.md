@@ -47,7 +47,7 @@ evidence:
   - eacd6d279731:Document/宠物装备入包分区错误-20260922.md
   - eacd6d279731:Document/cargo-stack-repair-20261113/repair_split_piles.py
   - eacd6d279731:Docs/InventoryCoordinateDissonances.md
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 # 仓库、容器分区与自动整理
@@ -151,7 +151,7 @@ updated: 2026-12-13
 
 ## 协议交互说明
 
-- **移动与存取**：[0x0013.md](../../../protocol/game/client-to-server/0x0013.md)、[0x0012.md](../../../protocol/game/client-to-server/0x0012.md)，提交后由 `NOTI-0x000E`（或全量 `NOTI-0x000D`）同步权威槽位。
+- **移动与存取**：[0x0013.md](../../../protocol/game/client-to-server/0x0013.md)、[0x0012.md](../../../protocol/game/client-to-server/0x0012.md)，提交后由 `NOTI-0x000E`（或全量 `NOTI-0x000D`）同步权威槽位。仓库存取照请求两端执行成功时只回 CMD，由客户端本地移位；拒绝、改落点、分摊、反向、镜像与共享材料才追加完整快照（范围与依据见 [0x0013.md](../../../protocol/game/client-to-server/0x0013.md#仓库移动后的全量快照纠偏范围197)）。
 - **仓库升级与金币存取**：[0x0131.md](../../../protocol/game/client-to-server/0x0131.md)、[0x0132.md](../../../protocol/game/client-to-server/0x0132.md)、[0x0133.md](../../../protocol/game/client-to-server/0x0133.md)、[0x0134.md](../../../protocol/game/client-to-server/0x0134.md)、[0x0198.md](../../../protocol/game/client-to-server/0x0198.md)、[0x01AF.md](../../../protocol/game/client-to-server/0x01AF.md)。
   - **关键时序**：金币存取（`0x0133`/`0x0134`）成功返回 `[1] + i32 金库绝对余额`；A21 客户端成功分支会按本次缓存金额本地增减随身金币，因此服务端必须**先发 ACK，再发权威 Main / AccountCargo 快照**，避免客户端重复扣款显示。
 - **自动整理**：[0x0014.md](../../../protocol/game/client-to-server/0x0014.md)、[flow-inventory-sort.md](../../../protocol/patterns/flow-inventory-sort.md)。回包固定顺序：`CMD 0x0014 → NOTI 0x000D（含原金币与账号晶体） → NOTI 0x00FB（装备锁列表）`。

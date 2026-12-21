@@ -4,6 +4,7 @@ using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Application.Inventory;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
+using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.MoveItemSpace;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,17 +27,19 @@ public sealed class WarehouseMoveSynchronizationTests
         await host.SeedShared(itemId, 7);
         await Send(host, 0, virtualSlot, list, 0, 3);
         Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
+        AssertReconciled(host, true, 0, list); // A shared material always keeps its snapshot.
         Assert.Equal(4, host.SharedCount(itemId));
-        AssertSlot(host, 0, virtualSlot, itemId, 4, 0);
-        AssertSlot(host, list, 0, itemId, 3, 0);
+        await AssertSlot(host, 0, virtualSlot, itemId, 4, 0);
+        await AssertSlot(host, list, 0, itemId, 3, 0);
         await WarehouseStorageTests.InTransaction(host, async () =>
             await host.Services.GetRequiredService<IItemGrantDomainService>().GrantAsync(
                 host.Session.CharacterId, host.Services.GetRequiredService<ICharacterContainerDomainService>(), itemId, 2, default));
         await Send(host, list, 0, 0, virtualSlot, 3);
         Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
+        AssertReconciled(host, true, 0, list);
         Assert.Equal(9, host.SharedCount(itemId));
-        AssertSlot(host, 0, virtualSlot, itemId, 9, 0);
-        AssertSlot(host, list, 0, -1, 0, 0);
+        await AssertSlot(host, 0, virtualSlot, itemId, 9, 0);
+        await AssertSlot(host, list, 0, -1, 0, 0);
         Assert.Equal(0, host.Count(itemId));
     }
 
@@ -74,39 +77,43 @@ public sealed class WarehouseMoveSynchronizationTests
         var second = first with { ExpireTime = first.ExpireTime + (differentExpiry ? 1 : 0) };
         await host.SeedCore(65, first);
         await Send(host, 0, 65, list, 0);
+        AssertReconciled(host, false); // Into the empty slot it named: the client's own move is right.
         await host.SeedCore(65, second);
         await Send(host, 0, 65, list, 0);
         var acknowledgement = host.Sender.Messages.OfType<MoveItemSpaceResponse>().Last();
         Assert.Null(acknowledgement.ErrorCode);
+        AssertReconciled(host, true, 0, list); // Redirected away from the occupied nomination.
         Assert.Equal(new((InventoryContainerType)list, 1), acknowledgement.DestinationSlot);
         Assert.Null(await WarehouseStorageTests.Bag(host, BusinessInventorySpace.Consumable)
             .GetAsync(0, default));
         Assert.Equal(first, (await WarehouseStorageTests.Bag(host, list == 2
             ? BusinessInventorySpace.PersonalCargo : BusinessInventorySpace.AccountCargo).GetAsync(0, default))!.Snapshot.ToCore());
-        AssertSlot(host, 0, 65, -1, 0, 0);
-        AssertSlot(host, list, 0, 4000, 1, first.ExpireTime);
-        AssertSlot(host, list, 1, 4000, 1, second.ExpireTime);
+        await AssertSlot(host, 0, 65, -1, 0, 0);
+        await AssertSlot(host, list, 0, 4000, 1, first.ExpireTime);
+        await AssertSlot(host, list, 1, 4000, 1, second.ExpireTime);
         await Send(host, 0, 65, list, 0, instance: 4000);
         Assert.NotNull(host.Sender.Messages.OfType<MoveItemSpaceResponse>().Last().ErrorCode);
-        AssertSlot(host, 0, 65, -1, 0, 0);
-        AssertSlot(host, list, 0, 4000, 1, first.ExpireTime);
-        AssertSlot(host, list, 1, 4000, 1, second.ExpireTime);
+        AssertReconciled(host, true, 0, list); // A refusal may leave a phantom to clear.
+        await AssertSlot(host, 0, 65, -1, 0, 0);
+        await AssertSlot(host, list, 0, 4000, 1, first.ExpireTime);
+        await AssertSlot(host, list, 1, 4000, 1, second.ExpireTime);
         await Send(host, list, 0, 0, 65);
-        AssertSlot(host, list, 0, -1, 0, 0);
-        AssertSlot(host, 0, 65, 4000, 1, first.ExpireTime);
+        await AssertSlot(host, list, 0, -1, 0, 0);
+        await AssertSlot(host, 0, 65, 4000, 1, first.ExpireTime);
         await Send(host, list, 0, 0, 65, instance: 4000);
         Assert.NotNull(host.Sender.Messages.OfType<MoveItemSpaceResponse>().Last().ErrorCode);
-        AssertSlot(host, list, 0, -1, 0, 0);
-        AssertSlot(host, 0, 65, 4000, 1, first.ExpireTime);
+        await AssertSlot(host, list, 0, -1, 0, 0);
+        await AssertSlot(host, 0, 65, 4000, 1, first.ExpireTime);
         await Send(host, list, 1, list, 2);
-        AssertSlot(host, list, 1, -1, 0, 0);
-        AssertSlot(host, list, 2, 4000, 1, second.ExpireTime);
+        AssertReconciled(host, false);
+        await AssertSlot(host, list, 1, -1, 0, 0);
+        await AssertSlot(host, list, 2, 4000, 1, second.ExpireTime);
         await Send(host, 0, 65, list, 0);
         await Send(host, list, 2, list, 0);
         Assert.Equal(MoveItemSpaceResponse.StackLimitReached,
             host.Sender.Messages.OfType<MoveItemSpaceResponse>().Last().ErrorCode);
-        AssertSlot(host, list, 0, 4000, 1, first.ExpireTime);
-        AssertSlot(host, list, 2, 4000, 1, second.ExpireTime);
+        await AssertSlot(host, list, 0, 4000, 1, first.ExpireTime);
+        await AssertSlot(host, list, 2, 4000, 1, second.ExpireTime);
     }
 
     [Theory]
@@ -127,14 +134,14 @@ public sealed class WarehouseMoveSynchronizationTests
         var acknowledgement = host.Sender.Messages.OfType<MoveItemSpaceResponse>().Last();
         Assert.Null(acknowledgement.ErrorCode);
         Assert.Equal(new((InventoryContainerType)list, 7), acknowledgement.DestinationSlot);
-        AssertSlot(host, list, 7, 4000, 1, 0);
+        await AssertSlot(host, list, 7, 4000, 1, 0);
         await host.Seed(65, 4000, 1);
         var before = host.StoredCore(65);
         await Send(host, 0, 65, list, 0);
         Assert.Equal((byte)4, host.Sender.Messages.OfType<MoveItemSpaceResponse>().Last().ErrorCode);
         Assert.Equal(before, host.StoredCore(65));
         Assert.Equal(8, host.Scalar($"SELECT COUNT(*) FROM item_slots WHERE list_type={list}"));
-        AssertSlot(host, list, 8, -1, 0, 0);
+        await AssertSlot(host, list, 8, -1, 0, 0);
     }
 
     [Theory]
@@ -146,19 +153,22 @@ public sealed class WarehouseMoveSynchronizationTests
         host.Sql("INSERT INTO account_cargo_state(account_id,selection_key) VALUES(1,8)");
         await host.Seed(65, 2000, 8);
         await Send(host, 0, 65, list, 0, 3);
-        AssertSlot(host, 0, 65, 2000, 5, 0);
-        AssertSlot(host, list, 0, 2000, 3, 0);
+        AssertReconciled(host, false); // A split into the named empty slot.
+        await AssertSlot(host, 0, 65, 2000, 5, 0);
+        await AssertSlot(host, list, 0, 2000, 3, 0);
         await Send(host, 0, 65, list, 0, 2);
-        AssertSlot(host, 0, 65, 2000, 3, 0);
-        AssertSlot(host, list, 0, 2000, 5, 0);
+        AssertReconciled(host, false); // A merge onto the named pile.
+        await AssertSlot(host, 0, 65, 2000, 3, 0);
+        await AssertSlot(host, list, 0, 2000, 5, 0);
         await host.Seed(65, 5000, 1);
         await Send(host, 0, 65, list, 0);
         // An occupied nomination is redirected to an empty slot: what was stored stays stored.
         Assert.Equal(new((InventoryContainerType)list, 1),
             Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).DestinationSlot);
-        AssertSlot(host, 0, 65, -1, 0, 0);
-        AssertSlot(host, list, 0, 2000, 5, 0);
-        AssertSlot(host, list, 1, 5000, 1, 0);
+        AssertReconciled(host, true, 0, list);
+        await AssertSlot(host, 0, 65, -1, 0, 0);
+        await AssertSlot(host, list, 0, 2000, 5, 0);
+        await AssertSlot(host, list, 1, 5000, 1, 0);
     }
 
     [Theory]
@@ -170,29 +180,32 @@ public sealed class WarehouseMoveSynchronizationTests
         host.Sql("INSERT INTO account_cargo_state(account_id,selection_key) VALUES(1,8)");
         await host.Seed(65, 2000, 3);
         await Send(host, 0, 65, list, 2);
-        AssertSlot(host, list, 2, 2000, 3, 0);
+        await AssertSlot(host, list, 2, 2000, 3, 0);
         await host.Seed(65, 2000, 4);
         await Send(host, 0, 65, list, 5);
         Assert.Equal(new((InventoryContainerType)list, 2),
             Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).DestinationSlot);
-        AssertSlot(host, 0, 65, -1, 0, 0);
-        AssertSlot(host, list, 2, 2000, 7, 0);
-        AssertSlot(host, list, 5, -1, 0, 0);
+        AssertReconciled(host, true, 0, list); // Joined a pile the request did not name.
+        await AssertSlot(host, 0, 65, -1, 0, 0);
+        await AssertSlot(host, list, 2, 2000, 7, 0);
+        await AssertSlot(host, list, 5, -1, 0, 0);
 
         // Past the stack limit (10): the pile fills, the rest opens one new slot.
         await host.Seed(65, 2000, 6);
         await Send(host, 0, 65, list, 2);
-        AssertSlot(host, 0, 65, -1, 0, 0);
-        AssertSlot(host, list, 2, 2000, 10, 0);
-        AssertSlot(host, list, 0, 2000, 3, 0);
+        AssertReconciled(host, true, 0, list); // Spread over the named pile and a new slot.
+        await AssertSlot(host, 0, 65, -1, 0, 0);
+        await AssertSlot(host, list, 2, 2000, 10, 0);
+        await AssertSlot(host, list, 0, 2000, 3, 0);
 
         await host.Seed(66, 2000, 2);
         await Send(host, list, 0, 0, 70);
         Assert.Equal(new(InventoryContainerType.Main, 66),
             Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).DestinationSlot);
-        AssertSlot(host, 0, 66, 2000, 5, 0);
-        AssertSlot(host, 0, 70, -1, 0, 0);
-        AssertSlot(host, list, 0, -1, 0, 0);
+        AssertReconciled(host, true, 0, list);
+        await AssertSlot(host, 0, 66, 2000, 5, 0);
+        await AssertSlot(host, 0, 70, -1, 0, 0);
+        await AssertSlot(host, list, 0, -1, 0, 0);
     }
 
     [Theory]
@@ -252,8 +265,9 @@ public sealed class WarehouseMoveSynchronizationTests
         // sending srcIV == 3000 and dstIV == 3000 while cargo slot 9 is empty.
         await Send(host, 0, 9, list, 9, count: 1, instance: 3000, destinationInstance: 3000);
         Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, 0, 9, -1, 0, 0);
-        AssertSlot(host, list, 9, 3000, 1234, 0);
+        AssertReconciled(host, false);
+        await AssertSlot(host, 0, 9, -1, 0, 0);
+        await AssertSlot(host, list, 9, 3000, 1234, 0);
         Assert.Equal(originalUid, host.Scalar($"SELECT core_uid FROM item_slots WHERE list_type={list} AND slot_index=9"));
 
         // Verbatim replay of that same frame (now bag[9] is empty and cargo[9] holds 3000) is refused as MoveAlreadyMade.
@@ -261,8 +275,9 @@ public sealed class WarehouseMoveSynchronizationTests
         await Send(host, 0, 9, list, 9, count: 1, instance: 3000, destinationInstance: 3000);
         Assert.Equal(MoveItemSpaceResponse.Silent,
             Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, 0, 9, -1, 0, 0);
-        AssertSlot(host, list, 9, 3000, 1234, 0);
+        AssertReconciled(host, true, 0, list);
+        await AssertSlot(host, 0, 9, -1, 0, 0);
+        await AssertSlot(host, list, 9, 3000, 1234, 0);
         var depositReplayLog = Assert.Single(logs, line => line.Contains("refused as MoveAlreadyMade", StringComparison.Ordinal));
         Assert.Contains("item 3000", depositReplayLog);
         Assert.Contains("from list 0 slot 9 (iv=3000, observed=empty)", depositReplayLog);
@@ -271,8 +286,9 @@ public sealed class WarehouseMoveSynchronizationTests
         // Cargo -> Bag, same slot index (9 -> 9): A21 sends srcIV == 3000 and dstIV == 3000 while bag slot 9 is empty.
         await Send(host, list, 9, 0, 9, count: 1, instance: 3000, destinationInstance: 3000);
         Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, list, 9, -1, 0, 0);
-        AssertSlot(host, 0, 9, 3000, 1234, 0);
+        AssertReconciled(host, false);
+        await AssertSlot(host, list, 9, -1, 0, 0);
+        await AssertSlot(host, 0, 9, 3000, 1234, 0);
         Assert.Equal(originalUid, host.Scalar("SELECT core_uid FROM item_slots WHERE list_type=0 AND slot_index=9"));
 
         // Verbatim replay of the withdrawal is still refused and does not re-deposit the item.
@@ -280,8 +296,9 @@ public sealed class WarehouseMoveSynchronizationTests
         await Send(host, list, 9, 0, 9, count: 1, instance: 3000, destinationInstance: 3000);
         Assert.Equal(MoveItemSpaceResponse.Silent,
             Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, list, 9, -1, 0, 0);
-        AssertSlot(host, 0, 9, 3000, 1234, 0);
+        AssertReconciled(host, true, 0, list);
+        await AssertSlot(host, list, 9, -1, 0, 0);
+        await AssertSlot(host, 0, 9, 3000, 1234, 0);
         var withdrawReplayLog = Assert.Single(logs, line => line.Contains("refused as MoveAlreadyMade", StringComparison.Ordinal));
         Assert.Contains($"from list {list} slot 9 (iv=3000, observed=empty)", withdrawReplayLog);
         Assert.Contains($"to list 0 slot 9 (iv=3000, observed=item=3000 count=1 uid={originalUid})", withdrawReplayLog);
@@ -309,24 +326,27 @@ public sealed class WarehouseMoveSynchronizationTests
         // Cargo[2] -> Bag[10] while Cargo[10] also holds item 3000: A21 reads Cargo.GetItem(10) into dstIV == 3000.
         await Send(host, list, 2, 0, 10, count: 1, instance: 3000, destinationInstance: 3000);
         Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, list, 2, -1, 0, 0);
-        AssertSlot(host, list, 10, 3000, 2222, 0);
-        AssertSlot(host, 0, 10, 3000, 1111, 0);
+        AssertReconciled(host, false);
+        await AssertSlot(host, list, 2, -1, 0, 0);
+        await AssertSlot(host, list, 10, 3000, 2222, 0);
+        await AssertSlot(host, 0, 10, 3000, 1111, 0);
         Assert.Equal(firstUid, host.Scalar("SELECT core_uid FROM item_slots WHERE list_type=0 AND slot_index=10"));
 
         // Reversed drag: empty source Cargo[2], occupied destination Bag[10] with srcIV=0, dstIV=3000 moves it back to Cargo[2].
         await Send(host, list, 2, 0, 10, count: 1, instance: 0, destinationInstance: 3000);
         Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, list, 2, 3000, 1111, 0);
-        AssertSlot(host, 0, 10, -1, 0, 0);
+        AssertReconciled(host, true, 0, list); // Carried out the other way round from the request.
+        await AssertSlot(host, list, 2, 3000, 1111, 0);
+        await AssertSlot(host, 0, 10, -1, 0, 0);
 
         // True restatement of that reversed drag (now Cargo[2] holds 3000, Bag[10] empty, srcIV=0, dstIV=3000) is refused.
         logs.Clear();
         await Send(host, list, 2, 0, 10, count: 1, instance: 0, destinationInstance: 3000);
         Assert.Equal(MoveItemSpaceResponse.Silent,
             Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, list, 2, 3000, 1111, 0);
-        AssertSlot(host, 0, 10, -1, 0, 0);
+        AssertReconciled(host, true, 0, list);
+        await AssertSlot(host, list, 2, 3000, 1111, 0);
+        await AssertSlot(host, 0, 10, -1, 0, 0);
         var reversedReplayLog = Assert.Single(logs, line => line.Contains("refused as MoveAlreadyMade", StringComparison.Ordinal));
         Assert.Contains($"from list {list} slot 2 (iv=0, observed=item=3000 count=1 uid={firstUid})", reversedReplayLog);
         Assert.Contains("to list 0 slot 10 (iv=3000, observed=empty)", reversedReplayLog);
@@ -353,16 +373,44 @@ public sealed class WarehouseMoveSynchronizationTests
             sourceIdentity: instance, destinationIdentity: destinationInstance);
     }
 
-    private static void AssertSlot(ShopFixture host, byte list, int slot, int item, int count, int expiry)
-    {
-        var frames = host.Sender.Messages.SelectMany(message =>
+    private static byte[][] Encode(ShopFixture host, IEnumerable<IServerNetworkMessage> messages) => messages
+        .SelectMany(message =>
         {
             var registration = host.Services.GetServices<ServerMessageEncoderRegistration>()
                 .Single(value => value.MessageType == message.GetType());
             return ((IServerMessageEncoder)host.Services.GetRequiredService(registration.EncoderType)).Encode(message);
         }).ToArray();
+
+    private static bool IsSnapshot(byte[] frame, byte list) => frame[0] == 0 && frame[1] == 0x0d && frame[15] == list;
+
+    /// <summary>
+    /// Whether the last request was followed by full snapshots of the lists it named, after its
+    /// acknowledgement. A move carried out exactly as named is left to the client's own local move.
+    /// </summary>
+    private static void AssertReconciled(ShopFixture host, bool expected, params byte[] lists)
+    {
+        var frames = Encode(host, host.Sender.Messages);
         Assert.Equal(1, frames[0][0]); // Acknowledge before correcting the client's local move.
-        var frame = Assert.Single(frames, f => f[0] == 0 && f[1] == 0x0d && f[15] == list);
+        if (!expected)
+        {
+            Assert.DoesNotContain(frames, frame => frame[0] == 0 && frame[1] == 0x0d);
+            return;
+        }
+        foreach (var list in lists)
+            Assert.Single(frames, frame => IsSnapshot(frame, list));
+    }
+
+    /// <summary>The slot as the client must end up showing it.</summary>
+    /// <remarks>
+    /// Read from the snapshot that was sent when there was one; otherwise from a snapshot encoded
+    /// now from the committed state, which is what the client's local move has to agree with.
+    /// Whether one should have been sent is <see cref="AssertReconciled"/>'s question.
+    /// </remarks>
+    private static async Task AssertSlot(ShopFixture host, byte list, int slot, int item, int count, int expiry)
+    {
+        var frames = Encode(host, host.Sender.Messages);
+        Assert.Equal(1, frames[0][0]); // Acknowledge before correcting the client's local move.
+        var frame = frames.SingleOrDefault(f => IsSnapshot(f, list)) ?? await CommittedSnapshot(host, list);
         var entries = list == 12 ? 24 : 20;
         var size = BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(entries - 2));
         Assert.Equal(entries + size * 101, frame.Length);
@@ -377,5 +425,23 @@ public sealed class WarehouseMoveSynchronizationTests
         Assert.Equal(item, BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(entry + 2)));
         Assert.Equal(count, BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(entry + 6)));
         Assert.Equal(expiry, BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(entry + 43)));
+    }
+
+    private static async Task<byte[]> CommittedSnapshot(ShopFixture host, byte list)
+    {
+        var type = (InventoryContainerType)list;
+        InventoryFullSnapshotMessage message = null!;
+        await WarehouseStorageTests.InTransaction(host, async () =>
+        {
+            var character = await host.Services.GetRequiredService<ICharacterInventoryEntryDomainService>()
+                .ReadCurrentAsync(host.Session.AccountId, host.Session.CharacterId, default);
+            var account = await host.Services.GetRequiredService<IAccountInventoryEntryDomainService>()
+                .LoadAsync(host.Session.AccountId, host.Session.CharacterId, default);
+            var container = type == InventoryContainerType.AccountCargo
+                ? account.Cargo.Container
+                : character.Containers.Single(value => value.ContainerType == type);
+            message = new InventoryFullSnapshotMessage(container, character, account, host.Clock.GetUtcNow());
+        });
+        return Assert.Single(Encode(host, [message]));
     }
 }

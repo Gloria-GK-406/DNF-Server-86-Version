@@ -74,7 +74,8 @@ public sealed partial class GameMoveItemSpaceCommandHandler(
         {
             try
             {
-                await AppendCargoStateAsync(context, response, frames, cancellationToken).ConfigureAwait(false);
+                await AppendCargoStateAsync(context, response, NeedsReconciliation(response, result), frames, cancellationToken)
+                    .ConfigureAwait(false);
             }
             catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
             {
@@ -136,8 +137,27 @@ public sealed partial class GameMoveItemSpaceCommandHandler(
     private static bool IsSharedMaterial(GameSlot slot) =>
         slot.Space == InventoryContainerType.Main && slot.Index is >= 354 and <= 364;
 
+    /// <summary>
+    /// Whether the client's own local move from the acknowledgement would leave it showing
+    /// something other than what was committed.
+    /// </summary>
+    /// <remarks>
+    /// A21 applies a successful 0x0013 locally (<c>0x0113CA1C..0x0113CA45</c> into
+    /// <c>0x0113D2E0</c>), so a move carried out exactly as named needs no correction. The two full
+    /// lists are about 101 bytes an entry -- some 30 KB for a full bag and cargo -- and sending them
+    /// for every such move held each acknowledgement behind the last one on a slow link, so a
+    /// player emptying a cargo waited seconds a click (#197). Everything else -- refusals, which may
+    /// leave a phantom from a stale move, redirected or spread deposits, reversed moves, mirrors
+    /// and shared materials -- still gets the snapshot. A shared material is a virtual count the
+    /// client draws from the main list's snapshot, and its deposits and withdrawals were accepted
+    /// on a live client with the snapshot following, so they keep it whatever the move did.
+    /// </remarks>
+    private static bool NeedsReconciliation(MoveItemSpaceResponse response, ItemMoveResult result) =>
+        IsSharedMaterial(response.SourceSlot) || IsSharedMaterial(response.DestinationSlot)
+        || result is not { Status: ItemMoveStatus.Moved, AsNamed: true, ActualDestinationSlot: null };
+
     private async ValueTask AppendCargoStateAsync(NetworkDispatchContext context, MoveItemSpaceResponse response,
-        List<IGameServerMessage> frames, CancellationToken cancellationToken)
+        bool reconcile, List<IGameServerMessage> frames, CancellationToken cancellationToken)
     {
         if (!selectedSessions.TryGetInWorld(context.Connection.ConnectionId, out var session)) return;
         var character = await characterInventories.ReadCurrentAsync(session.AccountId, session.CharacterId,
@@ -149,7 +169,7 @@ public sealed partial class GameMoveItemSpaceCommandHandler(
         // A full container snapshot also removes phantom entries after a refused stale move.
         // The CMD must arrive first: it applies the client's local movement before reconciliation.
         var lists = new[] { response.SourceSlot.Space, response.DestinationSlot.Space };
-        foreach (var type in lists.Distinct())
+        foreach (var type in reconcile ? lists.Distinct() : [])
         {
             var container = type == InventoryContainerType.AccountCargo
                 ? account.Cargo.Container

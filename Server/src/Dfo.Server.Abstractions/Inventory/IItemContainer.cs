@@ -216,6 +216,18 @@ public abstract record ItemMoveOutcome
     {
         /// <summary>Set when cargo selected a different slot from the requested occupied one.</summary>
         public BusinessSlot? ActualDestinationSlot { get; init; }
+
+        /// <summary>
+        /// The move did exactly what the two named slots describe: the named source landed, in the
+        /// requested amount, on the named destination alone -- into it, onto its pile, or in
+        /// exchange for what it held -- and nothing else changed.
+        /// </summary>
+        /// <remarks>
+        /// False unless the mover sets it, so a path that does not know is treated as having
+        /// departed from the request. Redirection, spreading over several piles, a reversed
+        /// direction and mirror removal all leave it false.
+        /// </remarks>
+        public bool AsNamed { get; init; }
     }
 
     /// <summary>Both ends were the same slot: nothing happened and nothing is wrong.</summary>

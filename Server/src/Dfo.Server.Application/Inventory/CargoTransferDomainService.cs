@@ -30,8 +30,12 @@ internal sealed class CargoTransferDomainService(ISelectedSessionDomainService s
         var first = await from.Container.GetAsync(source.Index, cancellationToken).ConfigureAwait(false);
         var second = await into.Container.GetAsync(destination.Index, cancellationToken).ConfigureAwait(false);
         if (first is null && second is null) return new ItemMoveOutcome.Refused(ItemMoveRefusal.BothSlotsEmpty);
-        if (first is null) (from, into, first, second) = (into, from, second, first);
-        if (from.Container.StorageId != into.Container.StorageId)
+        // An empty named source turns the move around; the result then describes the opposite of
+        // the request and cannot be reported as carried out as named.
+        var reversed = first is null;
+        if (reversed) (from, into, first, second) = (into, from, second, first);
+        var sameStorage = from.Container.StorageId == into.Container.StorageId;
+        if (!sameStorage)
         {
             if (Cargo(into.Slot.Space) && !await rules.CanStoreAsync(into.Slot.Space, first!, time.GetUtcNow(), cancellationToken).ConfigureAwait(false))
                 return new ItemMoveOutcome.Refused(ItemMoveRefusal.ItemCannotOccupySlot);
@@ -58,12 +62,22 @@ internal sealed class CargoTransferDomainService(ISelectedSessionDomainService s
             // Shared materials keep one fixed slot per item, so they stay on the direct path.
             if (into.Slot.Space != BusinessInventorySpace.SharedMaterial && !first!.Snapshot.IsMirror
                 && second?.Snapshot.IsMirror != true)
-                return await PlaceAsync(from, into, first, count, cancellationToken).ConfigureAwait(false);
+            {
+                var placed = await PlaceAsync(from, into, first, count, cancellationToken).ConfigureAwait(false);
+                return reversed && placed is ItemMoveOutcome.Moved landed ? landed with { AsNamed = false } : placed;
+            }
             if (second is not null && Cargo(from.Slot.Space)
                 && !await rules.CanStoreAsync(from.Slot.Space, second, time.GetUtcNow(), cancellationToken).ConfigureAwait(false))
                 return new ItemMoveOutcome.Refused(ItemMoveRefusal.DisplacedCannotOccupySlot);
         }
-        return await movement.MoveBetweenContainersAsync(from, into, count, cancellationToken).ConfigureAwait(false);
+        var direct = await movement.MoveBetweenContainersAsync(from, into, count, cancellationToken).ConfigureAwait(false);
+        // Within one storage the generic mover places, merges or exchanges exactly the two named
+        // slots. Across storages this path is only reached for mirrors and shared materials, whose
+        // results (a removed or replaced mirror, a fixed slot) the request does not describe.
+        return direct is ItemMoveOutcome.Moved exact && sameStorage && !reversed
+            && !first!.Snapshot.IsMirror && second?.Snapshot.IsMirror != true
+                ? exact with { AsNamed = true }
+                : direct;
 
         bool Owned(BoundInventorySlot slot) => slot.Slot.Space is BusinessInventorySpace.AccountCargo or BusinessInventorySpace.SharedMaterial
             ? slot.Container.StorageId.TryGetAccountOwner(out var owner, out var type)
@@ -122,6 +136,7 @@ internal sealed class CargoTransferDomainService(ISelectedSessionDomainService s
         return new ItemMoveOutcome.Moved(moveCount, moving.ItemId)
         {
             ActualDestinationSlot = landed == nominated.Slot.Index ? null : new BusinessSlot(nominated.Slot.Space, landed),
+            AsNamed = plan.Length == 1 && landed == nominated.Slot.Index,
         };
     }
 

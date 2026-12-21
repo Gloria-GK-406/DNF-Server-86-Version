@@ -86,6 +86,10 @@ public sealed record ItemMoveSlotObservation(int ItemId, int Count, ItemIdentity
 public sealed record ItemMoveResult(ItemMoveStatus Status, int MoveValue, int ItemId)
 {
     public BusinessSlot? ActualDestinationSlot { get; init; }
+
+    /// <summary>See <see cref="ItemMoveOutcome.Moved.AsNamed"/>; carried only for cargo moves.</summary>
+    public bool AsNamed { get; init; }
+
     public IReadOnlyList<CreatureRuntimeChange> CreatureChanges { get; init; } = [];
     public ItemMoveSlotObservation? ObservedSource { get; init; }
     public ItemMoveSlotObservation? ObservedDestination { get; init; }
