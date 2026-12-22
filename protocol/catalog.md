@@ -1,5 +1,9 @@
 # 协议清单
 
+## 邮箱打开顺序（#152）
+
+**CurrentImplementation（本地候选）**。成功打开先交付完整的 [NOTI `0x0061`](game/server-to-client/NOTI-0x0061.md)，再交付 [CMD `0x0060` 成功 ACK](game/client-to-server/0x0060.md#邮箱打开顺序候选152)。A21 勾选表现待用户实测。[任务契约](../Document/tasks/bug-043-152/TaskContract.md)
+
 ## 任务追踪栏保存（#130，2026-12-20）
 
 **ClientStatic / WireCaptured / ClientVerified / CurrentImplementation**。[CMD `0x01FB`](game/client-to-server/0x01FB.md#线上实帧证据与参照核对1302026-12-18)（`SAVE_QUEST_NOTIFY`，与同号 [NOTI `0x01FB`](game/server-to-client/NOTI-0x01FB.md) 综合匹配独立）接入 `SaveQuestNotifyDecoder` → `GameSaveQuestNotifyCommandHandler` → `QuestNotifySelectionDomainService` → `IQuestLog.TrackAsync`，无 S2C 应答帧；入场投影 `CharacterSkillQuestEntryProjection` 已改为保留槽位顺序回填 `CMD 0x0004` ACK 的 4 个 `u32` 追踪槽。2026-12-20 A21 实机已验证 1–4 槽保存、非升序槽位保序回填（`7339→3588→2712→5655`）、交/接任务联动自动上报、4 槽上限与同账号切角隔离；`count = 0` 清空路径由自动化测试覆盖。

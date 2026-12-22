@@ -183,7 +183,8 @@ updated: 2026-12-13
 - **SQLite 写入资格前置**：所有写操作先执行 `AcquireWriteAsync`（空条件 `UPDATE` 提升事务为写锁），再读取余额、背包与附件状态，避免 deferred 事务读后升级引发并发竞态。
 - **幂等防重领**：金钱/代币券领取以条件更新（`claimed_flag = 0 → 1`）加受影响行数校验防重；物品领取由托管会话条件更新与事务提交校验保障，不依赖客户端 `seq` 作为资产幂等依据。
 
-### 6.2 发信与领取的出站帧序差异 (`MailboxCompletedHandler`)
+### 6.2 打开、发信与领取的出站帧序 (`MailboxCompletedHandler`)
+- **打开邮箱 (`0x0060`)**：#152 候选于事务提交后发送完整的本页 `NOTI-0x0061`，随后发送成功 ACK，空箱也发送零条列表。失败走原错误 ACK。A21 勾选表现待用户实测。[候选与实测步骤](../../../Document/tasks/bug-043-152/TaskContract.md)
 - **玩家发信 (`0x005E` / `0x013B`)**：必须严格按 **`CMD ACK → 权威资产投影 (NOTI-0x000E，含最终携带金币)`** 顺序下发。
   - 根因（2026-09-25 实机与静态确认）：A21 发信成功回调（`0x01A52BA0` → `0x01A44B60` → `0x01A42FE0`）会清理本地发送状态并改写本地显示；若先推资产投影再发 ACK，客户端本地估算会覆盖权威余额。即使纯文字发信（0 金币），服务端也在事务内读取最终携带金币并在 ACK 后推送绝对值纠正。
 - **附件领取 (`0x005F`)**：保持 **`权威资产投影 (NOTI-0x000E / 宠物状态) → CMD ACK`** 顺序，确保客户端收到领取成功时背包与余额已就绪。
@@ -202,7 +203,7 @@ updated: 2026-12-13
 | `0x005E` | C2S / S2C CMD | `GameMailboxSend`：玩家单附件/纯文发信与应答（先 ACK 后投影） | [0x005E.md](../../../protocol/game/client-to-server/0x005E.md) |
 | `0x013B` | C2S / S2C CMD | `GameMailboxSendMulti`：玩家多附件发信与应答（与 `0x005E` 共用成功/失败回调） | [0x013B.md](../../../protocol/game/client-to-server/0x013B.md) |
 | `0x005F` | C2S / S2C CMD | `GameMailboxClaim`：按编码附件 ID 提取单个附件（先投影后 ACK） | [0x005F.md](../../../protocol/game/client-to-server/0x005F.md) |
-| `0x0060` | C2S / S2C CMD | `GameMailboxOpen`：空体请求打开/刷新收件箱（响应后推送 `NOTI-0x0061`） | [0x0060.md](../../../protocol/game/client-to-server/0x0060.md) |
+| `0x0060` | C2S / S2C CMD | `GameMailboxOpen`：空体请求打开/刷新收件箱，帧序见上文 6.2 | [0x0060.md](../../../protocol/game/client-to-server/0x0060.md) |
 | `0x0086` | C2S / S2C CMD | `GameMailboxAction`：邮件正文状态操作（`action=0` 删除，`action=2` 已读） | [0x0086.md](../../../protocol/game/client-to-server/0x0086.md) |
 | `0x0144` | C2S / S2C CMD | `GameMailboxQuery`：写信时按角色名查询收件人信息 | [0x0144.md](../../../protocol/game/client-to-server/0x0144.md) |
 | `0x0314` | C2S CMD | `GameMailRecipientRoster`：写信界面「我的角色」快捷名单查询 | [0x0314.md](../../../protocol/game/client-to-server/0x0314.md) |

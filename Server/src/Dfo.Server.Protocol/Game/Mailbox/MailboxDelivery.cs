@@ -42,8 +42,11 @@ public sealed class MailboxCompletedHandler(ISelectedSessionDomainService sessio
             if (assets.Gold is { } gold) frames.Add(GameInventoryDelivery.CarriedGoldNotification(gold, assets.PreparedAt));
             if (assets.Pets is { } pets) frames.Add(GameInstanceDelivery.Creatures(pets));
         }
-        if (!sending) frames.Add(notice.Reply);
+        // The A21 open callback can refresh selection, so deliver the current rows first.
+        var openingWithInbox = notice.Reply is MailboxOpenResponse { Error: 0 } && notice.Result.Inbox is not null;
+        if (!sending && !openingWithInbox) frames.Add(notice.Reply);
         if (notice.Result.Inbox is { } inbox) frames.Add(new MailboxStateMessage(inbox));
+        if (openingWithInbox) frames.Add(notice.Reply);
         return ValueTask.FromResult<IReadOnlyList<IServerNetworkMessage>>(frames);
     }
 }

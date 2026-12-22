@@ -19,6 +19,7 @@ using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Persistence.Database;
 using Dfo.Server.Protocol.Game.Mailbox;
+using Dfo.Server.Protocol.Game.StateSynchronization;
 using Dfo.Server.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -122,7 +123,11 @@ public sealed class MailboxProtocolCommandFlowTests
         Assert.True(trace.ScopeDisposed);
         Assert.Equal(refusal ? 1 : 2, f.Sender.Messages.Count);
         if (refusal) Assert.Equal(21, Assert.IsType<MailboxQueryResponse>(f.Sender.Messages[0]).Error);
-        else Assert.Equal(0, Assert.IsType<MailboxOpenResponse>(f.Sender.Messages[0]).Error);
+        else
+        {
+            Assert.Empty(Assert.IsType<MailboxStateMessage>(f.Sender.Messages[0]).Mailbox.Messages);
+            Assert.Equal(0, Assert.IsType<MailboxOpenResponse>(f.Sender.Messages[1]).Error);
+        }
         Assert.True(f.Sender.Outbound.Entries.Last().IsClose); Assert.Same(f.Connection, f.Sender.Outbound.Entries.Last().Connection);
     }
 
