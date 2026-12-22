@@ -69,7 +69,8 @@ public sealed partial class GameMoveItemSpaceCommandHandler(
         var changesMedal = result?.Status is ItemMoveStatus.Moved or ItemMoveStatus.MirrorRemoved
             && (response.SourceSlot == A21InventoryLayout.WornGuildMedal || response.DestinationSlot == A21InventoryLayout.WornGuildMedal);
         List<IGameServerMessage> frames = [response];
-        if (result is not null && (IsCargo(response.SourceSlot) || IsCargo(response.DestinationSlot)
+        if (result is not null && !CanApplyLocally(message, response, result)
+            && (IsCargo(response.SourceSlot) || IsCargo(response.DestinationSlot)
             || IsSharedMaterial(response.SourceSlot) || IsSharedMaterial(response.DestinationSlot)))
         {
             try
@@ -135,6 +136,15 @@ public sealed partial class GameMoveItemSpaceCommandHandler(
 
     private static bool IsSharedMaterial(GameSlot slot) =>
         slot.Space == InventoryContainerType.Main && slot.Index is >= 354 and <= 364;
+
+    // A21 applies a successful CMD to the named slots. If the request was stale, reversed or
+    // redirected, keep reconciliation. A21's destination identity can come from the wrong list (#96).
+    private static bool CanApplyLocally(MoveItemSpaceRequest request, MoveItemSpaceResponse response, ItemMoveResult result) =>
+        result is { Status: ItemMoveStatus.Moved, DirectTransfer: { } transfer }
+        && request.SourceInstanceValue == result.ItemId
+        && request.SourceSlot == response.SourceSlot && request.DestinationSlot == response.DestinationSlot
+        && request.SourceSlot == A21InventoryLayout.ToGameSlot(transfer.Source)
+        && request.DestinationSlot == A21InventoryLayout.ToGameSlot(transfer.Destination);
 
     private async ValueTask AppendCargoStateAsync(NetworkDispatchContext context, MoveItemSpaceResponse response,
         List<IGameServerMessage> frames, CancellationToken cancellationToken)

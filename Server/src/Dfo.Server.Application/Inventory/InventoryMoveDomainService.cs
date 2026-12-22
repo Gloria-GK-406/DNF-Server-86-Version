@@ -185,7 +185,10 @@ internal sealed class InventoryMoveDomainService(
             return transfer switch
             {
                 ItemMoveOutcome.Moved moved => new(ItemMoveStatus.Moved, moved.MoveCount, moved.ItemId)
-                    { ActualDestinationSlot = moved.ActualDestinationSlot },
+                    {
+                        ActualDestinationSlot = moved.ActualDestinationSlot,
+                        DirectTransfer = moved.DirectTransfer,
+                    },
                 ItemMoveOutcome.MirrorRemoved removed => new(ItemMoveStatus.MirrorRemoved, 1, removed.ItemId),
                 ItemMoveOutcome.Unchanged => new(ItemMoveStatus.Unchanged, 0, 0),
                 ItemMoveOutcome.Refused refused => ItemMoveResult.Refused(StatusFor(refused.Reason)),
