@@ -211,7 +211,8 @@ public sealed record CharacterPublicStorageRecord(
     AccountId AccountId,
     CharacterId CharacterId,
     CharacterProfileStorageRecord Profile,
-    IReadOnlyList<(int SlotIndex, byte Value)> QuestClearFlags);
+    IReadOnlyList<(int SlotIndex, byte Value)> QuestClearFlags,
+    int MainKnightShieldItemId = 0);
 
 public interface ICharacterEntryStateRepository
 {
@@ -234,7 +235,8 @@ public interface ICharacterEntryStateRepository
         AccountId accountId, CharacterId characterId, CancellationToken cancellationToken)
     {
         var storage = await LoadAsync(accountId, characterId, cancellationToken).ConfigureAwait(false);
-        return new(storage.AccountId, storage.CharacterId, storage.Profile, storage.Quest.ClearFlags);
+        return new(storage.AccountId, storage.CharacterId, storage.Profile, storage.Quest.ClearFlags,
+            storage.Skill.KnightShieldSlots.FirstOrDefault(slot => slot.SlotIndex == 0).ShieldItemId);
     }
 }
 

@@ -729,6 +729,13 @@ internal static partial class StateSynchronizationPayloadCodec
         // A refresh that did not resolve the display still draws: the parts depend on the worn
         // items alone, and the visibility bits are the entry's own.
         var appearance = entry.Display?.Parts ?? DrawnAppearance.Of(equipment);
+        // The saved shield supplies a draw part only. The physical support weapon keeps the slot.
+        if (character.Identity.Job == KnightShieldDeck.Job && entry.MainKnightShieldItemId > 0
+            && !equipment.Any(item => item.SlotIndex == KnightShieldDeck.SupportWeaponSlot))
+        {
+            appearance = [.. appearance, new CharacterRosterAppearanceState(
+                KnightShieldDeck.SupportWeaponSlot, entry.MainKnightShieldItemId, 4, new byte[4], 0, 0, 0, 0)];
+        }
         var visibility = entry.Display?.VisibilityBits ?? checked((byte)entry.VisibilityBits);
         if (appearance.Count > byte.MaxValue) throw CountError("appearance", "u8");
         var creature = equipment.SingleOrDefault(item => item.SlotIndex == Noti2CreatureSlot && item.Core.ItemKind == 5);
@@ -1127,14 +1134,13 @@ internal static partial class StateSynchronizationPayloadCodec
         // A21 VA 013E6370 reads the 88-byte block (013E1CB0), then this u8 on its own (013E6532,
         // stored at +0x19C), then the equipment (01182850). Inside the block it would be ignored.
         writer.Write(checked((byte)extras.ExtraEquipmentSlotState));
-        const int supportWeaponSlot = 24;
         // The owner's equipment reader reconstructs the icon from slot 24. The deck
         // notification restores the shield window separately. A physical item wins the slot.
         if (routingWireUserId is null && character.Identity.Job == KnightShieldDeck.Job
             && skills.KnightShieldDeck is [> 0 and var mainShield, ..]
-            && !equipment.Any(item => item.SlotIndex == supportWeaponSlot))
+            && !equipment.Any(item => item.SlotIndex == KnightShieldDeck.SupportWeaponSlot))
         {
-            equipment = [.. equipment, new(null, supportWeaponSlot, StackableItemCore.Create(1, mainShield, 0))];
+            equipment = [.. equipment, new(null, KnightShieldDeck.SupportWeaponSlot, StackableItemCore.Create(1, mainShield, 0))];
         }
         WriteNoti2Equipment(writer, equipment, publicState.CloneTitleItemId, preparedAt);
         writer.Write(checked((uint)extras.NameTagItemId)); writer.Write(checked((uint)extras.NameTagExpireTime)); writer.Write(SkillTreeIndexOnTheWire(extras.SkillTreeIndex));

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Characters;
+using Dfo.Server.Abstractions.DomainEvents;
 using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Application.Commands;
@@ -61,7 +62,8 @@ internal sealed record GameChangeKnightShieldDeckCommand(NetworkDispatchContext 
 }
 
 internal sealed class GameChangeKnightShieldDeckCommandHandler(ISelectedSessionDomainService sessions,
-    IKnightShieldDeckDomainService decks, ICommandWorkUnits units, IGameCommandOutbox outbox)
+    IKnightShieldDeckDomainService decks, ICommandWorkUnits units, IGameCommandOutbox outbox,
+    ICharacterVisibleSessionDomainService visibility, ICommandProjections projections)
     : ICommandHandler<GameChangeKnightShieldDeckCommand, bool>
 {
     public async ValueTask<bool> HandleAsync(CommandExecutionContext execution,
@@ -77,6 +79,8 @@ internal sealed class GameChangeKnightShieldDeckCommandHandler(ISelectedSessionD
         // The client reapplies all slots on the success branch. Reconcile a refused edit
         // by returning the unchanged deck in that same shape.
         await outbox.RegisterCmdAsync(connection.ConnectionId, new ChangeKnightShieldDeckResponse(result.Slots), ct)
+            .ConfigureAwait(false);
+        await CharacterUserStateRefresh.AfterKnightShieldEditAsync(actor, result, visibility, projections, ct)
             .ConfigureAwait(false);
         return result.Accepted;
     }

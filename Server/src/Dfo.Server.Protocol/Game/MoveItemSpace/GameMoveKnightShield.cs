@@ -44,6 +44,8 @@ public sealed partial class GameMoveItemSpaceCommandHandler
             await outbox.RegisterExplicitAsync(connection.ConnectionId, new GameExplicitMessageDelivery(
                 [MoveItemSpaceResponse.Success(source, message.MoveCount, destination), new KnightShieldDeckMessage(result.Slots)],
                 []), ct).ConfigureAwait(false);
+            await CharacterUserStateRefresh.AfterKnightShieldEditAsync(actor, result, visibility, projections, ct)
+                .ConfigureAwait(false);
         }
         else
         {

@@ -111,7 +111,11 @@ internal sealed class CharacterEntryAssembly(
         var profile = await LoadProfileAsync(accountId, characterId, jobState, cancellationToken)
             .ConfigureAwait(false);
         var flags = await ReadQuestClearFlagsAsync(characterId, cancellationToken).ConfigureAwait(false);
-        return new CharacterPublicStorageRecord(accountId, characterId, profile, flags);
+        var mainShield = profile.Job == KnightShieldDeck.Job
+            ? (await shieldDeck.ReadAsync(characterId, cancellationToken).ConfigureAwait(false))
+                .FirstOrDefault(slot => slot.SlotIndex == 0)?.ShieldItemId ?? 0
+            : 0;
+        return new CharacterPublicStorageRecord(accountId, characterId, profile, flags, mainShield);
     }
 
     /// <summary>

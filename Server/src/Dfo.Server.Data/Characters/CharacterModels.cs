@@ -395,6 +395,7 @@ public sealed record CharacterPublicEntryState(
 {
     public AccountHonorLevel Honor { get; init; } = AccountHonorLevel.Initial;
     public CharacterAppearance? Display { get; init; }
+    public int MainKnightShieldItemId { get; init; }
     public TownDisguiseAppearance? TownDisguise { get; init; }
     public Dfo.Server.Data.Guilds.GuildPublicIdentity? GuildIdentity { get; init; }
     public Dfo.Server.Data.Guilds.GuildMedalAura? ActiveGuildMedalAura { get; init; }
