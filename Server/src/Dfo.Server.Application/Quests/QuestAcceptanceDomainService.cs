@@ -22,7 +22,8 @@ internal sealed class QuestAcceptanceDomainService(
     ISouthernDaleQuestDomainService southern,
     IGiantDragonCrystalExchangeDomainService crystalExchange, IQuestFactsDomainService questFacts,
     IQuestAvailabilityRuleService availability, QuestOfferDomainService questOffers,
-    RoundTableQuestPolicy roundTable, QuestRuleParticipants questRules) : IQuestAcceptanceDomainService
+    RoundTableQuestPolicy roundTable, QuestRuleParticipants questRules,
+    OrdinaryDailyQuestDomainService ordinaryDailies) : IQuestAcceptanceDomainService
 {
     public async ValueTask<QuestAcceptanceResult> AcceptAsync(
         AccountId accountId, CharacterId characterId, ushort questId, CancellationToken cancellationToken)
@@ -67,6 +68,9 @@ internal sealed class QuestAcceptanceDomainService(
         // CMD001F refusal 00 12 bypasses that insertion (protocol/game/client-to-server/0x001F.md).
         if (carried.Any(x => x.QuestId == questId))
             return QuestAcceptanceResult.Refuse(questId, QuestAcceptanceRefusal.AlreadyCarried);
+        if (definition.Grade == QuestGrade.Daily && ordinaryDailies.AppliesTo(definition)
+            && await ordinaryDailies.HasCompletedAsync(characterId, questId, cancellationToken).ConfigureAwait(false))
+            return QuestAcceptanceResult.Refuse(questId, QuestAcceptanceRefusal.AlreadyCleared);
         if (QuestAvailabilityRuleService.IsManagedDaily(definition))
         {
             var subject = await questFacts.SubjectAsync(accountId, characterId, cancellationToken).ConfigureAwait(false);

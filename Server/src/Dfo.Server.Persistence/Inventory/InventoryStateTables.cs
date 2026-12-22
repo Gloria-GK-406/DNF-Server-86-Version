@@ -285,6 +285,39 @@ internal sealed class SqliteCharacterRentalTable(SqliteDatabase database, TimePr
 internal sealed class SqliteCharacterDailyCounterTable(SqliteDatabase database)
     : ICharacterDailyCounterTable
 {
+    public async ValueTask<IReadOnlyList<string>> ReadClaimedKeysAsync(
+        CharacterId characterId, string keyPrefix, string period, CancellationToken cancellationToken) =>
+        await database.ReadAllAsync(
+            """
+            SELECT counter_key FROM character_daily_counters
+            WHERE character_id=@cid AND value>0 AND period>=@period
+                AND substr(counter_key,1,length(@prefix))=@prefix
+            """,
+            parameters =>
+            {
+                parameters.AddWithValue("@cid", characterId.Value);
+                parameters.AddWithValue("@prefix", keyPrefix);
+                parameters.AddWithValue("@period", period);
+            },
+            reader => reader.GetString(0),
+            cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<bool> TryClaimOnceAsync(
+        CharacterId characterId, string counterKey, string period, CancellationToken cancellationToken) =>
+        await database.ExecuteAsync(
+            """
+            INSERT INTO character_daily_counters(character_id,counter_key,period,value) VALUES(@cid,@key,@period,1)
+            ON CONFLICT(character_id,counter_key) DO UPDATE SET period=excluded.period,value=1
+            WHERE period IS NULL OR period<excluded.period OR COALESCE(value,0)<=0
+            """,
+            parameters =>
+            {
+                parameters.AddWithValue("@cid", characterId.Value);
+                parameters.AddWithValue("@key", counterKey);
+                parameters.AddWithValue("@period", period);
+            },
+            cancellationToken).ConfigureAwait(false) == 1;
+
     /// <remarks>
     /// No row and a row whose day is empty answer the same way, as they always have: neither is
     /// a day that has been claimed.

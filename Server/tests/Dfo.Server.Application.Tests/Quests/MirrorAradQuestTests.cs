@@ -390,7 +390,8 @@ public sealed class MirrorAradQuestTests
             questFacts: fixture.Services.GetRequiredService<IQuestFactsDomainService>(),
             questOffers: fixture.Services.GetRequiredService<Dfo.Server.Application.Quests.QuestOfferDomainService>(),
             questRules: fixture.Services.GetRequiredService<Dfo.Server.Application.Quests.QuestRuleParticipants>(),
-            coupons: TestRequired.Absent<IQuestClearCouponSettlementDomainService>());
+            coupons: TestRequired.Absent<IQuestClearCouponSettlementDomainService>(),
+            ordinaryDailies: fixture.Services.GetRequiredService<Dfo.Server.Application.Quests.OrdinaryDailyQuestDomainService>());
         return (service, store, preview, effects, settlement);
     }
     private static ValueTask<QuestCompletionReceipt> Finish(IQuestCompletionSettlementDomainService service) =>
