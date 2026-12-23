@@ -29,10 +29,10 @@ dotnet run --project Server/src/Dfo.Server.Host -c Release --no-build -- --GmWeb
 |---|---|---|
 | `/gm/` | 服务概览：关键数字；频道在线（按人数排序）、活动排期、需要处理（拒绝 / 回滚审计按操作与结果合并成组，可展开明细、单组或全部标为已读，已读只记在本浏览器）、最近操作。这两块只取管理员的审计记录（`actor=gm`），玩家记录只在「操作记录」页查看。每块默认 5 行，可展开 / 收起并记住状态；结果未确认的发放以红色横幅固定在顶部 | QueryPlayers（排期需全部权限，审计部分需 ViewAudit） |
 | `/gm/players` | 账号与角色：列表 + 右侧详情；输入纯数字按 ID 查，否则按姓名 / 登录名字面搜索；可勾选账号批量发点券 | QueryPlayers |
-| `/gm/grants` | 发放：邮件记录、点券记录、邮件模板、草稿，以及待确认发放的「查询原编号 / 按原内容安全重试」 | SendMail 或 GrantCera |
+| `/gm/grants` | 发放：邮件记录（每行可「再发一封」，连该条记录的收件人一起填入）、点券记录、邮件模板、草稿，以及待确认发放的「查询原编号 / 按原内容安全重试」 | SendMail 或 GrantCera |
 | `/gm/grants/mail`、`/gm/grants/cera` | 写邮件 / 发点券三步页面；写邮件右侧是仿游戏「查看邮件」窗口的预览，核对步骤以服务端预览为准 | SendMail / GrantCera |
-| `/gm/initialization`、`/gm/daily-refill`、`/gm/events` | 初始化配置、每日补给、活动管理 | 全部权限 |
-| `/gm/player-portal` | 玩家后台：总开关与两个子开关（切换即保存，限额取已保存的值）、六项限额（0 = 不限，点保存才提交）、在线会话与踢下线；版本冲突或结果未确认时锁定写入，重新读取后才能继续 | 全部权限 |
+| `/gm/initialization`、`/gm/daily-refill`、`/gm/events`、`/gm/auction` | 初始化配置、每日补给、活动管理、拍卖行 | 全部权限 |
+| `/gm/player-portal` | 玩家后台：总开关与两个子开关（切换即保存，限额取已保存的值）、六项限额（0 = 不限，点保存才提交）、单物品规则（「允许 / 禁止」只管玩家自助领取的分类开关；「单次上限」留空即跟随物品携带上限，填数值同时约束自助领取与 GM 官方邮件，「禁止自助领取」把上限记为 0 且只关闭玩家一侧）、在线会话与踢下线；版本冲突或结果未确认时锁定写入，重新读取后才能继续 | 全部权限 |
 | `/gm/operations` | 操作记录，按结果、操作类型和操作者（管理员 / 玩家自助）筛选；玩家记录的操作者显示登录名、"玩家"标记与账号 ID | ViewAudit |
 
 旧地址 `/gm/characters`、`/gm/mail`、`/gm/wallet` 自动跳转到新页面。待确认发放的请求编号与冻结内容仍按管理员保存在 sessionStorage，刷新或换页不丢失、不自动重发；配置类页面遇到版本冲突或结果未确认时锁定写入，重新读取后才能继续。
@@ -117,7 +117,7 @@ GM 登录与玩家登录各有一个限流实例，互不计数（包括来源�
 - 在途上限：每个账号同时最多 2 个在游戏执行器上排队或执行的玩家请求（`auth/logout`、`me`、`cera/grant`、`mail/send`、`operations`）。超出的请求在入队前直接返回 429 `rate_limited`，不执行、不写审计，前端提示"请求过于频繁，请稍后重试"，表单随即解锁；此前"结果未确认"的原编号继续保留。登录（另有失败限流）、`auth/status`、`auth/csrf`、`auth/session` 与物品目录、图标、物品说明不计入。
 - 会话 8 小时、不续期，Cookie `Dfo.Player.Session`（`Path=/api/player`、`HttpOnly`、`SameSite=Strict`，`Secure` 随解析后的协议），库中只存 SHA-256。
 
-管理员接口（全权限，与每日补给同级）在 `/api/gm/v1/player-portal`：`GET/POST settings`（总开关、点券与邮件子开关、六项非负限额 0..2147483647，0 = 不限；全新库与迁移库默认关 / 开 / 开 / 全 0；`revision` 为读到的版本，旧版本保存返回 409）、`GET sessions`（有效会话：账号、登录名、登录与到期时间）、`POST sessions/kick`（`{ accountId }`）、`POST sessions/kick-all`，返回 `{ kicked }`。修改设置与踢人写审计。
+管理员接口（全权限，与每日补给同级）在 `/api/gm/v1/player-portal`：`GET/POST settings`（总开关、点券与邮件子开关、六项非负限额 0..2147483647，0 = 不限；道具类别开关与 `itemPolicy.overrides` 单物品规则，每条含 `allowed`（是否覆盖分类开关允许玩家自助领取）与 `maxPerMail`（单次上限，0..2147483647 或 null；留空跟随物品携带上限，正数对自助领取与 GM 官方邮件同时生效，0 = 禁止玩家自助领取，GM 官方邮件回落到携带上限）；全新库与迁移库默认关 / 开 / 开 / 全 0；`revision` 为读到的版本，旧版本保存返回 409）、`GET sessions`（有效会话：账号、登录名、登录与到期时间）、`POST sessions/kick`（`{ accountId }`）、`POST sessions/kick-all`，返回 `{ kicked }`。修改设置与踢人写审计。
 
 ## 服务信息与物品展示
 

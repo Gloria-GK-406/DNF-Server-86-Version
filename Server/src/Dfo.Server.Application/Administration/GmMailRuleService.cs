@@ -7,7 +7,9 @@ using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Administration;
 using Dfo.Server.Data.Inventory;
+using Dfo.Server.Data.PlayerPortal;
 using Dfo.Server.Application.Inventory;
+using System.Globalization;
 
 namespace Dfo.Server.Application.Administration;
 
@@ -29,14 +31,17 @@ internal sealed partial class GmMailRuleService(IPackageOpeningRuleService openi
         var items = input.Items.Select(item => item with { Equipment = NormalizeOptions(item.Equipment) }).ToArray();
         if (items.Select(item => (item.ItemId, item.Equipment)).Distinct().Count() != items.Length)
             throw Invalid("相同物品和配置请合并数量；不同装备配置可以分别添加。");
-        var result = new GmMailInput(title, body, input.RecipientIds.Distinct().Order().ToArray(), items, input.Gold);
-        if (sending && (result.RecipientIds.Length == 0 || Utf8.GetByteCount(DisplayText(result)) > 511))
+        // A whole-server send and an explicit recipient list are mutually exclusive, so one payload never means both.
+        if (input.AllPlayers && input.RecipientIds.Length > 0) throw Invalid("全服玩家与指定收件角色不能同时选择。");
+        var result = new GmMailInput(title, body, input.RecipientIds.Distinct().Order().ToArray(), items, input.Gold, input.AllPlayers);
+        if (sending && (!result.AllPlayers && result.RecipientIds.Length == 0 || Utf8.GetByteCount(DisplayText(result)) > 511))
             throw Invalid("请选择收件人，实际显示内容最多 511 个 UTF-8 字节（含留空正文的默认文案）。");
         return result;
     }
     public string DisplayText(GmMailInput input) => input.Title.Length == 0 || input.Title == input.Body ? input.Body : input.Title + "\n" + input.Body;
     public string PayloadHash(GmMailInput input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
-    public async ValueTask<IReadOnlyList<GmMailPreparedItem>> PrepareItemsAsync(GmMailInput input, DateTimeOffset now, CancellationToken token)
+    public async ValueTask<IReadOnlyList<GmMailPreparedItem>> PrepareItemsAsync(GmMailInput input, DateTimeOffset now,
+        IReadOnlyList<PlayerPortalItemRule> itemRules, MailGrantKind kind, CancellationToken token)
     {
         if (input.Items.Length == 0) return [];
         // Achievement titles belong exclusively to title book unlock slots; granting real bag copies
@@ -71,10 +76,9 @@ internal sealed partial class GmMailRuleService(IPackageOpeningRuleService openi
                 throw Invalid($"物品 {requested.ItemId} 不属于支持的永久普通装备或堆叠物。");
             // Equipment expands into one attachment per piece. Only a stack occupies a single slot for the whole count.
             var equipment = placement.WorldClass == ItemWorldClass.Equipment;
-            var stackLimit = !equipment && placement.StackLimit > 0 ? placement.StackLimit : GmMailLimits.MaximumSingleGrant;
-            var singleGrantLimit = Math.Min(GmMailLimits.MaximumSingleGrant, stackLimit);
-            if (requested.Count > singleGrantLimit)
-                throw Invalid($"物品 {requested.ItemId} 单次最多发放 {singleGrantLimit} 个。");
+            var singleGrantLimit = SingleGrantLimit(requested.ItemId, placement, itemRules, kind);
+            if (singleGrantLimit is { } limited && requested.Count > limited)
+                throw OverLimit($"物品 {requested.ItemId} 单次最多发放 {limited.ToString(CultureInfo.InvariantCulture)} 个。");
             expanded = checked(expanded + (equipment ? Math.Min(requested.Count, 11) : 1));
             if (equipment && requested.Count > 10 || expanded > 10) throw Invalid("每人最多 10 个展开物品附件。");
             var core = new ItemSnapshot
@@ -101,6 +105,23 @@ internal sealed partial class GmMailRuleService(IPackageOpeningRuleService openi
         }
         return output;
     }
+    /// <summary>
+    /// What one mail may carry of one item, or null when nothing bounds it. One attachment of a pile is one pile, so the
+    /// item's own carry limit (its archive stack limit) is the ceiling; equipment instead takes one attachment a piece
+    /// and is bounded by the ten attachment slots, so no pile limit applies to it. An item with no ceiling of its own —
+    /// account-shared material, equipment — is unbounded. The per-item rules are the operator's word on what a player
+    /// may claim for themselves, so only a player's claim reads them: a cap left empty hands the decision to the carry
+    /// limit, and a positive cap tightens it. A GM grant is bounded by the carry limit alone; whether an item is closed
+    /// to self-service, and how tightly, is never the GM's concern.
+    /// </summary>
+    private static int? SingleGrantLimit(int itemId, ItemPlacement placement, IReadOnlyList<PlayerPortalItemRule> itemRules, MailGrantKind kind)
+    {
+        var configured = kind == MailGrantKind.PlayerClaim ? PlayerPortalItemPolicy.RuleFor(itemRules, itemId)?.MaxPerMail : null;
+        var cap = configured is > 0 ? configured : null;
+        var equipment = placement.WorldClass == ItemWorldClass.Equipment;
+        var carry = !equipment && placement.StackLimit > 0 ? placement.StackLimit : (int?)null;
+        return cap is { } tightened ? carry is { } pile ? Math.Min(tightened, pile) : tightened : carry;
+    }
     private static string Text(string value)
     {
         var text = value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -125,4 +146,6 @@ internal sealed partial class GmMailRuleService(IPackageOpeningRuleService openi
         return options == new ItemEquipmentOptions() ? null : options;
     }
     private static GmMailException Invalid(string text) => new(GmMailRefusal.Invalid, text);
+    /// <summary>A mail that asks for more of an item than one mail may carry; the player portal answers it as a limit.</summary>
+    private static GmMailException OverLimit(string text) => new(GmMailRefusal.LimitExceeded, text);
 }

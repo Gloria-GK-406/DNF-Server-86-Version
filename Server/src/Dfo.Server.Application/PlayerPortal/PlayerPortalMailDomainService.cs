@@ -96,16 +96,16 @@ internal sealed class PlayerPortalMailDomainService(IPlayerPortalPersistence por
 
         var mallItems = await cashShop.ItemIdsAsync(token);
         IReadOnlyList<GmMailPreparedItem> grants;
-        try { grants = await mailRules.PrepareItemsAsync(input, now, token); }
-        catch (GmMailException refusal) { throw new PlayerPortalException(PlayerPortalRefusal.Invalid, refusal.Message); }
-        foreach (var grant in grants)
+        // The per-item rules speak only to a player's mail: the cap is judged once, here, in the rule service, and the
+        // Allowed switch is judged just below, against the catalogue. A GM's grant reads neither.
+        try { grants = await mailRules.PrepareItemsAsync(input, now, settings.ItemPolicy.Overrides, MailGrantKind.PlayerClaim, token); }
+        catch (GmMailException refusal)
         {
-            _ = await DetailsAsync(grant.Requested.ItemId, settings.ItemPolicy, mallItems, token);
-            if (settings.ItemPolicy.MaxPerMailFor(grant.Requested.ItemId) is { } max
-                && grant.Requested.Count > max)
-                throw new PlayerPortalException(PlayerPortalRefusal.LimitExceeded,
-                    $"物品 {grant.Requested.ItemId} 单次最多 {max} 个。");
+            throw new PlayerPortalException(refusal.Reason == GmMailRefusal.LimitExceeded
+                ? PlayerPortalRefusal.LimitExceeded : PlayerPortalRefusal.Invalid, refusal.Message);
         }
+        foreach (var grant in grants)
+            _ = await DetailsAsync(grant.Requested.ItemId, settings.ItemPolicy, mallItems, token);
         var expires = now + OfficialMailDelivery.Lifetime;
         var delivered = await delivery.DeliverAsync(new(recipient.AccountId), new CharacterId(recipient.CharacterId),
             input.Title, input.Body, grants, input.Gold, expires, token);

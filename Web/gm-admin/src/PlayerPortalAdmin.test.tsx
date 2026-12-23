@@ -89,9 +89,32 @@ describe('管理员「玩家后台」页', () => {
   it('单物品上限即时保存且保留允许状态', async () => {
     settings.itemPolicy.overrides = [{ itemId: 3, allowed: true, maxPerMail: null }];
     await open();
+    // 留空的输入框显示物品自身的携带上限，填数值才写入规则。
+    expect((screen.getByLabelText('单次上限 3') as HTMLInputElement).placeholder).toBe('1,000');
     fireEvent.change(screen.getByLabelText('单次上限 3'), { target: { value: '25' } });
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]).toMatchObject({ itemPolicy: { overrides: [{ itemId: 3, allowed: true, maxPerMail: 25 }] }, revision: 3 });
+    // 清空上限回到跟随携带上限。
+    fireEvent.change(screen.getByLabelText('单次上限 3'), { target: { value: '' } });
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1]).toMatchObject({ itemPolicy: { overrides: [{ itemId: 3, allowed: true, maxPerMail: null }] }, revision: 4 });
+  });
+  it('上限高于携带上限时提示实际生效值', async () => {
+    settings.itemPolicy.overrides = [{ itemId: 3, allowed: true, maxPerMail: 5000 }];
+    await open();
+    expect(await screen.findByText('生效 1,000')).toBeTruthy();
+  });
+  it('禁止的物品不再显示上限输入框，重新允许后上限恢复', async () => {
+    settings.itemPolicy.overrides = [{ itemId: 3, allowed: false, maxPerMail: 25 }];
+    await open();
+    // The cap speaks only to a player's claim, so a forbidden item has nothing left to cap and the box is not shown.
+    expect(screen.getByText('已禁止自助领取')).toBeTruthy();
+    expect(screen.queryByLabelText('单次上限 3')).toBeNull();
+    // Allowing it again from the rule row keeps the cap the operator had saved.
+    fireEvent.click(screen.getByRole('button', { name: '重新允许物品 3' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ itemPolicy: { overrides: [{ itemId: 3, allowed: true, maxPerMail: 25 }] }, revision: 3 });
+    expect((screen.getByLabelText('单次上限 3') as HTMLInputElement).value).toBe('25');
   });
   it('商城道具 / 时装礼包是玩家自助领取的独立开关', async () => {
     await open();
