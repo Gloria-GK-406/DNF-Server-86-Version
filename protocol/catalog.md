@@ -1,5 +1,9 @@
 # 协议清单
 
+## 个人仓库存取（#197，2026-12-23）
+
+**CurrentImplementation / ClientVerified**。[CMD `0x0013`](game/client-to-server/0x0013.md#个人仓库与背包装备栏的明确空格移动197) 确认普通背包装备栏与个人仓库之间未锁单件装备移入指定空格后，只回正常成功 ACK。需纠偏的分支继续发送快照。用户使用 A21 在满载角色上确认存入和取出符合预期。
+
 ## 邮箱打开顺序（#152）
 
 **CurrentImplementation / ClientVerified**。成功打开先交付完整的 [NOTI `0x0061`](game/server-to-client/NOTI-0x0061.md)，再交付 [CMD `0x0060` 成功 ACK](game/client-to-server/0x0060.md#邮箱打开顺序152)。2026-12-23 用户通过 A21 首次打开、选择接收、重开、在线补发、空箱和 21 封分页验收。[任务契约](../Document/tasks/bug-043-152/TaskContract.md)
