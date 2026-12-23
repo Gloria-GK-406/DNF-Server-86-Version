@@ -191,5 +191,10 @@ updated: 2026-12-13
 
 ### 5.5 限制型变更箱（`CMD 0x0152`）
 
-- `[upgrade limit cube]` / `[limited cube]` 变更券（宝珠、称号等）由 `ILimitedCubeDefinitionSource` 读取 PVF 的 `[upgrade limit cube info]`：A 表限定可变更目标，B 表是消耗材料，result 表按权重给出替换模板。
-- `LimitedCubeDomainService` 校验目标、变更券与材料后原子扣除，按权重替换目标并返回绝对槽刷新；客户端回包为同号 `0x0152`（8 字节成功体：`01 + resultItemId i32 + resultValue i16 + isEquipment u8`），并在回包前发送主背包全量 `NOTI 0x000D` 刷新共享材料。
+- `[upgrade limit cube]` / `[limited cube]` 变更券（如三国宝珠变更券 `10008649`、2014/2016 劳动节称号随机变更券 `2683522`/`490700080`）由 `ILimitedCubeDefinitionSource` 读取 PVF 的 `[upgrade limit cube info]`：A 表限定可变更目标，B 表是消耗材料，result 表按权重给出替换模板。
+- `LimitedCubeDomainService` 校验目标、变更券与材料后原子扣除，按权重替换目标（同为装备时原位 `UpdateAsync` 换模板，保留 `ItemUid`、宝珠附魔和交易/封装状态）；客户端回包为同号 `0x0152`（A21 12 字节成功体：`01 + resultItemId i32 + resultValue i16 + resultSlotIndex i32 + isEquipment u8`），并在回包前发送主背包全量 `NOTI 0x000D` 刷新共享材料。
+
+### 5.6 称号变更道具（`CMD 0x03B0`）
+
+- `etc/aradtitlechange_main.etc` 与 `etc/aradtitlechange_sub.etc` 定义的称号变更道具（如 2015 劳动节哥特称号绣线 `10005036`/`10007724`/`10007725`）由 `ITitleChangeDefinitionSource` 与 `TitleChangeRuleService` 解析：按目标有效成功率（万分比，`0` 固定走 `[fail title item]`、`10000` 固定走 `[success title item]`）加权抽取结果称号。
+- `TitleChangeDomainService` 仅接受主背包有效称号与随身堆叠来源道具，扣料前完成放置与生命周期预检，原子扣 1 个来源道具并原位替换称号模板（保留 `ItemUid`、宝珠附魔与交易/封装状态）；回包为同号 `0x03B0`（10 字节成功体：`01 + isSuccessBranch u8 + resultItemId i32 + sourceItemId i32`），并在回包前发送主背包全量 `NOTI 0x000D`。

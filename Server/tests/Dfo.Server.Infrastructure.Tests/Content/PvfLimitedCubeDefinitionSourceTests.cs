@@ -27,6 +27,17 @@ public sealed class PvfLimitedCubeDefinitionSourceTests
         Assert.NotNull(title);
         Assert.Contains(100330789, title.TargetItemIds);
         Assert.Contains(title.Results, result => result.ItemId == 100330789);
+
+        var laborDay2016 = await source.FindAsync(490700080, default);
+        Assert.NotNull(laborDay2016);
+        Assert.Equal([400330076, 400330077, 400330078], laborDay2016.TargetItemIds);
+        Assert.Equal([new Dfo.Server.Abstractions.Content.LimitedCubeCost(3037, 10)], laborDay2016.Costs);
+        Assert.Equal([
+            new Dfo.Server.Abstractions.Content.LimitedCubeResult(400330076, 1, 4750),
+            new Dfo.Server.Abstractions.Content.LimitedCubeResult(400330077, 1, 4750),
+            new Dfo.Server.Abstractions.Content.LimitedCubeResult(400330078, 1, 500),
+        ], laborDay2016.Results);
+
         Assert.Null(await source.FindAsync(1085, default));
     }
 }

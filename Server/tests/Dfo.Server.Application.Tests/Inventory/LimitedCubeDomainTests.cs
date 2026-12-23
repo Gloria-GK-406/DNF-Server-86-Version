@@ -238,19 +238,158 @@ public sealed class LimitedCubeDomainTests
         Assert.True(response.Success);
         Assert.True(response.ResultItemId > 0);
         Assert.Equal(1, response.ResultValue);
+        Assert.Equal(65, response.ResultSlotIndex);
         Assert.False(response.ResultIsEquipment);
         var body = LimitedCubePayloadCodec.Encode(response);
-        Assert.Equal(8, body.Length);
+        Assert.Equal(12, body.Length);
         Assert.Equal(1, body[0]);
         Assert.Equal(response.ResultItemId, BitConverter.ToInt32(body, 1));
         Assert.Equal(1, BitConverter.ToInt16(body, 5));
-        Assert.Equal(0, body[7]);
+        Assert.Equal(65, BitConverter.ToInt32(body, 7));
+        Assert.Equal(0, body[11]);
         Assert.Equal(0, shop.Count(cubeId));
         Assert.Equal(1, shop.Count(response.ResultItemId));
         if (response.ResultItemId != targetId) Assert.Equal(0, shop.Count(targetId));
         Assert.Equal(0, shop.SharedCount(3037));
         Assert.Contains(shop.Sender.Messages, message => message is InventoryFullSnapshotMessage);
     }
+
+    [SkippableTheory]
+    [InlineData((byte)0, (byte)0)]
+    [InlineData((byte)1, (byte)2)]
+    public async Task Labor_day_2016_coupon_490700080_preserves_bead_trade_state_uid_and_persists(
+        byte sealFlag, byte tradeRestriction)
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH unavailable.");
+        const int couponId = 490700080, targetId = 400330076, beadCardId = 10008558;
+        const byte enchantUpgrade = 2, attribute = 0x40; // reseal count 2 in top 3 bits
+        const short titleSlot = 12, couponSlot = 65;
+        using var shop = new ShopFixture(services =>
+            services.AddSingleton<Dfo.Server.Abstractions.Content.IItemPlacementDefinitionSource,
+                PvfItemPlacementDefinitionSource>(), useArchive: true);
+        await shop.SeedCore(couponSlot, StackableItemCore.Create(2, couponId, 2));
+        await shop.SeedCore(titleSlot, StackableItemCore.Create(1, targetId, 4242) with
+        {
+            EnchantCardId = beadCardId,
+            EnchantUpgradeCount = enchantUpgrade,
+            SealFlag = sealFlag,
+            TradeRestriction = tradeRestriction,
+            Attribute = attribute,
+        });
+        await shop.SeedShared(3037, 25);
+        var originalUid = await ReadMainSlotUid(shop, titleSlot);
+
+        await EffectRequestTransport.Send(shop, new LimitedCubeRequest(
+            new GameMessageMetadata(1, 0x0152, 0, 1), titleSlot, targetId, couponSlot));
+
+        var messages = shop.Sender.Messages;
+        var snapshotIndex = messages.ToList().FindIndex(message => message is InventoryFullSnapshotMessage);
+        var responseIndex = messages.ToList().FindIndex(message => message is LimitedCubeResponse);
+        Assert.True(snapshotIndex >= 0 && responseIndex > snapshotIndex);
+
+        var response = Assert.Single(messages.OfType<LimitedCubeResponse>());
+        Assert.True(response.Success);
+        Assert.Contains(response.ResultItemId, new[] { 400330076, 400330077, 400330078 });
+        Assert.Equal(1, response.ResultValue);
+        Assert.Equal(titleSlot, response.ResultSlotIndex);
+        Assert.True(response.ResultIsEquipment);
+        var encoded = LimitedCubePayloadCodec.Encode(response);
+        Assert.Equal(12, encoded.Length);
+        Assert.Equal(titleSlot, BitConverter.ToInt32(encoded, 7));
+        Assert.Equal(1, encoded[11]);
+
+        Assert.Equal(1, shop.Count(couponId));
+        Assert.Equal(15, shop.SharedCount(3037));
+
+        // Verify persisted title state directly from SQLite storage.
+        var persisted = await ReadMainSlotFromStorage(shop, titleSlot);
+        Assert.NotNull(persisted);
+        Assert.Equal(response.ResultItemId, persisted!.ItemId);
+        Assert.Equal(originalUid, persisted.ItemUid);
+        Assert.Equal(beadCardId, persisted.EnchantCardId);
+        Assert.Equal(enchantUpgrade, persisted.EnchantUpgradeCount);
+        Assert.Equal(sealFlag, persisted.SealFlag);
+        Assert.Equal(tradeRestriction, persisted.TradeRestriction);
+        Assert.Equal(attribute, persisted.Attribute);
+        Assert.Equal(4242, persisted.InstanceValue);
+    }
+
+    [SkippableFact]
+    public async Task Labor_day_2016_coupon_490700080_refuses_insufficient_clear_cubes_invalid_target_and_locked_target_atomically()
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH unavailable.");
+        const int couponId = 490700080, validTitleId = 400330077, invalidTitleId = 400330031;
+        const short titleSlot = 12, invalidTitleSlot = 13, lockedTitleSlot = 14, couponSlot = 65;
+        using var shop = new ShopFixture(services =>
+            services.AddSingleton<Dfo.Server.Abstractions.Content.IItemPlacementDefinitionSource,
+                PvfItemPlacementDefinitionSource>(), useArchive: true);
+        await shop.SeedCore(couponSlot, StackableItemCore.Create(2, couponId, 3));
+        await shop.SeedCore(titleSlot, StackableItemCore.Create(1, validTitleId, 1));
+        await shop.SeedCore(invalidTitleSlot, StackableItemCore.Create(1, invalidTitleId, 1));
+        await shop.SeedCore(lockedTitleSlot, StackableItemCore.Create(1, validTitleId, 1) with { EquipmentLockId = 1 });
+        await shop.SeedShared(3037, 9);
+
+        await EffectRequestTransport.Send(shop, new LimitedCubeRequest(
+            new GameMessageMetadata(1, 0x0152, 0, 1), titleSlot, validTitleId, couponSlot));
+        var noMaterial = Assert.Single(shop.Sender.Messages.OfType<LimitedCubeResponse>());
+        Assert.False(noMaterial.Success);
+        Assert.Equal(0x11, noMaterial.ErrorCode);
+        Assert.Equal(3, shop.Count(couponId));
+        Assert.Equal(9, shop.SharedCount(3037));
+
+        await shop.SeedShared(3037, 20);
+        await EffectRequestTransport.Send(shop, new LimitedCubeRequest(
+            new GameMessageMetadata(1, 0x0152, 0, 2), invalidTitleSlot, invalidTitleId, couponSlot));
+        var wrongTarget = shop.Sender.Messages.OfType<LimitedCubeResponse>().Last();
+        Assert.False(wrongTarget.Success);
+        Assert.Equal(0x17, wrongTarget.ErrorCode);
+        Assert.Equal(3, shop.Count(couponId));
+        Assert.Equal(20, shop.SharedCount(3037));
+        Assert.Equal(1, shop.Count(invalidTitleId));
+
+        await EffectRequestTransport.Send(shop, new LimitedCubeRequest(
+            new GameMessageMetadata(1, 0x0152, 0, 3), lockedTitleSlot, validTitleId, couponSlot));
+        var locked = shop.Sender.Messages.OfType<LimitedCubeResponse>().Last();
+        Assert.False(locked.Success);
+        Assert.Equal(0x13, locked.ErrorCode);
+        Assert.Equal(3, shop.Count(couponId));
+        Assert.Equal(20, shop.SharedCount(3037));
+    }
+
+    [SkippableFact]
+    public async Task Labor_day_2016_coupon_490700080_replayed_sequence_does_not_double_consume()
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH unavailable.");
+        const int couponId = 490700080, targetId = 400330078;
+        const short titleSlot = 12, couponSlot = 65;
+        using var shop = new ShopFixture(services =>
+            services.AddSingleton<Dfo.Server.Abstractions.Content.IItemPlacementDefinitionSource,
+                PvfItemPlacementDefinitionSource>(), useArchive: true);
+        await shop.SeedCore(couponSlot, StackableItemCore.Create(2, couponId, 3));
+        await shop.SeedCore(titleSlot, StackableItemCore.Create(1, targetId, 1));
+        await shop.SeedShared(3037, 30);
+
+        var request = new LimitedCubeRequest(new GameMessageMetadata(1, 0x0152, 0, 7), titleSlot, targetId, couponSlot);
+        await EffectRequestTransport.Send(shop, request);
+        await EffectRequestTransport.Send(shop, request);
+
+        Assert.Equal(2, shop.Count(couponId));
+        Assert.Equal(20, shop.SharedCount(3037));
+    }
+
+    private static async Task<ItemIdentity?> ReadMainSlotUid(ShopFixture shop, short mainSlot) =>
+        (await ReadMainSlotFromStorage(shop, mainSlot))?.ItemUid;
+
+    private static async Task<ItemSnapshot?> ReadMainSlotFromStorage(ShopFixture shop, short mainSlot) =>
+        await TestGameplay.RunAsync(shop.Services, async () =>
+        {
+            var scope = (DomainTransactionScope)shop.Services.GetRequiredService<IDomainTransactionAccessor>();
+            await using var tx = scope.Begin();
+            var session = shop.Services.GetRequiredService<IItemDomainStore>().SessionIn(scope.Current!);
+            var item = await session.GetAsync(
+                ContainerId.ForCharacter(shop.Session.CharacterId, InventoryContainerType.Main), mainSlot, default);
+            return item?.Snapshot;
+        });
 
     [SkippableFact]
     public async Task A_wrong_target_or_missing_cube_leaves_every_asset_alone()

@@ -26,7 +26,7 @@ public sealed record LimitedCubeRequest(
 
 public sealed record LimitedCubeResponse(
     bool Success, byte ErrorCode = 0, int ResultItemId = 0, short ResultValue = 0,
-    bool ResultIsEquipment = false) : IGameCmdMessage
+    int ResultSlotIndex = 0, bool ResultIsEquipment = false) : IGameCmdMessage
 {
     public ServerMessageType MessageType => ServerMessageType.GameUseLimitCube;
 }
@@ -48,11 +48,14 @@ internal static class LimitedCubePayloadCodec
     public static byte[] Encode(LimitedCubeResponse message)
     {
         if (!message.Success) return [0, message.ErrorCode];
-        var body = new byte[8];
+        // A21 handler RVA 0x00D1F4C0 (VA 0x0111F51E..0x0111F588): u8 status(1) + u32 resultItemId
+        // + u16 resultValue + u32 resultSlotIndex + u8 resultIsEquipment (12 bytes total).
+        var body = new byte[12];
         body[0] = 1;
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(1), message.ResultItemId);
         BinaryPrimitives.WriteInt16LittleEndian(body.AsSpan(5), message.ResultValue);
-        body[7] = message.ResultIsEquipment ? (byte)1 : (byte)0;
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(7), message.ResultSlotIndex);
+        body[11] = message.ResultIsEquipment ? (byte)1 : (byte)0;
         return body;
     }
 }
@@ -124,6 +127,7 @@ public sealed class GameUseLimitCubeCommandHandler(
             new LimitedCubeCompleted(receipt, new LimitedCubeResponse(true,
                 ResultItemId: receipt.ResultItemId,
                 ResultValue: checked((short)receipt.Target.Count),
+                ResultSlotIndex: A21InventoryLayout.ToGameSlot(receipt.TargetSlot).Index,
                 ResultIsEquipment: receipt.Target.Type.HasFlag(ItemTraits.Equipment))), ct).ConfigureAwait(false);
         return result;
     }

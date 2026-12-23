@@ -135,6 +135,7 @@ using Dfo.Server.Protocol.Game.ReinforceItem;
 using Dfo.Server.Protocol.Game.EnchantByBead;
 using Dfo.Server.Protocol.Game.EquipmentEffectRune;
 using Dfo.Server.Protocol.Game.LimitedCube;
+using Dfo.Server.Protocol.Game.TitleChange;
 using Dfo.Server.Protocol.Game.MonsterCardCompound;
 using Dfo.Server.Protocol.Game.CardGame;
 using Dfo.Server.Protocol.Game.MonsterCardUpgrade;
@@ -370,6 +371,7 @@ public sealed class ProtocolModule : IServerModule
         services.AddEnchantByBeadSlice();
         services.AddEquipmentEffectRuneSlice();
         services.AddLimitedCubeSlice();
+        services.AddTitleChangeSlice();
         services.AddMonsterCardUpgradeSlice();
         services.AddMonsterCardCompoundSlice();
         services.AddCardGameSlice();
