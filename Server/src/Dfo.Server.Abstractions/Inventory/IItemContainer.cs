@@ -203,6 +203,10 @@ public enum ItemMoveRefusal
     ContainerFull,
 }
 
+/// <summary>An unlocked, non-pile equipment item moved unchanged between the equipment bag
+/// and personal cargo, with no other slot changes. The destination was empty before the move.</summary>
+public readonly record struct DirectEquipmentTransfer(BusinessSlot Source, BusinessSlot Destination);
+
 /// <summary>What became of a move.</summary>
 public abstract record ItemMoveOutcome
 {
@@ -216,6 +220,7 @@ public abstract record ItemMoveOutcome
     {
         /// <summary>Set when cargo selected a different slot from the requested occupied one.</summary>
         public BusinessSlot? ActualDestinationSlot { get; init; }
+        public DirectEquipmentTransfer? DirectTransfer { get; init; }
     }
 
     /// <summary>Both ends were the same slot: nothing happened and nothing is wrong.</summary>

@@ -122,8 +122,22 @@ internal sealed class CargoTransferDomainService(ISelectedSessionDomainService s
         return new ItemMoveOutcome.Moved(moveCount, moving.ItemId)
         {
             ActualDestinationSlot = landed == nominated.Slot.Index ? null : new BusinessSlot(nominated.Slot.Space, landed),
+            DirectTransfer = IsDirectEquipmentTransfer(from, nominated, snapshot, placement, steps)
+                ? new DirectEquipmentTransfer(from.Slot, nominated.Slot)
+                : null,
         };
     }
+
+    private static bool IsDirectEquipmentTransfer(BoundInventorySlot from, BoundInventorySlot nominated,
+        ItemSnapshot item, ItemPlacement placement, IReadOnlyList<ItemArrival> steps) =>
+        (from.Slot.Space, nominated.Slot.Space) is
+            (BusinessInventorySpace.CarriedEquipment, BusinessInventorySpace.PersonalCargo) or
+            (BusinessInventorySpace.PersonalCargo, BusinessInventorySpace.CarriedEquipment)
+        && from.Container.IsPersistent && nominated.Container.IsPersistent
+        && placement.WorldClass == ItemWorldClass.Equipment
+        && item is { Type: ItemTraits.Equipment, IsPile: false, IsMirror: false, Count: 1,
+            EquipmentLockId: 0, EquipmentUnlockAt: null, SortLockFlag: 0 }
+        && steps is [ItemArrival.IntoEmptySlot { Slot: var landed, Count: 1 }] && landed == nominated.Slot;
 
     private static bool Cargo(BusinessInventorySpace space) => space is BusinessInventorySpace.PersonalCargo or BusinessInventorySpace.AccountCargo;
     private static bool Served(BusinessInventorySpace space) => Cargo(space) || space.IsCarriedItemSpace() || space == BusinessInventorySpace.SharedMaterial;

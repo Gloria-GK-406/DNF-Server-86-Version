@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Application.Inventory;
+using Dfo.Server.Data.Accounts;
+using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Protocol.Game.MoveItemSpace;
@@ -9,11 +11,170 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Dfo.Server.Testing;
+using Xunit.Abstractions;
 
 namespace Dfo.Server.Application.Tests.Inventory;
 
-public sealed class WarehouseMoveSynchronizationTests
+public sealed class WarehouseMoveSynchronizationTests(ITestOutputHelper output)
 {
+    [Fact]
+    public async Task Full_bag_and_personal_cargo_exchange_equipment_with_only_the_ack_and_no_snapshot_reads()
+    {
+        using var host = WarehouseStorageTests.Fixture(SnapshotReads.Register);
+        host.Sql("INSERT OR REPLACE INTO character_container_state(character_id,list_type,list_param16) VALUES(1,0,24),(1,2,152)");
+        var equipment = StackableItemCore.Create(1, 3000, 1234) with { Durability = 17, EnchantCardId = 123 };
+        for (var slot = 9; slot < 64; slot++)
+            await host.SeedCore(slot, equipment);
+        for (var slot = 65; slot <= 120; slot++)
+            await host.Seed(slot, 4000, 1);
+        for (var slot = 121; slot < 153; slot++)
+            await host.Seed(slot, 3299, 1, kind: 3);
+        for (var slot = 0; slot < 144; slot++)
+            await host.SeedCore(slot, equipment, InventoryContainerType.PersonalCargo);
+
+        var uid = ReadUid(host, 0, 9);
+        var originalCore = host.StoredCore(9);
+        var reads = host.Services.GetRequiredService<SnapshotReads>();
+        var readCount = reads.Count;
+
+        await Send(host, 0, 9, 2, 144, count: 1, instance: 3000);
+        AssertCompactMove(host, new(InventoryContainerType.Main, 9), new(InventoryContainerType.PersonalCargo, 144));
+        Assert.Equal(readCount, reads.Count);
+        Assert.Equal(0, ReadUid(host, 0, 9));
+        Assert.Equal(uid, ReadUid(host, 2, 144));
+        Assert.Equal(originalCore, host.StoredCore(144, InventoryContainerType.PersonalCargo));
+
+        await Send(host, 2, 144, 0, 9, count: 1, instance: 3000, destinationInstance: 3000);
+        AssertCompactMove(host, new(InventoryContainerType.PersonalCargo, 144), new(InventoryContainerType.Main, 9));
+        Assert.Equal(readCount, reads.Count);
+        Assert.Equal(0, ReadUid(host, 2, 144));
+        Assert.Equal(uid, ReadUid(host, 0, 9));
+        Assert.Equal(originalCore, host.StoredCore(9));
+
+        await Send(host, 2, 144, 0, 9, count: 1, instance: 3000, destinationInstance: 3000);
+        Assert.Equal(MoveItemSpaceResponse.Silent, Assert.IsType<MoveItemSpaceResponse>(host.Sender.Messages[0]).ErrorCode);
+        Assert.Equal(3, EncodeFrames(host).Length);
+        Assert.Equal(readCount + 2, reads.Count);
+        AssertSlot(host, 2, 144, -1, 0, 0);
+        AssertSlot(host, 0, 9, 3000, 1234, 0);
+        Assert.Equal(uid, ReadUid(host, 0, 9));
+    }
+
+    [Fact]
+    public async Task Locked_equipment_publishes_the_lock_at_its_committed_slot()
+    {
+        using var host = WarehouseStorageTests.Fixture();
+        var equipment = StackableItemCore.Create(1, 3000, 1234) with { EquipmentLockId = 7 };
+        await host.SeedCore(9, equipment);
+        var uid = ReadUid(host, 0, 9);
+
+        await Send(host, 0, 9, 2, 2, count: 1, instance: 3000);
+        AssertLockedTransfer(host, list: 2, slot: 2);
+        AssertSlot(host, 0, 9, -1, 0, 0);
+        AssertSlot(host, 2, 2, 3000, 1234, 0);
+        Assert.Equal(uid, ReadUid(host, 2, 2));
+
+        await Send(host, 2, 2, 0, 9, count: 1, instance: 3000);
+        AssertLockedTransfer(host, list: 0, slot: 9);
+        AssertSlot(host, 2, 2, -1, 0, 0);
+        AssertSlot(host, 0, 9, 3000, 1234, 0);
+        Assert.Equal(uid, ReadUid(host, 0, 9));
+    }
+
+    [Fact]
+    public async Task Occupied_equipment_nomination_and_internal_cargo_moves_publish_committed_slots()
+    {
+        using var host = WarehouseStorageTests.Fixture();
+        await host.SeedCore(9, StackableItemCore.Create(1, 3000, 1111));
+        await host.SeedCore(2, StackableItemCore.Create(1, 3000, 2222), InventoryContainerType.PersonalCargo);
+
+        await Send(host, 0, 9, 2, 2, count: 1, instance: 3000);
+        Assert.Equal(MoveItemSpaceResponse.Success(new(InventoryContainerType.Main, 9), 1,
+            new(InventoryContainerType.PersonalCargo, 0)), host.Sender.Messages[0]);
+        AssertSlot(host, 0, 9, -1, 0, 0);
+        AssertSlot(host, 2, 0, 3000, 1111, 0);
+        AssertSlot(host, 2, 2, 3000, 2222, 0);
+
+        await Send(host, 2, 0, 2, 2, count: 1, instance: 3000, destinationInstance: 3000);
+        Assert.Equal(2, EncodeFrames(host).Length);
+        AssertSlot(host, 2, 0, 3000, 2222, 0);
+        AssertSlot(host, 2, 2, 3000, 1111, 0);
+    }
+
+    [Fact]
+    public async Task Missing_source_identity_keeps_reconciliation_and_snapshot_failure_does_not_lose_the_ack()
+    {
+        var logs = new List<string>();
+        using var host = WarehouseStorageTests.Fixture(services =>
+        {
+            SnapshotReads.Register(services);
+            services.AddLogging(builder => builder.AddProvider(new CapturingLoggerProvider(logs)));
+        });
+        await host.SeedCore(9, StackableItemCore.Create(1, 3000, 1234));
+
+        await Send(host, 0, 9, 2, 2, count: 1);
+        AssertSlot(host, 0, 9, -1, 0, 0);
+        AssertSlot(host, 2, 2, 3000, 1234, 0);
+
+        host.Services.GetRequiredService<SnapshotReads>().Fail = true;
+        await Send(host, 2, 2, 0, 9, count: 1);
+        AssertCompactMove(host, new(InventoryContainerType.PersonalCargo, 2), new(InventoryContainerType.Main, 9));
+        Assert.Contains(logs, line => line.Contains("cargo snapshot failed after settlement", StringComparison.Ordinal));
+        Assert.Equal(0, ReadUid(host, 2, 2));
+        Assert.True(ReadUid(host, 0, 9) > 0);
+    }
+
+    private static void AssertLockedTransfer(ShopFixture host, byte list, byte slot)
+    {
+        Assert.Null(Assert.IsType<MoveItemSpaceResponse>(host.Sender.Messages[0]).ErrorCode);
+        var frames = EncodeFrames(host);
+        Assert.Equal(new ushort[] { 0x0013, 0x000D, 0x000D, 0x00FB },
+            frames.Select(frame => BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(1))));
+        Assert.Equal(new byte[] { 1, 0, list, slot, 0, 1 }, frames[^1][15..]);
+    }
+
+    private void AssertCompactMove(ShopFixture host, GameSlot source, GameSlot destination)
+    {
+        var frames = EncodeFrames(host);
+        output.WriteLine($"{source} -> {destination}: {frames.Length} frames, {frames.Sum(frame => frame.Length)} bytes");
+        var frame = Assert.Single(frames);
+        Assert.Equal(26, frame.Length);
+        Assert.Equal(1, frame[0]);
+        Assert.Equal(0x0013, BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(1)));
+        Assert.Equal(MoveItemSpaceResponse.Success(source, 1, destination), Assert.Single(host.Sender.Messages));
+    }
+
+    private static int ReadUid(ShopFixture host, byte list, int slot) =>
+        host.Scalar($"SELECT COALESCE(MAX(core_uid), 0) FROM item_slots WHERE list_type={list} AND slot_index={slot}");
+
+    private sealed class SnapshotReads(InventoryEntryAssembly entries) : ICharacterInventoryEntryRepository, IAccountInventoryEntryRepository
+    {
+        public int Count { get; private set; }
+        public bool Fail { get; set; }
+
+        public static void Register(IServiceCollection services)
+        {
+            services.AddSingleton(provider => new SnapshotReads(provider.GetRequiredService<InventoryEntryAssembly>()));
+            services.AddSingleton<ICharacterInventoryEntryRepository>(provider => provider.GetRequiredService<SnapshotReads>());
+            services.AddSingleton<IAccountInventoryEntryRepository>(provider => provider.GetRequiredService<SnapshotReads>());
+        }
+
+        public ValueTask<CharacterInventoryEntryStorageRecord> LoadCharacterAsync(
+            AccountId accountId, CharacterId characterId, CancellationToken cancellationToken)
+        {
+            Count++;
+            if (Fail) throw new InvalidOperationException("Forced snapshot read failure.");
+            return entries.LoadCharacterAsync(accountId, characterId, cancellationToken);
+        }
+
+        public ValueTask<AccountInventoryEntryStorageRecord> LoadAccountAsync(
+            AccountId accountId, CharacterId characterId, CancellationToken cancellationToken)
+        {
+            Count++;
+            return entries.LoadAccountAsync(accountId, characterId, cancellationToken);
+        }
+    }
+
     public static IEnumerable<object[]> SharedMaterials() => AccountMaterialCatalog.Definitions
         .SelectMany(material => new byte[] { 2, 12 }.Select(list => new object[] { list, material.ItemId, material.VirtualSlotIndex }));
 
@@ -251,9 +412,7 @@ public sealed class WarehouseMoveSynchronizationTests
         // Bag -> Cargo, same slot index (9 -> 9): A21 CNInven::SendMoveItemSpace reads dstSlot from the source container,
         // sending srcIV == 3000 and dstIV == 3000 while cargo slot 9 is empty.
         await Send(host, 0, 9, list, 9, count: 1, instance: 3000, destinationInstance: 3000);
-        Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, 0, 9, -1, 0, 0);
-        AssertSlot(host, list, 9, 3000, 1234, 0);
+        AssertOrdinaryEquipmentMove(host, 0, 9, list, 9, 1234);
         Assert.Equal(originalUid, host.Scalar($"SELECT core_uid FROM item_slots WHERE list_type={list} AND slot_index=9"));
 
         // Verbatim replay of that same frame (now bag[9] is empty and cargo[9] holds 3000) is refused as MoveAlreadyMade.
@@ -270,9 +429,7 @@ public sealed class WarehouseMoveSynchronizationTests
 
         // Cargo -> Bag, same slot index (9 -> 9): A21 sends srcIV == 3000 and dstIV == 3000 while bag slot 9 is empty.
         await Send(host, list, 9, 0, 9, count: 1, instance: 3000, destinationInstance: 3000);
-        Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, list, 9, -1, 0, 0);
-        AssertSlot(host, 0, 9, 3000, 1234, 0);
+        AssertOrdinaryEquipmentMove(host, list, 9, 0, 9, 1234);
         Assert.Equal(originalUid, host.Scalar("SELECT core_uid FROM item_slots WHERE list_type=0 AND slot_index=9"));
 
         // Verbatim replay of the withdrawal is still refused and does not re-deposit the item.
@@ -308,10 +465,12 @@ public sealed class WarehouseMoveSynchronizationTests
 
         // Cargo[2] -> Bag[10] while Cargo[10] also holds item 3000: A21 reads Cargo.GetItem(10) into dstIV == 3000.
         await Send(host, list, 2, 0, 10, count: 1, instance: 3000, destinationInstance: 3000);
-        Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
-        AssertSlot(host, list, 2, -1, 0, 0);
-        AssertSlot(host, list, 10, 3000, 2222, 0);
-        AssertSlot(host, 0, 10, 3000, 1111, 0);
+        AssertOrdinaryEquipmentMove(host, list, 2, 0, 10, 1111);
+        if (list == 12)
+            AssertSlot(host, list, 10, 3000, 2222, 0);
+        else
+            Assert.Equal(secondCopy.Value, BinaryPrimitives.ReadInt32LittleEndian(
+                host.StoredCore(10, InventoryContainerType.PersonalCargo).AsSpan(5)));
         Assert.Equal(firstUid, host.Scalar("SELECT core_uid FROM item_slots WHERE list_type=0 AND slot_index=10"));
 
         // Reversed drag: empty source Cargo[2], occupied destination Bag[10] with srcIV=0, dstIV=3000 moves it back to Cargo[2].
@@ -330,6 +489,22 @@ public sealed class WarehouseMoveSynchronizationTests
         var reversedReplayLog = Assert.Single(logs, line => line.Contains("refused as MoveAlreadyMade", StringComparison.Ordinal));
         Assert.Contains($"from list {list} slot 2 (iv=0, observed=item=3000 count=1 uid={firstUid})", reversedReplayLog);
         Assert.Contains("to list 0 slot 10 (iv=3000, observed=empty)", reversedReplayLog);
+    }
+
+    private void AssertOrdinaryEquipmentMove(ShopFixture host, byte from, int source, byte into, int target, int value)
+    {
+        if (from == 12 || into == 12)
+        {
+            Assert.Null(Assert.Single(host.Sender.Messages.OfType<MoveItemSpaceResponse>()).ErrorCode);
+            AssertSlot(host, from, source, -1, 0, 0);
+            AssertSlot(host, into, target, 3000, value, 0);
+            return;
+        }
+
+        AssertCompactMove(host, new((InventoryContainerType)from, source), new((InventoryContainerType)into, target));
+        Assert.Equal(0, ReadUid(host, from, source));
+        Assert.Equal(value, BinaryPrimitives.ReadInt32LittleEndian(
+            host.StoredCore(target, (InventoryContainerType)into).AsSpan(5)));
     }
 
     private sealed class CapturingLoggerProvider(List<string> lines) : ILoggerProvider
@@ -353,14 +528,17 @@ public sealed class WarehouseMoveSynchronizationTests
             sourceIdentity: instance, destinationIdentity: destinationInstance);
     }
 
-    private static void AssertSlot(ShopFixture host, byte list, int slot, int item, int count, int expiry)
-    {
-        var frames = host.Sender.Messages.SelectMany(message =>
+    private static byte[][] EncodeFrames(ShopFixture host) =>
+        host.Sender.Messages.SelectMany(message =>
         {
             var registration = host.Services.GetServices<ServerMessageEncoderRegistration>()
                 .Single(value => value.MessageType == message.GetType());
             return ((IServerMessageEncoder)host.Services.GetRequiredService(registration.EncoderType)).Encode(message);
         }).ToArray();
+
+    private static void AssertSlot(ShopFixture host, byte list, int slot, int item, int count, int expiry)
+    {
+        var frames = EncodeFrames(host);
         Assert.Equal(1, frames[0][0]); // Acknowledge before correcting the client's local move.
         var frame = Assert.Single(frames, f => f[0] == 0 && f[1] == 0x0d && f[15] == list);
         var entries = list == 12 ? 24 : 20;
