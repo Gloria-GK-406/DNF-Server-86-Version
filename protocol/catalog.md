@@ -655,6 +655,9 @@ ClientStatic 确认 [CMD 0x0292](game/client-to-server/0x0292.md) 的 20 字节�
 投影到空闲装备槽 24，用户复测确认恢复。拖拽虚影的原生行为待确认。
 [自动验证和实机步骤](../Document/tasks/a21-issue-409/user-test.md)。
 
+**#165 CurrentImplementation / ClientVerified（单客户端）。** 两个盾牌栏入口在有效主盾变化后登记
+[主盾外观刷新](game/server-to-client/NOTI-0x0002.md#守护者主盾外观165)。用户确认本人换盾实测符合预期。双端模型显示待验证。
+
 ## 2026-11-28 选角每日副本提示（普通角色，本轮A21验收通过）
 
 ClientStatic：完成 [CMD02C1](game/client-to-server/0x02C1.md) 的27字节成功响应、角色列表索引、四类提示的显示条件及PVF边界。

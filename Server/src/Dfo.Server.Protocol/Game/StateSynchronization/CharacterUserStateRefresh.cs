@@ -1,4 +1,5 @@
 using Dfo.Server.Abstractions.Characters;
+using Dfo.Server.Abstractions.DomainEvents;
 using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Data.Networking;
@@ -7,8 +8,17 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Protocol.Game.StateSynchronization;
 
 internal sealed record CharacterUserStateRefresh(SelectedSessionIdentity Owner, bool RefreshGuildMedalAura = false,
-    bool PublicOnly = false)
-    : INotification<CharacterUserStateRefresh>;
+    bool PublicOnly = false, bool SkipIfSupportWeaponEquipped = false)
+    : INotification<CharacterUserStateRefresh>
+{
+    internal static async ValueTask AfterKnightShieldEditAsync(SelectedSessionIdentity owner, KnightShieldEditResult result,
+        ICharacterVisibleSessionDomainService visibility, ICommandProjections projections, CancellationToken ct)
+    {
+        if (result.Accepted && result.MainShieldChanged)
+            await projections.ProjectAsync(new NotificationAudience.TheseSessions(visibility.Resolve(owner)),
+                new CharacterUserStateRefresh(owner, SkipIfSupportWeaponEquipped: true), ct).ConfigureAwait(false);
+    }
+}
 
 internal sealed class CharacterUserStateRefreshHandler(ISelectedSessionDomainService sessions,
     ISelectedCharacterCurrentViewDomainService views, ICharacterVisibleSessionDomainService visibility)
@@ -25,6 +35,6 @@ internal sealed class CharacterUserStateRefreshHandler(ISelectedSessionDomainSer
         if (current is null || !sessions.IsInWorld(receiver)
             || !sessions.IsInWorld(owner) || !visibility.Resolve(owner).Contains(receiver)) return [];
         return CharacterUserStateProjection.Compose(current, receiver == owner, notification.RefreshGuildMedalAura,
-            notification.PublicOnly);
+            notification.PublicOnly, notification.SkipIfSupportWeaponEquipped);
     }
 }

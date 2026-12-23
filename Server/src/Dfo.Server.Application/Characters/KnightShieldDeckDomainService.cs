@@ -90,7 +90,7 @@ internal sealed class KnightShieldDeckDomainService(ICharacterTable characters,
                 if (requested[slot] != 0) rows.Add(new(slot, requested[slot]));
             await decks.ReplaceAsync(actor.CharacterId, rows, ct).ConfigureAwait(false);
         }
-        return new(true, requested);
+        return new(true, requested, MainShieldChanged: requested[0] != existing[0]);
     }
 
     private static ImmutableArray<int> Apply(ImmutableArray<int> current, KnightShieldSlotEdit edit) => edit switch

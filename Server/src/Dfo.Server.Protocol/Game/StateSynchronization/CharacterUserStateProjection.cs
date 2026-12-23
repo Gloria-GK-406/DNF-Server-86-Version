@@ -9,10 +9,16 @@ namespace Dfo.Server.Protocol.Game.StateSynchronization;
 internal static class CharacterUserStateProjection
 {
     internal static IReadOnlyList<IGameServerMessage> Compose(SelectCharacterResult current, bool owner = true,
-        bool refreshGuildMedalAura = false, bool publicOnly = false) =>
-        Compose(current.Character, current.CharacterEntry.Public, current.CharacterEntry.Skills,
-            current.CharacterInventory.Containers.SingleOrDefault(c => c.ContainerType == InventoryContainerType.Equipment)?.Items ?? [],
+        bool refreshGuildMedalAura = false, bool publicOnly = false, bool skipIfSupportWeaponEquipped = false)
+    {
+        var equipment = current.CharacterInventory.Containers
+            .SingleOrDefault(c => c.ContainerType == InventoryContainerType.Equipment)?.Items ?? [];
+        if (skipIfSupportWeaponEquipped && equipment.Any(item => item.SlotIndex == KnightShieldDeck.SupportWeaponSlot))
+            return [];
+
+        return Compose(current.Character, current.CharacterEntry.Public, current.CharacterEntry.Skills, equipment,
             current.CharacterEntry.Features.Pets, current.World.PreparedAt, owner, refreshGuildMedalAura, publicOnly);
+    }
 
     internal static IReadOnlyList<IGameServerMessage> Compose(ActiveCharacterState character,
         CharacterPublicEntryState state, CharacterSkillsEntryState skills, IReadOnlyList<InventoryItemState> equipment,

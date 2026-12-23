@@ -4,7 +4,7 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Abstractions.Characters;
 
-public sealed record KnightShieldEditResult(bool Accepted, ImmutableArray<int> Slots)
+public sealed record KnightShieldEditResult(bool Accepted, ImmutableArray<int> Slots, bool MainShieldChanged = false)
 {
     public static KnightShieldEditResult Unavailable { get; } = new(false, []);
 }

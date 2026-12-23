@@ -286,7 +286,7 @@ internal sealed class CharacterEntryStateDomainService(
         };
         return new CharacterEntryState(
             characterId,
-            publicState,
+            publicState with { MainKnightShieldItemId = skillQuest.Skills.KnightShieldDeck?.FirstOrDefault() ?? 0 },
             settings with
             {
                 VisibilityBits = publicState.VisibilityBits,
@@ -313,7 +313,8 @@ internal sealed class CharacterEntryStateDomainService(
 
         var (publicState, _, _) = await BuildPublicAsync(
             accountId, characterId, storage.Profile, storage.QuestClearFlags, cancellationToken).ConfigureAwait(false);
-        return new CharacterPublicView(publicState, await LoadPetsAsync(characterId, cancellationToken).ConfigureAwait(false));
+        return new CharacterPublicView(publicState with { MainKnightShieldItemId = storage.MainKnightShieldItemId },
+            await LoadPetsAsync(characterId, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>The public state both loads share, with the settings and guild membership the whole entry also carries.</summary>
