@@ -36,14 +36,19 @@ public sealed class GuildApplicationCodecTests
         var applyEncoder = new GuildApplyReplyEncoder();
         Assert.Equal("0102000000040000004972697302000000486900000000",
             Convert.ToHexString(Assert.Single(applyEncoder.Encode(new GuildApplyReply(pending)))[15..]));
+        Assert.Equal("0015", Convert.ToHexString(Assert.Single(applyEncoder.Encode(new GuildApplyReply(Error: 0x15)))[15..]));
+        Assert.Equal("0012", Convert.ToHexString(Assert.Single(applyEncoder.Encode(new GuildApplyReply(Error: 0x12)))[15..]));
+        Assert.Equal("0017", Convert.ToHexString(Assert.Single(applyEncoder.Encode(new GuildApplyReply(Error: 0x17)))[15..]));
+        Assert.Equal("009F", Convert.ToHexString(Assert.Single(applyEncoder.Encode(new GuildApplyReply(Error: 0x9F)))[15..]));
 
         var approveEncoder = new GuildApproveReplyEncoder();
         Assert.Equal("010F000000", Convert.ToHexString(Assert.Single(approveEncoder.Encode(new GuildApproveReply(15, true)))[15..]));
-        Assert.Equal("00000F000000", Convert.ToHexString(Assert.Single(approveEncoder.Encode(new GuildApproveReply(15, false)))[15..]));
+        Assert.Equal("00010F000000", Convert.ToHexString(Assert.Single(approveEncoder.Encode(new GuildApproveReply(15, false)))[15..]));
+        Assert.Equal("00270F000000", Convert.ToHexString(Assert.Single(approveEncoder.Encode(new GuildApproveReply(15, false, 0x27)))[15..]));
     }
 
     [Fact]
-    public void List_serializes_identity_and_clock_age_in_seconds()
+    public void List_serializes_identity_and_clock_age_in_seconds_and_empty_clears_client_cache()
     {
         var clock = new ApplicationClock();
         var encoder = new GuildApplicationListReplyEncoder(clock);
@@ -53,6 +58,8 @@ public sealed class GuildApplicationCodecTests
         Assert.Equal(0x0160, BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(1)));
         Assert.Equal("01010000000F000000090000004170706C6963616E7402031E0002000000486980510100",
             Convert.ToHexString(frame[15..]));
+        Assert.Equal("0100000000", Convert.ToHexString(Assert.Single(encoder.Encode(new GuildApplicationListReply([])))[15..]));
+        Assert.Equal("0000", Convert.ToHexString(Assert.Single(encoder.Encode(new GuildApplicationListReply()))[15..]));
     }
 
     private sealed class ApplicationClock : TimeProvider

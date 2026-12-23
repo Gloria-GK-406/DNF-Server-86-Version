@@ -66,5 +66,52 @@ public sealed class GuildRosterCodecTests
         Assert.False(Assert.IsType<GuildRosterRequest>(full.Decode(GameMessageMetadata.Empty, [])).Valid);
     }
 
+    [Fact]
+    public void Same_account_default_representative_prefers_leader_unless_another_character_is_designated()
+    {
+        var joinedAt = DateTimeOffset.UnixEpoch;
+        var defaultRoster = new GuildRosterSnapshot(new(42), "Leader"u8.ToArray(),
+        [
+            new(new(new(new(42), new(5), false, joinedAt), new(1), "LowerIdAlt"u8.ToArray(), 25, 1, 0), byte.MaxValue),
+            new(new(new(new(42), new(50), true, joinedAt), new(1), "Leader"u8.ToArray(), 86, 1, 2), 11),
+        ]);
+        Assert.Equal([false, true], ReadRepresentativeFlags(defaultRoster));
+
+        var designatedRoster = new GuildRosterSnapshot(new(42), "Leader"u8.ToArray(),
+        [
+            new(new(new(new(42), new(5), false, joinedAt), new(1), "LowerIdAlt"u8.ToArray(), 25, 1, 0)
+            { IsDesignatedRepresentative = true }, byte.MaxValue),
+            new(new(new(new(42), new(50), true, joinedAt), new(1), "Leader"u8.ToArray(), 86, 1, 2), 11),
+        ]);
+        Assert.Equal([true, false], ReadRepresentativeFlags(designatedRoster));
+
+        static bool[] ReadRepresentativeFlags(GuildRosterSnapshot snapshot)
+        {
+            var frame = Assert.Single(new GuildRosterReplyEncoder().Encode(
+                new GuildRosterReply(ServerMessageType.GameGuildMemberList, snapshot)));
+            using var reader = new BinaryReader(new MemoryStream(frame[GameServerFrameEncoder.HeaderLength..]));
+            Assert.Equal((byte)1, reader.ReadByte());
+            _ = reader.ReadUInt32();
+            _ = ReadText(reader);
+            _ = reader.ReadUInt32();
+            var count = reader.ReadUInt16();
+            _ = reader.ReadUInt16();
+            var flags = new bool[count];
+            for (var i = 0; i < count; i++)
+            {
+                _ = reader.ReadInt32();
+                _ = ReadText(reader);
+                _ = ReadText(reader);
+                _ = reader.ReadUInt16();
+                _ = reader.ReadBytes(7);
+                _ = reader.ReadUInt32();
+                _ = reader.ReadInt32();
+                flags[i] = reader.ReadBoolean();
+                _ = ReadText(reader);
+            }
+            return flags;
+        }
+    }
+
     private static byte[] ReadText(BinaryReader reader) => reader.ReadBytes(reader.ReadInt32());
 }

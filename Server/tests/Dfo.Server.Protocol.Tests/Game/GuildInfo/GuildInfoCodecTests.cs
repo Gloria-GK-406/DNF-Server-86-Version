@@ -78,6 +78,13 @@ public sealed class GuildInfoCodecTests
         Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(ranks[(width * 4)..]));
         Assert.Equal("普通成员"u8.ToArray(), ranks.Slice(width * 4 + sizeof(uint), "普通成员"u8.Length).ToArray());
         Assert.Equal(0, ranks[width * 6]);
+
+        configured[1] = configured[1] with { PermissionMask = 0u };
+        var guarded = Assert.Single(new GuildInfoEncoder().Encode(
+            new GuildInfoMessage(new(new(2), "Iris", "", 1), true, 3, Ranks: configured)));
+        var leaderMask = BinaryPrimitives.ReadUInt32LittleEndian(guarded.AsSpan(15 + sizeof(int) + 4 + 36 + width));
+        Assert.True((leaderMask & GuildRankSettings.ReviewApplicationsPermission) != 0);
+        Assert.Equal(GuildRankSettings.LeaderDefaultPermissions | GuildRankSettings.ViewAlliancePermission, leaderMask);
     }
 
     [Fact]

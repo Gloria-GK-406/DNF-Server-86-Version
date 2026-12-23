@@ -1400,6 +1400,43 @@ public sealed class GuildDomainTests : IDisposable
         return result;
     });
 
+    [Fact]
+    public async Task Application_queue_returns_all_reviewers_and_supports_same_account_leader_and_alt()
+    {
+        var guild = (await Write(() => guilds.CreateAsync(new(11), "最后四人帮", "", default))).Guild!.Value;
+        await Write(async () =>
+        {
+            await store.AddMemberAsync(guild, new(14), false, DateTimeOffset.UtcNow, default);
+            await store.SetMemberRankAsync(guild, new(14), GuildRankSettings.ViceLeader, default);
+            await store.AddMemberAsync(guild, new(15), false, DateTimeOffset.UtcNow, default);
+            return true;
+        });
+        // Even if a legacy row stored 0 for leader permissions, leader review capability stays intact.
+        Execute($"INSERT INTO guild_rank_settings(guild_id,rank,permission_mask) VALUES({guild.Value},1,0)");
+
+        Assert.Equal(GuildMutationStatus.Success, (await Write(() => guilds.ApplyAsync(new(13), guild, "同号小号", default))).Status);
+        var initialQueue = await query.ReadApplicationQueueAsync(guild, default);
+        Assert.Equal([new(11)], initialQueue.Reviewers);
+        var entry = Assert.Single(initialQueue.Entries);
+        Assert.Equal(new(13), entry.Application.Character);
+        Assert.Equal("同号小号", entry.Application.Message);
+
+        Assert.Equal(GuildMutationStatus.Success,
+            await Write(() => guilds.SetRankPermissionsAsync(new(11), GuildRankSettings.ViceLeader,
+                GuildRankSettings.ReviewApplicationsPermission, default)));
+        var expandedQueue = await query.ReadApplicationQueueAsync(guild, default);
+        Assert.Equal([new(11), new(14)], expandedQueue.Reviewers);
+
+        Assert.Equal(GuildMutationStatus.Success, (await Write(() => guilds.ApproveAsync(new(11), new(13), default))).Status);
+        var afterApprove = await query.ReadApplicationQueueAsync(guild, default);
+        Assert.Empty(afterApprove.Entries);
+        Assert.NotNull(await query.FindMembershipAsync(new(13), default));
+        Assert.Null(await query.FindApplicationAsync(new(13), default));
+        var roster = await query.ReadRosterEntriesAsync(new(11), default);
+        Assert.Contains(roster, row => row.Membership.Character == new CharacterId(11) && row.Membership.IsLeader && row.Account == new Dfo.Server.Data.Accounts.AccountId(1));
+        Assert.Contains(roster, row => row.Membership.Character == new CharacterId(13) && !row.Membership.IsLeader && row.Account == new Dfo.Server.Data.Accounts.AccountId(1));
+    }
+
     private object? Execute(string sql)
     {
         using var connection = new SqliteConnection($"Data Source={path};Pooling=False");

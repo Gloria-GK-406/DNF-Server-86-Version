@@ -50,12 +50,12 @@ internal sealed class GuildApplicationRejectDecoder() : GuildApplicationRequestD
 internal sealed class GuildApplicationListDecoder() : GuildApplicationRequestDecoder(ClientMessageType.GameGuildApplicationList, false);
 internal sealed class GuildApplicationStatusDecoder() : GuildApplicationRequestDecoder(ClientMessageType.GameGuildApplicationStatus, false);
 
-internal sealed record GuildApplyReply(GuildPendingApplication? Pending = null) : IGameCmdMessage
+internal sealed record GuildApplyReply(GuildPendingApplication? Pending = null, byte Error = 0x17) : IGameCmdMessage
 {
     public ServerMessageType MessageType => ServerMessageType.GameGuildApply;
 }
 
-internal sealed record GuildApproveReply(uint Applicant, bool Accepted) : IGameCmdMessage
+internal sealed record GuildApproveReply(uint Applicant, bool Accepted, byte Error = 0x01) : IGameCmdMessage
 {
     public ServerMessageType MessageType => ServerMessageType.GameGuildApproveApplication;
 }
@@ -88,7 +88,7 @@ internal sealed class GuildApplyReplyEncoder : GameCmdMessageEncoder<GuildApplyR
     protected override IReadOnlyList<GameMessagePayload> EncodePayloads(GuildApplyReply message)
     {
         if (message.Pending is not { } pending)
-            return OnePayload(message, GameCmdEnvelope.Refuse(0x9F));
+            return OnePayload(message, GameCmdEnvelope.Refuse(message.Error));
         using var body = new MemoryStream();
         using var writer = new BinaryWriter(body);
         GuildApplicationPayload.WriteDetails(writer, pending);
@@ -101,8 +101,12 @@ internal sealed class GuildApproveReplyEncoder : GameCmdMessageEncoder<GuildAppr
 {
     protected override IReadOnlyList<GameMessagePayload> EncodePayloads(GuildApproveReply message)
     {
+        // A21 0113B490 reads the applicant ID on both success and failure, and switches on the CMD
+        // reason byte on failure before opening dialog 0x209 unconditionally.
         var body = new byte[message.Accepted ? 5 : 6];
         body[0] = message.Accepted ? (byte)1 : (byte)0;
+        if (!message.Accepted)
+            body[1] = message.Error;
         BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(body.Length - 4), message.Applicant);
         return OnePayload(message, body);
     }
@@ -160,6 +164,18 @@ internal sealed class GuildApplicationStatusEncoder : GameNotiMessageEncoder<Gui
         }
         return OnePayload(message, body.ToArray());
     }
+}
+
+internal sealed record GuildApplicationQueueChanged(
+    IReadOnlyList<GuildApplicationEntry> Entries, string? Notice = null) : INotification<GuildApplicationQueueChanged>;
+
+internal sealed class GuildApplicationQueueChangedHandler : INotificationHandler<GuildApplicationQueueChanged>
+{
+    public ValueTask<IReadOnlyList<IServerNetworkMessage>> ComposeAsync(
+        NotificationRecipient recipient, GuildApplicationQueueChanged changed, CancellationToken ct) =>
+        ValueTask.FromResult<IReadOnlyList<IServerNetworkMessage>>(changed.Notice is { } notice
+            ? [new GuildApplicationListReply(changed.Entries), new GameServerNoticeMessage(notice)]
+            : [new GuildApplicationListReply(changed.Entries)]);
 }
 
 internal sealed record GuildApplicationResolved(CharacterId Applicant, GuildMember? JoinedMember)
@@ -220,6 +236,7 @@ internal static class GuildApplicationRegistration
         services.AddGameCmdMessageEncoder<GuildApproveReply, GuildApproveReplyEncoder>();
         services.AddGameCmdMessageEncoder<GuildApplicationListReply, GuildApplicationListReplyEncoder>();
         services.AddGameNotiMessageEncoder<GuildApplicationStatusMessage, GuildApplicationStatusEncoder>();
+        services.AddNotificationHandler<GuildApplicationQueueChanged, GuildApplicationQueueChangedHandler>();
         services.AddNotificationHandler<GuildApplicationResolved, GuildApplicationResolvedHandler>();
         services.AddProtocolCommandHandler<GameGuildApplicationCommand, bool, GameGuildApplicationCommandHandler>(
             commands.Select(type => new ProtocolCommandMessageBinding(type, typeof(GuildApplicationRequest))).ToArray());

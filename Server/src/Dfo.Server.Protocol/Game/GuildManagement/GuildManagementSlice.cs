@@ -11,6 +11,7 @@ using Dfo.Server.Application.Dispatching;
 using Dfo.Server.Application.Notifications;
 using Dfo.Server.Data.Guilds;
 using Dfo.Server.Data.Networking;
+using Dfo.Server.Protocol.Game.GuildApplications;
 using Dfo.Server.Protocol.Game.GuildCreation;
 using Dfo.Server.Protocol.Game.GuildInfo;
 using Microsoft.Extensions.DependencyInjection;
@@ -140,6 +141,7 @@ public sealed record GameGuildManagementCommand(NetworkDispatchContext Dispatch,
 internal sealed class GameGuildManagementCommandHandler(
     ISelectedSessionDomainService sessions,
     IGuildMembershipDomainService guilds,
+    IGuildMembershipQueryDomainService query,
     IGuildProfileDomainService profiles, IGuildOverviewDomainService overviews,
     ICharacterVisibleSessionDomainService visibility,
     ICommandWorkUnits units,
@@ -185,7 +187,10 @@ internal sealed class GameGuildManagementCommandHandler(
                     return new ManagementResult(status, profile.Own, profile);
                 }
                 var panel = await GuildInfoPanel.ReadAsync(overviews, actor.CharacterId, token).ConfigureAwait(false);
-                return new ManagementResult(status, panel);
+                var queue = request.MessageType == ClientMessageType.GameGuildSetRankPermissions && panel.Guild is { } target
+                    ? await query.ReadApplicationQueueAsync(target.Id, token).ConfigureAwait(false)
+                    : null;
+                return new ManagementResult(status, panel, Queue: queue);
             }
             catch (Exception error) when (error is not OperationCanceledException && !TransactionOutcomeUncertainException.Contains(error))
             {
@@ -225,6 +230,17 @@ internal sealed class GameGuildManagementCommandHandler(
         if (request.MessageType == ClientMessageType.GameGuildSetAnnouncement && result.Panel.Guild is { } guild)
             await projections.ProjectAsync(audience, new GuildAnnouncementUpdated(guild.Announcement), ct).ConfigureAwait(false);
         await projections.ProjectAsync(audience, result.Panel, ct).ConfigureAwait(false);
+        if (result.Queue is { } queue)
+        {
+            var reviewers = queue.Reviewers.ToHashSet();
+            if (queue.Reviewers.Count > 0)
+                await projections.ProjectAsync(new NotificationAudience.TheseCharacters(queue.Reviewers),
+                    new GuildApplicationQueueChanged(queue.Entries), ct).ConfigureAwait(false);
+            var nonReviewers = members.Select(member => member.Character).Where(id => !reviewers.Contains(id)).ToArray();
+            if (nonReviewers.Length > 0)
+                await projections.ProjectAsync(new NotificationAudience.TheseCharacters(nonReviewers),
+                    new GuildApplicationQueueChanged([]), ct).ConfigureAwait(false);
+        }
 
         if (updatesAura)
             await GuildProfileProjection.RefreshAppearanceAsync(result.Panel, sessions, visibility, projections, ct,
@@ -245,7 +261,7 @@ internal sealed class GameGuildManagementCommandHandler(
         type == ClientMessageType.GameGuildSetPromotion ? (byte)0x6C : (byte)0x24;
 
     private sealed record ManagementResult(GuildMutationStatus Status, GuildInfoPanel Panel,
-        GuildProfileProjection? Profile = null);
+        GuildProfileProjection? Profile = null, GuildApplicationQueueSnapshot? Queue = null);
 }
 
 internal static class GuildManagementRegistration

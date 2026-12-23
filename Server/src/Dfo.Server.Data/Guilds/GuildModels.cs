@@ -71,6 +71,8 @@ public sealed record GuildRecommendation(GuildId Guild, string Name, byte[] Lead
 public sealed record GuildApplication(GuildId Guild, CharacterId Character, string Message, DateTimeOffset AppliedAt);
 public sealed record GuildPendingApplication(GuildApplication Application, string GuildName);
 public sealed record GuildApplicationEntry(GuildApplication Application, byte[] Name, int Job, int GrowType, int Level);
+public sealed record GuildApplicationQueueSnapshot(
+    GuildId Guild, IReadOnlyList<CharacterId> Reviewers, IReadOnlyList<GuildApplicationEntry> Entries);
 public sealed record GuildDonationEntry(byte[] DonorName, int Gold, int Points, DateTimeOffset DonatedAt);
 
 public enum GuildContentKind : byte

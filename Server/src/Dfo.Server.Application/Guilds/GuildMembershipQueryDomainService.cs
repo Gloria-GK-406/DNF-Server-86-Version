@@ -32,6 +32,18 @@ internal sealed class GuildMembershipQueryDomainService(IGuildDomainStore store)
         return guild.HasValue ? await store.ReadApplicationEntriesAsync(guild.Value, ct).ConfigureAwait(false) : null;
     }
 
+    public async ValueTask<GuildApplicationQueueSnapshot> ReadApplicationQueueAsync(GuildId guild, CancellationToken ct)
+    {
+        var members = await store.ReadGuildMembersAsync(guild, ct).ConfigureAwait(false);
+        var ranks = await ReadRankSettingsAsync(guild, ct).ConfigureAwait(false);
+        var entries = await store.ReadApplicationEntriesAsync(guild, ct).ConfigureAwait(false);
+        var reviewers = members
+            .Where(member => GuildRankRuleService.CanReviewApplications(member, ranks))
+            .Select(member => member.Character)
+            .ToArray();
+        return new(guild, reviewers, entries);
+    }
+
     public ValueTask<IReadOnlyList<GuildMember>> ReadRosterAsync(CharacterId viewer, CancellationToken ct) =>
         store.ReadRosterAsync(viewer, ct);
 

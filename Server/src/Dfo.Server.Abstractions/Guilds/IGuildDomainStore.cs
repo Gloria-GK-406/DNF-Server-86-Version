@@ -31,6 +31,7 @@ public interface IGuildDomainStore
         int capacity, CancellationToken ct);
     ValueTask<bool> DeleteBoardPostAsync(GuildId guild, uint postId, CharacterId? author, CancellationToken ct);
     ValueTask<IReadOnlyList<CharacterId>> ReadMemberIdsAsync(GuildId guild, CancellationToken ct);
+    ValueTask<IReadOnlyList<GuildMember>> ReadGuildMembersAsync(GuildId guild, CancellationToken ct);
     ValueTask<IReadOnlyList<CharacterId>> ReadDisbandRecipientsAsync(GuildId guild, CancellationToken ct);
     ValueTask<Guild> InsertGuildAsync(string name, string nameKey, string promotion, DateTimeOffset at, CancellationToken ct);
     ValueTask<IReadOnlyList<GuildRankOverride>> ReadRankSettingsAsync(GuildId guild, CancellationToken ct);

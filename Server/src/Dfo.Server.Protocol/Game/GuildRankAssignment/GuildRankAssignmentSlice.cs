@@ -10,6 +10,7 @@ using Dfo.Server.Application.Notifications;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Guilds;
 using Dfo.Server.Data.Networking;
+using Dfo.Server.Protocol.Game.GuildApplications;
 using Dfo.Server.Protocol.Game.GuildMemberInfo;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -96,35 +97,44 @@ public sealed record GameGuildRankAssignmentCommand(NetworkDispatchContext Dispa
 }
 
 internal sealed class GameGuildRankAssignmentCommandHandler(
-    IGuildMembershipDomainService guilds, ISelectedSessionDomainService sessions, ICommandWorkUnits units,
-    IGameCommandOutbox outbox, ICommandProjections projections) : ICommandHandler<GameGuildRankAssignmentCommand, bool>
+    IGuildMembershipDomainService guilds, IGuildMembershipQueryDomainService query, ISelectedSessionDomainService sessions,
+    ICommandWorkUnits units, IGameCommandOutbox outbox, ICommandProjections projections) : ICommandHandler<GameGuildRankAssignmentCommand, bool>
 {
     public async ValueTask<bool> HandleAsync(
         CommandExecutionContext context, GameGuildRankAssignmentCommand command, CancellationToken ct)
     {
         var connection = command.Dispatch.Connection;
         var request = command.Request;
-        GuildRankAssignmentResult? assignment = null;
+        AssignmentResult? assigned = null;
         if (request.Name is { } name && sessions.TryGetInWorld(connection.ConnectionId, out var actor))
         {
             var recipient = new SelectedSessionRecipient(actor, connection, request.Metadata);
-            var result = await units.WriteAsync(context, new("assign-guild-rank", [recipient]), async (_, token) =>
-                new AssignmentResult(await guilds.AssignRankAsync(actor.CharacterId, name, request.Rank, token)
-                    .ConfigureAwait(false)), ct).ConfigureAwait(false);
-            assignment = result.Assignment;
+            assigned = await units.WriteAsync(context, new("assign-guild-rank", [recipient]), async (_, token) =>
+            {
+                var assignment = await guilds.AssignRankAsync(actor.CharacterId, name, request.Rank, token)
+                    .ConfigureAwait(false);
+                var applications = assignment is { Changed: true }
+                    ? await query.ReadApplicationEntriesAsync(assignment.Character, token).ConfigureAwait(false)
+                    : null;
+                return new AssignmentResult(assignment, applications);
+            }, ct).ConfigureAwait(false);
         }
 
-        var reply = assignment is null ? new GuildRankAssignmentReply() : new GuildRankAssignmentReply(request.Name, assignment.Rank);
+        var result = assigned?.Assignment;
+        var reply = result is null ? new GuildRankAssignmentReply() : new GuildRankAssignmentReply(request.Name, result.Rank);
         await outbox.RegisterCmdAsync(connection.ConnectionId, reply, ct).ConfigureAwait(false);
-        if (assignment is { Changed: true })
+        if (result is { Changed: true })
         {
-            await projections.ProjectAsync(new NotificationAudience.TheseCharacters([assignment.Character]),
-                new GuildMemberRankAssigned(assignment.Character, assignment.Rank), ct).ConfigureAwait(false);
+            var targetAudience = new NotificationAudience.TheseCharacters([result.Character]);
+            await projections.ProjectAsync(targetAudience,
+                new GuildMemberRankAssigned(result.Character, result.Rank), ct).ConfigureAwait(false);
+            await projections.ProjectAsync(targetAudience,
+                new GuildApplicationQueueChanged(assigned?.Applications ?? []), ct).ConfigureAwait(false);
         }
-        return assignment is not null;
+        return result is not null;
     }
 
-    private sealed record AssignmentResult(GuildRankAssignmentResult? Assignment);
+    private sealed record AssignmentResult(GuildRankAssignmentResult? Assignment, IReadOnlyList<GuildApplicationEntry>? Applications);
 }
 
 internal static class GuildRankAssignmentRegistration

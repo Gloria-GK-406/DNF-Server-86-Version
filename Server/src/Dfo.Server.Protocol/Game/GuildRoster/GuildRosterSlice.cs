@@ -47,7 +47,9 @@ internal sealed class GuildRosterReplyEncoder : GameCmdMessageEncoder<GuildRoste
         writer.Write(count);
         var representatives = roster.Members.GroupBy(row => row.Entry.Account).ToDictionary(
             account => account.Key,
-            account => (account.FirstOrDefault(row => row.Entry.IsDesignatedRepresentative) ?? account.First())
+            account => (account.FirstOrDefault(row => row.Entry.IsDesignatedRepresentative)
+                ?? account.FirstOrDefault(row => row.Entry.Membership.IsLeader)
+                ?? account.First())
                 .Entry.Membership.Character);
         foreach (var row in roster.Members)
         {
