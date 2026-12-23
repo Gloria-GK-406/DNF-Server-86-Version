@@ -2,7 +2,7 @@
 
 ## 邮箱打开顺序（#152）
 
-**CurrentImplementation（本地候选）**。成功打开先交付完整的 [NOTI `0x0061`](game/server-to-client/NOTI-0x0061.md)，再交付 [CMD `0x0060` 成功 ACK](game/client-to-server/0x0060.md#邮箱打开顺序候选152)。A21 勾选表现待用户实测。[任务契约](../Document/tasks/bug-043-152/TaskContract.md)
+**CurrentImplementation / ClientVerified**。成功打开先交付完整的 [NOTI `0x0061`](game/server-to-client/NOTI-0x0061.md)，再交付 [CMD `0x0060` 成功 ACK](game/client-to-server/0x0060.md#邮箱打开顺序152)。2026-12-23 用户通过 A21 首次打开、选择接收、重开、在线补发、空箱和 21 封分页验收。[任务契约](../Document/tasks/bug-043-152/TaskContract.md)
 
 ## 任务追踪栏保存（#130，2026-12-20）
 
