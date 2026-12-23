@@ -8,6 +8,7 @@ using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.OnlineUsers;
 using Dfo.Server.Data.World;
 using Dfo.Server.Networking.Runtime;
+using Dfo.Server.Networking.Framing;
 using Dfo.Server.Application.DomainEvents;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
@@ -261,10 +262,84 @@ public sealed class MailboxProtocolIntegrationTests
         Assert.NotEqual(item.AttachmentId, gold.AttachmentId);
         shop.Sender.Messages.Clear();
 
-                await MailboxTestWire.Dispatch(shop, new MailboxOpenRequest(GameMessageMetadata.Empty));
-        Assert.IsType<MailboxOpenResponse>(shop.Sender.Messages[0]);
-        Assert.Equal(ServerMessageType.GameStateSynchronization, shop.Sender.Messages[1].MessageType);
-        Assert.Equal(2, shop.Sender.Messages.Count);
+        await MailboxTestWire.Dispatch(shop, new MailboxOpenRequest(GameMessageMetadata.Empty));
+        Assert.Collection(shop.Sender.Messages,
+            message => Assert.Equal(projection.NotLoadedCount, Assert.IsType<MailboxStateMessage>(message).Mailbox.NotLoadedCount),
+            message => Assert.Equal(0, Assert.IsType<MailboxOpenResponse>(message).Error));
+        Assert.Equal(new MailboxStateMessage(projection).EncodeBody(),
+            shop.Sender.Outbound.Frames[0][GameServerFrameEncoder.HeaderLength..]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(21)]
+    public async Task Open_sends_the_complete_inbox_projection_before_the_success_ack(int count)
+    {
+        using var shop = CreateShop();
+        var mails = new List<MailSendReceipt>();
+        await TestGameplay.RunAsync(shop.Services, async () =>
+        {
+            for (var index = 0; index < count; index++)
+                mails.Add(await SendDomain(shop, MailBuilder.FromSystem(new(1))
+                    .WithText("reward", $"body {index}").AddGold(index + 1).Build()));
+            await SendDomain(shop, MailBuilder.FromSystem(new(2)).WithText("private", "other recipient").Build());
+        });
+        var loaded = Math.Min(count, 20);
+        var notLoaded = (ushort)(count - loaded);
+        var scope = shop.Services.GetRequiredService<DomainTransactionScope>();
+        shop.Sender.BeforeSend = () => Assert.Null(scope.Current);
+        shop.Sender.Messages.Clear();
+
+        await MailboxTestWire.Dispatch(shop, new MailboxOpenRequest(GameMessageMetadata.Empty));
+
+        var delivery = Assert.Single(shop.Sender.Outbound.Entries);
+        Assert.Same(shop.Connection, delivery.Connection);
+        Assert.Collection(delivery.Messages,
+            message =>
+            {
+                var inbox = Assert.IsType<MailboxStateMessage>(message).Mailbox;
+                Assert.Equal(notLoaded, inbox.NotLoadedCount);
+                Assert.Equal(mails.Take(loaded).Reverse().Select(mail => mail.MailId), inbox.Messages.Select(row => row.MessageId));
+                Assert.Equal(Enumerable.Range(0, loaded).Reverse().Select(index => $"body {index}"),
+                    inbox.Messages.Select(row => Encoding.UTF8.GetString(row.Body)));
+                Assert.Equal(Enumerable.Range(1, loaded).Reverse(),
+                    inbox.Messages.Select(row => Assert.Single(row.GoldAttachments).Amount));
+            },
+            message => Assert.Equal(new MailboxOpenResponse(notLoaded), Assert.IsType<MailboxOpenResponse>(message)));
+
+        var frames = shop.Sender.Outbound.Frames;
+        Assert.Collection(frames,
+            frame =>
+            {
+                var body = frame.AsSpan(GameServerFrameEncoder.HeaderLength);
+                Assert.Equal(0, frame[0]);
+                Assert.Equal(0x0061, BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(1)));
+                Assert.Equal(loaded, body[0]);
+                Assert.Equal(0, body[1]);
+                if (loaded == 0) Assert.Equal(new byte[6], body.ToArray());
+            },
+            frame =>
+            {
+                Assert.Equal(1, frame[0]);
+                Assert.Equal(0x0060, BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(1)));
+                Assert.Equal(new byte[] { 1, (byte)notLoaded, 0 }, frame[GameServerFrameEncoder.HeaderLength..]);
+            });
+    }
+
+    [Fact]
+    public async Task Open_query_failure_sends_only_the_original_error_ack()
+    {
+        using var shop = CreateShop();
+        shop.Sql("ALTER TABLE mailbox_recipients RENAME TO unavailable_mailbox_recipients");
+
+        await MailboxTestWire.Dispatch(shop, new MailboxOpenRequest(GameMessageMetadata.Empty));
+
+        Assert.Equal(new MailboxOpenResponse(0, 21), Assert.IsType<MailboxOpenResponse>(Assert.Single(shop.Sender.Messages)));
+        var frame = Assert.Single(shop.Sender.Outbound.Frames);
+        Assert.Equal(1, frame[0]);
+        Assert.Equal(0x0060, BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(1)));
+        Assert.Equal(new byte[] { 0, 21 }, frame[GameServerFrameEncoder.HeaderLength..]);
     }
 
     [Fact]
@@ -273,8 +348,12 @@ public sealed class MailboxProtocolIntegrationTests
         using var shop = CreateShop();
         var sent = await TestGameplay.RunAsync(shop.Services, async () => await SendDomain(shop, new MailBuilder(MailSource.FromSystem(), new(1))
             .WithText("coins", "take these").AddGold(17).Build()));
-        var gold = Assert.Single(Assert.Single((await Command(shop, MailboxOperation.Open)).Inbox!.Messages).GoldAttachments);
-        var wire = checked(0x40000000u + (uint)gold.AttachmentId);
+        await MailboxTestWire.Dispatch(shop, new MailboxOpenRequest(GameMessageMetadata.Empty));
+        var gold = Assert.Single(Assert.Single(Assert.IsType<MailboxStateMessage>(shop.Sender.Messages[0]).Mailbox.Messages).GoldAttachments);
+        var list = shop.Sender.Outbound.Frames[0];
+        Assert.Equal(0x0061, BinaryPrimitives.ReadUInt16LittleEndian(list.AsSpan(1)));
+        var wire = BinaryPrimitives.ReadUInt32LittleEndian(list.AsSpan(GameServerFrameEncoder.HeaderLength + 2));
+        Assert.Equal(checked(0x40000000u + (uint)gold.AttachmentId), wire);
         shop.Sender.Messages.Clear();
         shop.Sender.BeforeSend = () =>
         {

@@ -73,10 +73,13 @@ public sealed class WeeklyAttendanceCharacterizationTests
         Assert.Equal(new MailAsset.Stackable(reward.ItemId, reward.Count), attachment.Asset);
 
         await player.SendAsync(0x0060, [], ct);
-        Assert.Equal(1, (await player.ReadUntilAsync(frame => frame.Is(1, 0x0060), ct)).Body[0]);
-        var inbox = await player.ReadUntilAsync(frame => frame.Is(0, 0x0061), ct);
+        var inbox = await player.ReadUntilAsync(frame => frame.Is(0, 0x0061) || frame.Is(1, 0x0060), ct);
+        Assert.True(inbox.Is(0, 0x0061));
         Assert.Equal(1, inbox.Body[0]);
         byte[] attachmentId = inbox.Body.Slice(2, sizeof(uint)).ToArray();
+        var opened = await player.ReadUntilAsync(frame => frame.Is(0, 0x0061) || frame.Is(1, 0x0060), ct);
+        Assert.True(opened.Is(1, 0x0060));
+        Assert.Equal(new byte[] { 1, 0, 0 }, opened.Body.ToArray());
         await player.SendAsync(0x005F, attachmentId, ct);
         var taken = await player.ReadUntilAsync(frame => frame.Is(1, 0x005F), ct);
         byte[] expectedClaim = [1, .. attachmentId];
