@@ -25,6 +25,7 @@ public interface IEquipmentInstance : IItemSocketInstance
     ValueTask<ItemReference> SetEnchantmentAsync(int cardId, CancellationToken cancellationToken) =>
         SetEnchantmentAsync(cardId, null, cancellationToken);
     ValueTask<ItemReference> SetEnchantmentAsync(int cardId, byte? upgradeCount, CancellationToken cancellationToken);
+    ValueTask<ItemReference> SetRuneAsync(ushort rune, CancellationToken cancellationToken);
     ValueTask<ItemReference> SetForgingLevelAsync(byte level, CancellationToken cancellationToken);
     ValueTask<ItemReference> SetDimensionalAttributeAsync(byte type, ushort value, CancellationToken cancellationToken);
     ValueTask<ItemReference> SetMagicSealOptionsAsync(IReadOnlyList<RandomOptionState> options,

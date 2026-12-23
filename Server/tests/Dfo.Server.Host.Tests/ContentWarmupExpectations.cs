@@ -90,6 +90,7 @@ internal static class ContentWarmupExpectations
         Direct<IEquipmentRepairDefinitionSource>("equipment-repair", Infra("PvfEquipmentRepairDefinitionSource")),
         Direct<IEquipmentRequirementDefinitionSource>("equipment-requirement-index", Infra("PvfEquipmentRequirementDefinitionSource")),
         Participant<IEquipmentResealContentSource>("equipment-reseal", Infra("PvfEquipmentResealContentSource")),
+        Participant<IEquipmentEffectRuneDefinitionSource>("equipment-effect-rune", Infra("PvfEquipmentEffectRuneDefinitionSource")),
         Participant<IEquipmentSlotDefinitionSource>("equipment-slot-index", Infra("PvfEquipmentSlotDefinitionSource")),
         Direct<IEquipmentSynthesizerDefinitionSource>("equipment-synthesizer", Infra("PvfEquipmentSynthesizerDefinitionSource")),
         Direct<IExperienceItemDefinitionSource>("experience-item-index", Infra("PvfExperienceItemDefinitionSource")),

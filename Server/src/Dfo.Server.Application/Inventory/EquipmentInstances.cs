@@ -111,12 +111,16 @@ internal sealed class EquipmentInstance(IBusinessItemContainer container, ItemRe
         }, ct);
     }
 
+    public ValueTask<ItemReference> SetRuneAsync(ushort rune, CancellationToken ct) =>
+        ChangeAsync(core => core with { Rune = rune }, ct);
+
     public ValueTask<ItemReference> ResealAsync(byte nextCount, CancellationToken ct) =>
         ChangeAsync(core =>
         {
             if (core.SealFlag != 0 || nextCount is < 1 or > 7 || nextCount != core.ResealCount + 1)
                 throw new InvalidOperationException("Invalid equipment reseal transition.");
-            return core with { SealFlag = 1, Attribute = (byte)((core.Attribute & 0x1F) | (nextCount << 5)) };
+            // Golden candle resealing clears any attached weapon effect rune (PVF 2682369 [explain]).
+            return core with { SealFlag = 1, Attribute = (byte)((core.Attribute & 0x1F) | (nextCount << 5)), Rune = 0 };
         }, ct);
 
     public ValueTask<ItemReference> SetForgingLevelAsync(byte level, CancellationToken ct) =>
@@ -172,7 +176,8 @@ internal sealed class EquipmentInstance(IBusinessItemContainer container, ItemRe
         return ChangeAsync(core =>
         {
             if (core.ItemId == templateId) throw new InvalidOperationException("A transformation must change the template.");
-            var next = retain(core with { ItemId = templateId });
+            // Upgrading or transforming a weapon to a new template clears any attached weapon effect rune (PVF 2682369 [explain]).
+            var next = retain(core with { ItemId = templateId, Rune = 0 });
             if (next.ItemId != templateId || next.ItemUid != core.ItemUid)
                 throw new InvalidOperationException("A transformation keeps the piece's identity and the requested template.");
             return next;
