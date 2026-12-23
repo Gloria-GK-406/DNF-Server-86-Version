@@ -61,7 +61,7 @@ internal sealed partial class DungeonRunStore
             this.CurrentCell = layout.StartCell;
             this.Cells = new Dictionary<MazeCell, DungeonCellAggregate>
             {
-                [initialCell.Cell] = this.CreateCell(initialCell),
+                [initialCell.Cell] = this.CreateCell(initialCell, startedAt),
             };
             this.VisitedCells = ImmutableHashSet.Create(layout.StartCell);
             this.entryRoster = participants.ToImmutableDictionary(participant => participant.CharacterId);
@@ -72,8 +72,8 @@ internal sealed partial class DungeonRunStore
 
         // A21 resolves ground objects across retained rooms by number alone.
         // Keep the wire identity unique for this run, even after pickup or a room revisit.
-        public DungeonCellAggregate CreateCell(DungeonCellSeed seed) =>
-            new(seed, this.AllocateGroundItemNumbers, this.materialization);
+        public DungeonCellAggregate CreateCell(DungeonCellSeed seed, DateTimeOffset createdAt) =>
+            new(seed, createdAt, this.AllocateGroundItemNumbers, this.materialization);
 
         // An exhausted run stops materializing rather than failing a kill.
         private (int First, int Granted) AllocateGroundItemNumbers(int count)
@@ -236,6 +236,8 @@ internal sealed partial class DungeonRunStore
             var seenNow = new (DungeonCellAggregate, long)[this.Cells.Count];
             var cleared = ImmutableHashSet.CreateBuilder<MazeCell>();
             var clearedMaps = ImmutableHashSet.CreateBuilder<int>();
+            var clearedMapTimes = ImmutableDictionary.CreateBuilder<int, DateTimeOffset>();
+            var deadAlliedApcs = ImmutableHashSet.CreateBuilder<int>();
             var destroyed = ImmutableArray.CreateBuilder<int>();
             var hellDefeated = false;
             var at = 0;
@@ -246,12 +248,17 @@ internal sealed partial class DungeonRunStore
                 {
                     cleared.Add(key);
                     clearedMaps.Add(cell.MapId);
+                    if (cell.ClearedAt is { } clearedAt
+                        && (!clearedMapTimes.TryGetValue(cell.MapId, out var existing) || clearedAt > existing))
+                        clearedMapTimes[cell.MapId] = clearedAt;
                 }
                 hellDefeated |= cell.HellPartyDefeated;
                 cell.AddDestroyedObjectCodes(destroyed);
+                cell.AddDeadAlliedApcCodes(deadAlliedApcs);
             }
             return this.cellFacts = new CellFacts(seenNow, cleared.ToImmutable(), hellDefeated,
-                destroyed.ToImmutable(), clearedMaps.ToImmutable());
+                destroyed.ToImmutable(), clearedMaps.ToImmutable(),
+                clearedMapTimes.ToImmutable(), deadAlliedApcs.ToImmutable());
         }
 
         public DungeonRunState ViewFor(CharacterId characterId)
@@ -303,6 +310,8 @@ internal sealed partial class DungeonRunStore
                 EpicPieceShopAvailable = this.HasEpicPieceShop && progress.EpicPieceOffer is not { Completed: true },
                 DestroyedObjectCodes = facts.DestroyedObjectCodes,
                 ClearedRoomMapIds = facts.ClearedRoomMapIds,
+                ClearedRoomMapTimes = facts.ClearedRoomMapTimes,
+                DeadAlliedApcCodes = facts.DeadAlliedApcCodes,
                 KillExperience = this.KillExperiences.GetValueOrDefault(characterId) ?? new(),
                 ModeState = this.ModeState,
             };
@@ -315,7 +324,9 @@ internal sealed partial class DungeonRunStore
         ImmutableHashSet<MazeCell> ClearedCells,
         bool HellPartyDefeated,
         ImmutableArray<int> DestroyedObjectCodes,
-        ImmutableHashSet<int> ClearedRoomMapIds);
+        ImmutableHashSet<int> ClearedRoomMapIds,
+        ImmutableDictionary<int, DateTimeOffset> ClearedRoomMapTimes,
+        ImmutableHashSet<int> DeadAlliedApcCodes);
 
     private static ImmutableHashSet<T> Frozen<T>(HashSet<T> set) =>
         set.Count == 0 ? ImmutableHashSet<T>.Empty : set.ToImmutableHashSet();
@@ -388,7 +399,7 @@ internal sealed partial class DungeonRunStore
         private readonly ImmutableHashSet<CharacterId> fatigueBurnedBy;
         private readonly DropDrawMultipliers drawMultipliers;
 
-        public DungeonCellAggregate(DungeonCellSeed seed, Func<int, (int First, int Granted)> allocateGroundItemNumbers, DropMaterializationRule materialization)
+        public DungeonCellAggregate(DungeonCellSeed seed, DateTimeOffset createdAt, Func<int, (int First, int Granted)> allocateGroundItemNumbers, DropMaterializationRule materialization)
         {
             this.materialization = materialization;
             this.fatigueBurnedBy = seed.FatigueBurnedBy;
@@ -425,10 +436,21 @@ internal sealed partial class DungeonRunStore
             this.Cell = seed.Cell;
             this.MapId = seed.MapId;
             this.FirstActorSequence = seed.FirstActorSequence;
+            if (this.IsCleared)
+                this.ClearedAt = createdAt;
         }
 
         public MazeCell Cell { get; }
         public int MapId { get; }
+        public DateTimeOffset? ClearedAt { get; private set; }
+
+        public void MarkClearedAt(DateTimeOffset at)
+        {
+            if (this.ClearedAt is not null || !this.IsCleared)
+                return;
+            this.ClearedAt = at;
+            this.Changed();
+        }
         public bool HellPartyDefeated
         {
             get
@@ -462,6 +484,13 @@ internal sealed partial class DungeonRunStore
         {
             foreach (var state in this.objects)
                 if (state.IsConsumed) codes.Add(state.Object.Code);
+        }
+
+        public void AddDeadAlliedApcCodes(ImmutableHashSet<int>.Builder codes)
+        {
+            foreach (var actor in this.actors.Values)
+                if (actor.IsAiCharacter && !actor.Actor.IsHostile && actor.IsDead)
+                    codes.Add(actor.Actor.Code);
         }
 
         public bool IsCleared

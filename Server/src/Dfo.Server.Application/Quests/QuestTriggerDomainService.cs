@@ -46,8 +46,51 @@ internal sealed class QuestTriggerDomainService(
 
         var authority = QuestObjectives.AuthorityOver(definition, selector);
         if (authority == QuestObjectiveAuthority.Client
+            && QuestMapClearRules.RequiresCompanionSurvival(definition))
+        {
+            return await ApplyCompanionClearMapReportAsync(
+                characterId, log, definition, selector, increment, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (authority == QuestObjectiveAuthority.Client
             && IsHuntEnemy(definition)
             && !await MatchesCurrentQuestRunAsync(characterId, definition, selector, cancellationToken).ConfigureAwait(false))
+        {
+            return QuestAdvance.Refused;
+        }
+
+        return await log
+            .AdvanceAsync(definition, selector, increment, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<QuestAdvance> ApplyCompanionClearMapReportAsync(
+        CharacterId characterId,
+        IQuestLog log,
+        QuestDefinition definition,
+        byte selector,
+        bool increment,
+        CancellationToken cancellationToken)
+    {
+        if (selector != 0 || increment)
+            return QuestAdvance.Refused;
+
+        if (await log.FindCarriedAsync(definition.QuestId, cancellationToken).ConfigureAwait(false)
+            is not { } carried)
+        {
+            return QuestAdvance.NotCarried;
+        }
+
+        if (carried.TriggerValue == 0)
+            return new QuestAdvance(QuestAdvanceVerdict.Unchanged, new QuestTrigger(0));
+
+        var run = runs.Find(characterId);
+        if (run is null
+            || run.Layout.IsPractice
+            || run.Layout.Mode is DungeonRunMode.Hell
+            || QuestMapClearRules.TargetMapOf(definition) is not { } targetMapId
+            || !run.ClearedRoomMapTimes.TryGetValue(targetMapId, out var clearedAt)
+            || await log.AcceptedAtAsync(carried, cancellationToken).ConfigureAwait(false) > clearedAt
+            || QuestMapClearRules.CompanionApcIdsOf(definition).Any(run.DeadAlliedApcCodes.Contains))
         {
             return QuestAdvance.Refused;
         }

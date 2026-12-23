@@ -47,6 +47,7 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
         internal static readonly PvfField<IReadOnlyList<PvfToken>> NoFatigueField = PvfField.Tokens("[no fatigue]", optional: true);
         internal static readonly PvfField<int> GoldCardUseField = PvfField.Int32("[gold card use]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> QuestConnectionField = PvfField.Int32List("[quest connection]", optional: true);
+        internal static readonly PvfField<int> EscapeHellField = PvfField.Int32("[escape hell]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> DifficultyLevelField = PvfField.Int32List("[difficulty level]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> DesignatedDifficultyField = PvfField.Int32List("[designate dungeon difficulty]", optional: true);
         internal static readonly PvfField<int> DifficultyField = PvfField.Int32("[difficulty]", optional: true);
@@ -584,6 +585,13 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
                 if (draft is null) questConnection = connection;
                 else draft.QuestConnection = connection;
             }
+            else if (Fields.EscapeHellField.Matches(section.Name))
+            {
+                // Some real DGN files repeat [escape hell] inside one scope; decode every
+                // occurrence and keep the last value (matching 70 ImportDungeonScript).
+                var value = Fields.EscapeHellField.Decode(archive, section.Values, archivePath);
+                if (draft is not null) draft.EscapesHell = value != 0;
+            }
             else if (Fields.SizeField.Matches(section.Name))
             {
                 Unique(Fields.SizeField);
@@ -954,6 +962,7 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
             new System.Collections.ObjectModel.ReadOnlyDictionary<MazeCell, DungeonCellDefinition>(cells),
             draft.StartCandidates.AsReadOnly(), draft.BossCandidates.AsReadOnly(), draft.QuestConnection) {
             ClearConditions = draft.ClearConditions.ToArray(),
+            EscapesHell = draft.EscapesHell,
             InitialObjectSpawns = draft.InitialObjectSpawns.ToImmutableArray(),
             ConfigurationError = configurationErrors.Count == 0 ? null
                 : $"PVF '{path}', maze '{draft.Index}': {string.Join("; ", configurationErrors)}.",
@@ -990,6 +999,8 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
         public List<MazeCell> BossCandidates { get; } = [];
 
         public DungeonQuestConnection? QuestConnection { get; set; }
+
+        public bool EscapesHell { get; set; }
 
         public List<DungeonClearCondition> ClearConditions { get; } = [];
 

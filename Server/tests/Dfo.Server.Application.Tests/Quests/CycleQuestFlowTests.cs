@@ -530,6 +530,120 @@ public sealed partial class CycleQuestFlowTests
         public IReadOnlyList<QuestRewardItemGrant> RewardsForQuest(int questId) => questId is 2001 or 2002 ? Region.Rewards : [];
     }
 
+    [Fact]
+    public async Task Companion_cycle_quest_waits_for_verified_client_trigger_and_emits_rechallenge_frames()
+    {
+        using var f = new ShopFixture(true, s =>
+        {
+            s.AddSingleton<IQuestContentRuleService>(new CompanionCycleQuestRules());
+            s.AddSingleton<ICycleDungeonRuleService>(new CycleRules());
+        });
+        await AcceptCycle(f);
+        var entries = f.Services.GetRequiredService<IDungeonRunEntryDomainService>();
+        var combat = f.Services.GetRequiredService<IDungeonRunCombatDomainService>();
+        var settlement = f.Services.GetRequiredService<IDungeonRunSettlementDomainService>();
+        var startCell = new MazeCell(0, 0);
+        var bossCell = new MazeCell(1, 0);
+        var layout = new DungeonLayout(
+            84, 1, 2, 1, startCell, bossCell, 122, 7,
+            new Dictionary<MazeCell, DungeonCellDefinition>
+            {
+                [startCell] = DungeonCellDefinition.Fixed(122) with { BossMapCandidates = [122] },
+                [bossCell] = DungeonCellDefinition.Fixed(123) with { BossMapCandidates = [123] },
+            },
+            Purpose: new DungeonRunPurpose(DungeonRunPurposeKind.Cycle, 2001, DungeonQuestConnectionState.Active));
+        var startSeed = new DungeonCellSeed(startCell, 122, 1,
+            [new DungeonCellActorState(1, new DungeonRoomActor(26514, 85, 5, 0) { IsHostile = false },
+                IsAiCharacter: true, IsDead: false, [], IsMonster: false)], []);
+        var bossSeed = new DungeonCellSeed(bossCell, 123, 10,
+            [new DungeonCellActorState(10, new DungeonRoomActor(9001, 85, 3, 0) { IsHostile = true },
+                IsAiCharacter: false, IsDead: false, [], IsMonster: true)], []);
+        await TestGameplay.RunAsync(f.Services, async () =>
+        {
+            var scope = (DomainTransactionScope)f.Services.GetRequiredService<IDomainTransactionAccessor>();
+            f.Clock.Advance(TimeSpan.FromSeconds(2));
+            DungeonEntryChange entry;
+            await using (var tx = scope.Begin())
+            {
+                entry = entries.PreparePartyEntry([new(f.Session.AccountId, f.Session.CharacterId, 0, true)],
+                    layout, DungeonDifficulty.Normal, startSeed, DungeonRunId.New(), f.Clock.GetUtcNow());
+                await tx.CommitAsync(default);
+            }
+            DungeonRunState moved;
+            await using (var tx = scope.Begin())
+            {
+                moved = Assert.IsType<DungeonRunState>(entries.TryMove(f.Session.CharacterId, entry.Run.RunId, entry.Run.RoomVersion,
+                    bossCell, bossSeed));
+                await tx.CommitAsync(default);
+            }
+            var claim = Assert.IsType<DungeonActorDeathClaim>(combat.TryClaimActorDeath(f.Session.CharacterId, 10));
+            Assert.NotNull(combat.CommitActorDeathChange(claim));
+            Assert.NotNull(settlement.TryOpenClear(f.Session.CharacterId, moved.RunId, moved.RoomVersion));
+        });
+
+        // Map clear alone leaves the companion cycle quest incomplete until A21 sends CMD 0x0021.
+        var clear = new DungeonMapCleared(entries.Find(f.Session.CharacterId)!.RunId, 84, DungeonDifficulty.Normal,
+            bossCell, 123, 1, f.Clock.GetUtcNow(), [new(new(1), new(1), 0, true)]) { IsBossRoom = true };
+        await PublishClear(f, clear);
+        await f.Services.GetRequiredService<DomainEventDispatcher>().DrainOnceAsync("quest.map-clear");
+        Assert.Equal(1, f.Scalar("SELECT trigger_value FROM character_active_quests WHERE quest_id=2001"));
+
+        f.Sender.Messages.Clear();
+        var bus = f.Services.GetRequiredService<ICommandBus>();
+        var triggerOutcome = await bus.SendAsync(new Dfo.Server.Protocol.Game.QuestProgress.GameSetQuestTriggerCommand(
+            new Dfo.Server.Data.Networking.NetworkDispatchContext(f.Connection),
+            new Dfo.Server.Protocol.Game.QuestProgress.SetQuestTriggerRequest(
+                new Dfo.Server.Data.Networking.GameMessageMetadata(1, 0x0021, 0, 1) { InboundOrdinal = 1, SequenceIsFresh = true },
+                2001, 0, false)), default);
+        Assert.Equal(QuestAdvanceVerdict.Advanced, triggerOutcome.Verdict);
+        Assert.Equal(0u, triggerOutcome.TriggerValue);
+        Assert.Equal(0, f.Scalar("SELECT trigger_value FROM character_active_quests WHERE quest_id=2001"));
+        Assert.Collection(f.Sender.Messages,
+            frame => Assert.IsType<Dfo.Server.Protocol.Game.QuestProgress.SetQuestTriggerAcknowledgement>(frame),
+            frame => Assert.IsType<Dfo.Server.Protocol.Game.StateSynchronization.AcceptedQuestProgressMessage>(frame),
+            frame => Assert.IsType<Dfo.Server.Protocol.Game.EplpRechallenge.EplpRechallengeNotification>(frame));
+
+        // Non-cycle companion quest (12001) only receives the CMD 0x0021 ACK (no extra NOTI 0x023F/0x0105).
+        f.Sql("INSERT INTO character_active_quests VALUES(1,1,12001,1);");
+        f.Sender.Messages.Clear();
+        var nonCycleOutcome = await bus.SendAsync(new Dfo.Server.Protocol.Game.QuestProgress.GameSetQuestTriggerCommand(
+            new Dfo.Server.Data.Networking.NetworkDispatchContext(f.Connection),
+            new Dfo.Server.Protocol.Game.QuestProgress.SetQuestTriggerRequest(
+                new Dfo.Server.Data.Networking.GameMessageMetadata(1, 0x0021, 0, 2) { InboundOrdinal = 2, SequenceIsFresh = true },
+                12001, 0, false)), default);
+        Assert.Equal(QuestAdvanceVerdict.Advanced, nonCycleOutcome.Verdict);
+        Assert.Equal(0, f.Scalar("SELECT trigger_value FROM character_active_quests WHERE quest_id=12001"));
+        Assert.Single(f.Sender.Messages, frame => frame is Dfo.Server.Protocol.Game.QuestProgress.SetQuestTriggerAcknowledgement);
+        Assert.Single(f.Sender.Messages);
+    }
+
+    private sealed class CompanionCycleQuestRules : IQuestContentRuleService
+    {
+        private static readonly QuestDefinition Cycle2001 = new(2001, "cycle companion", QuestGrade.Circle, null,
+            new LevelRange(1, 99), null, null, null, [new(QuestRewardKind.CircleDungeon, [0, 0])], "clear map", "M",
+            null, null, null, null, null, null, null, [], [], [], [], InitialTrigger: 1)
+        {
+            ObjectiveSubType = 0,
+            ObjectiveArguments = [123, 26514],
+        };
+        private static readonly QuestDefinition Tutorial12001 = new(12001, "tutorial companion", QuestGrade.Achievement, null,
+            new LevelRange(1, 99), null, null, null, [], "clear map", "G",
+            null, null, null, null, null, null, null, [], [], [], [], InitialTrigger: 1)
+        {
+            ObjectiveSubType = 0,
+            ObjectiveArguments = [123, 26514],
+        };
+        public ValueTask<IReadOnlyList<QuestDefinition>> AllAsync(CancellationToken ct) => ValueTask.FromResult<IReadOnlyList<QuestDefinition>>([Cycle2001, Tutorial12001]);
+        public ValueTask<QuestDefinition?> FindAsync(int id, CancellationToken ct) => ValueTask.FromResult<QuestDefinition?>(id switch
+        {
+            2001 => Cycle2001,
+            12001 => Tutorial12001,
+            _ => null,
+        });
+        public ValueTask<IReadOnlyList<TrainingQuestAvailability>> TrainingAvailabilityAsync(CancellationToken ct) => ValueTask.FromResult<IReadOnlyList<TrainingQuestAvailability>>([]);
+        public QuestParameters Parameters() => new([0, 0], new Dictionary<char, int>(), 100, 100, 100, 100);
+    }
+
     private sealed class QuestRules : IQuestContentRuleService
     {
         public bool ClearMap { get; init; }

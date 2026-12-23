@@ -9,6 +9,8 @@ namespace Dfo.Server.Abstractions.Quests;
 public interface IQuestMapClearRuleService
 {
     int? TargetMapOf(QuestDefinition quest);
+    IReadOnlyList<int> CompanionApcIdsOf(QuestDefinition quest);
+    bool RequiresCompanionSurvival(QuestDefinition quest);
     bool Matches(QuestDefinition quest, DungeonMapCleared clear);
 }
 

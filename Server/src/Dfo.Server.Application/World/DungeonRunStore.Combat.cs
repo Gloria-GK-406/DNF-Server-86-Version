@@ -193,8 +193,12 @@ internal sealed partial class DungeonRunStore
                     }
                 }
                 if (cell.IsCleared)
+                {
+                    var clearedAt = claim.OccurredAt ?? this.clock.GetUtcNow();
+                    cell.MarkClearedAt(clearedAt);
                     cell.Mechanisms = cell.Mechanisms.Select(state => this.mechanismRules.Complete(state,
-                        claim.OccurredAt ?? this.clock.GetUtcNow())).ToArray();
+                        clearedAt)).ToArray();
+                }
                 this.deadlines.Wake(DungeonDeadlineKind.RoomMechanism);
                 // Altar rounds and guardian waves read the living actors when their deadline is evaluated.
                 if (aggregate.Layout.Mode is DungeonRunMode.Altar) this.deadlines.Wake(DungeonDeadlineKind.Altar);
@@ -448,6 +452,8 @@ internal sealed partial class DungeonRunStore
                 {
                     cell.AddActors(actors);
                     cell.MechanismBlocksClear = blocksClear;
+                    if (cell.IsCleared)
+                        cell.MarkClearedAt(owner.clock.GetUtcNow());
                     run.RuntimeRevision++;
                     if (!blocksClear && cell.IsCleared && run.Layout.Mode is DungeonRunMode.Altar && run.CurrentCell == run.Layout.BossCell)
                         owner.store.TryOpenClear(run.Participants.First().CharacterId, run.RunId, roomVersion, owner.clock.GetUtcNow());

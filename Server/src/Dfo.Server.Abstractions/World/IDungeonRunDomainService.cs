@@ -50,6 +50,11 @@ public sealed record DungeonRunState(
     public ImmutableArray<int> DestroyedObjectCodes { get; init; } = [];
     /// <summary>Map ids of the rooms this run has cleared.</summary>
     public ImmutableHashSet<int> ClearedRoomMapIds { get; init; } = [];
+    /// <summary>Latest clear timestamp for each room map id this run has cleared.</summary>
+    public ImmutableDictionary<int, DateTimeOffset> ClearedRoomMapTimes { get; init; } =
+        ImmutableDictionary<int, DateTimeOffset>.Empty;
+    /// <summary>Allied AI character codes whose deaths were committed in this run.</summary>
+    public ImmutableHashSet<int> DeadAlliedApcCodes { get; init; } = [];
     /// <summary>The runtime state of this run's kind of play, when the kind keeps any.</summary>
     public DungeonRunModeState? ModeState { get; init; }
 
