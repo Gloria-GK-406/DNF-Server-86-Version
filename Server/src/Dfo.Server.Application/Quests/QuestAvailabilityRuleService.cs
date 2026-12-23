@@ -18,7 +18,8 @@ internal sealed class QuestAvailabilityRuleService(IQuestContentRuleService ques
     internal async ValueTask<QuestOfferCandidates> EvaluateOffersAsync(
         WorldContentSubject subject,
         bool useDailyCycle,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlySet<int>? completedDailies = null)
     {
         var catalog = await quests.AllAsync(cancellationToken).ConfigureAwait(false);
         var trainingAvailability = await quests
@@ -38,6 +39,8 @@ internal sealed class QuestAvailabilityRuleService(IQuestContentRuleService ques
         {
             var usesDailyOffers = useDailyCycle && IsManagedDaily(quest);
             hasManagedDailies |= usesDailyOffers;
+            if (quest.Grade == QuestGrade.Daily && !usesDailyOffers && completedDailies?.Contains(quest.QuestId) == true)
+                continue;
             if (subject.CarriedQuestIds.Contains(quest.QuestId))
             {
                 // Preserve an existing daily's slot even if the character has since lost its

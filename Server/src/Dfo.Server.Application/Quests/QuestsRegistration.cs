@@ -32,6 +32,7 @@ internal static class QuestsRegistration
         services.TryAddSingleton<IQuestStateRuleService, QuestStateRuleService>();
         services.TryAddSingleton<IGiantDragonCrystalExchangeDomainService, GiantDragonCrystalExchangeDomainService>();
         services.TryAddSingleton<QuestOfferDomainService>();
+        services.TryAddSingleton<OrdinaryDailyQuestDomainService>();
         services.TryAddSingleton<QuestRuleParticipants>();
         services.TryAddSingleton<QuestAvailabilityRuleService>();
         services.TryAddSingleton<IQuestAvailabilityRuleService>(sp => sp.GetRequiredService<QuestAvailabilityRuleService>());

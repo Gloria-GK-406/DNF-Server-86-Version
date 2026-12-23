@@ -10,7 +10,8 @@ namespace Dfo.Server.Application.Quests;
 
 /// <summary>Resolves offers and owns each character's selected daily tasks for the current business day.</summary>
 internal sealed class QuestOfferDomainService(QuestAvailabilityRuleService availability,
-    IDailyResetRuleService reset, TimeProvider clock, IDomainTransactionAccessor transactions)
+    IDailyResetRuleService reset, TimeProvider clock, IDomainTransactionAccessor transactions,
+    OrdinaryDailyQuestDomainService ordinaryDailies)
 {
     private readonly object gate = new();
     private readonly Dictionary<CharacterId, Dictionary<DailyOfferSlot, int>> offers = [];
@@ -18,7 +19,11 @@ internal sealed class QuestOfferDomainService(QuestAvailabilityRuleService avail
 
     public async ValueTask<AvailableQuestEntryState> ReadAvailableAsync(WorldContentSubject subject, CancellationToken ct)
     {
-        var candidates = await availability.EvaluateOffersAsync(subject, subject.CharacterId.HasValue, ct).ConfigureAwait(false);
+        var completed = subject.CharacterId is { } owner
+            ? await ordinaryDailies.ReadCompletedAsync(owner, ct).ConfigureAwait(false)
+            : null;
+        var candidates = await availability.EvaluateOffersAsync(subject, subject.CharacterId.HasValue, ct, completed)
+            .ConfigureAwait(false);
         if (subject.CharacterId is not { } character || !candidates.HasManagedDailies)
             return new(candidates.Ordinary);
 

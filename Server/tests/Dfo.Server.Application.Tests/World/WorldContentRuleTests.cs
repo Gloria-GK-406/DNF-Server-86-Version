@@ -652,7 +652,11 @@ public sealed class WorldContentRuleTests
 
     internal static QuestOfferDomainService NewQuestOffers(QuestAvailabilityRuleService availability) => new(
         availability, new DailyResetRuleService(new DailySettings()), TimeProvider.System,
-        TestRequired.Absent<IDomainTransactionAccessor>());
+        TestRequired.Absent<IDomainTransactionAccessor>(),
+        new OrdinaryDailyQuestDomainService(
+            TestRequired.Absent<Dfo.Server.Abstractions.Persistence.ICharacterDailyCounterTable>((method, _) =>
+                method.Name == "ReadClaimedKeysAsync" ? ValueTask.FromResult<IReadOnlyList<string>>([]) : null),
+            new DailyResetRuleService(new DailySettings()), TimeProvider.System, TestRequired.DisabledQuestRules()));
 
     private sealed class DailySettings : IServerConfigService
     {

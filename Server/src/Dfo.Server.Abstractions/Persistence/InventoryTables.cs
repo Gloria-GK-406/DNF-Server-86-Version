@@ -273,4 +273,12 @@ public interface ICharacterDailyCounterTable
         string counterKey,
         string period,
         CancellationToken cancellationToken);
+
+    /// <summary>Positive claims at or after an ISO calendar day (yyyy-MM-dd) in a counter namespace.</summary>
+    ValueTask<IReadOnlyList<string>> ReadClaimedKeysAsync(
+        CharacterId characterId, string keyPrefix, string period, CancellationToken cancellationToken);
+
+    /// <summary>Records an ISO calendar day only if no positive claim exists for this or a later day.</summary>
+    ValueTask<bool> TryClaimOnceAsync(
+        CharacterId characterId, string counterKey, string period, CancellationToken cancellationToken);
 }

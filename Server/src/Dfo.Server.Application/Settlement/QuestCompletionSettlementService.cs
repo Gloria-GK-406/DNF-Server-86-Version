@@ -19,7 +19,8 @@ internal sealed class QuestCompletionSettlementService(IQuestCompletionDomainSer
     IGiantDragonCrystalExchangeDomainService crystalExchange,
     IMirrorAradQuestDomainService mirror, Dfo.Server.Abstractions.World.ISouthernDaleQuestDomainService southern,
     IExpertJobDomainService expertJobs, IQuestFactsDomainService questFacts,
-    QuestOfferDomainService questOffers, QuestRuleParticipants questRules, IQuestClearCouponSettlementDomainService coupons) : IQuestCompletionSettlementDomainService
+    QuestOfferDomainService questOffers, QuestRuleParticipants questRules, IQuestClearCouponSettlementDomainService coupons,
+    OrdinaryDailyQuestDomainService ordinaryDailies) : IQuestCompletionSettlementDomainService
 {
     public async ValueTask<QuestCompletionReceipt> FinishAsync(AccountId account, CharacterId character, ushort quest,
         ushort selection, ushort count, DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct, SelectedSessionIdentity? session = null, BusinessSlot? couponSlot = null)
@@ -75,6 +76,9 @@ internal sealed class QuestCompletionSettlementService(IQuestCompletionDomainSer
             return new(false, quest, null, null, null, ordinary.Projection, null);
         if (questRules.Find(quest) is { } rule
             && !await rule.TryHandInAsync(character, at, ct).ConfigureAwait(false))
+            return new(false, quest, null, null, null, ordinary.Projection, null);
+        if (definition is { Grade: QuestGrade.Daily } && ordinaryDailies.AppliesTo(definition)
+            && !await ordinaryDailies.TryRecordCompletionAsync(character, quest, ct).ConfigureAwait(false))
             return new(false, quest, null, null, null, ordinary.Projection, null);
         var result = await apply.ApplyAsync(context, plan.Effects, ct).ConfigureAwait(false);
         footprint.DemandEffects(context.Owner);
