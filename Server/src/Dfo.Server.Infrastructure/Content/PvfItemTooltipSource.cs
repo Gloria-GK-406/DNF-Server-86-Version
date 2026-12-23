@@ -90,18 +90,13 @@ internal sealed class PvfItemTooltipSource(PvfArchiveProvider provider, ILogger<
         ["cera package"] = "礼包", ["usable cera package"] = "礼包",
     };
 
-    // Sex of each job, used only to tell apart jobs whose growtype name is the same word (two 鬼剑士).
-    private static readonly Dictionary<string, bool> Male = new(StringComparer.Ordinal)
-    {
-        ["swordman"] = true, ["at swordman"] = false, ["fighter"] = false, ["at fighter"] = true, ["gunner"] = true,
-        ["at gunner"] = false, ["mage"] = false, ["at mage"] = true, ["priest"] = true, ["thief"] = false,
-        ["knight"] = false, ["demonic lancer"] = true, ["demonic swordman"] = true, ["creator mage"] = false,
-    };
-
     private readonly Lock _gate = new();
     private readonly Dictionary<int, ItemTooltip?> _cache = [];
     private Dictionary<int, (string Path, bool Equipment)>? _paths;
     private Dictionary<string, string>? _jobs;
+    private Dictionary<string, string>? _skillListPaths;
+    private readonly Dictionary<string, IReadOnlyDictionary<int, string>> _skillMaps = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string JobKey, int SkillId), string?> _skillNames = [];
 
     public ValueTask<ItemTooltip?> FindAsync(int itemId, CancellationToken cancellationToken)
     {
@@ -134,7 +129,8 @@ internal sealed class PvfItemTooltipSource(PvfArchiveProvider provider, ILogger<
 
     private ItemTooltip Read(PvfArchive archive, int itemId, string path, bool equipment)
     {
-        var sections = PvfDocument.Open(archive, path).AtRoot().Sections;
+        var raw = PvfDocument.Open(archive, path);
+        var sections = raw.AtRoot().Sections;
         PvfSection? Find(string name) => sections.FirstOrDefault(section => section.Name == name);
         string? Text(string name)
         {
@@ -142,20 +138,38 @@ internal sealed class PvfItemTooltipSource(PvfArchiveProvider provider, ILogger<
             var text = parts is { Length: > 0 } ? string.Concat(parts).Replace("%%", "%", StringComparison.Ordinal).Trim() : "";
             return text.Length == 0 ? null : text;
         }
-        string? Key(string name) => Find(name) is { Values: [{ IsString: true } token, ..] } ? Unbracket(archive.ResolveString(token.Value)) : null;
+        string? Key(string name) => Find(name) is { Values: [{ IsString: true } token, ..] } ? PvfJobSkillVocabulary.Unbracket(archive.ResolveString(token.Value)) : null;
         double? Number(string name) => Find(name) is { Values: [var token, ..] } ? Value(token) : null;
         int? Int(string name) => Number(name) is { } value ? (int)Math.Round(value) : null;
 
         var stats = new List<ItemTooltipStat>();
         foreach (var section in sections)
             if (Stats.TryGetValue(section.Name, out var stat) && Render(archive, section, stat.Format) is { } value) stats.Add(new(stat.Label, value));
-        var jobs = Find("[usable job]")?.Values.Where(v => v.IsString).Select(v => Unbracket(archive.ResolveString(v.Value))).ToArray() ?? [];
+        var jobs = Find("[usable job]")?.Values.Where(v => v.IsString).Select(v => PvfJobSkillVocabulary.Unbracket(archive.ResolveString(v.Value))).ToArray() ?? [];
+        var resolvedJobs = jobs.Length == 0 || jobs.Contains("all") ? null : jobs.Select(JobName).Distinct().ToArray();
+        if (!equipment)
+        {
+            var enchantChildren = PvfJobSkillVocabulary.DirectChildSections(raw.Sections, "[enchant]").ToArray();
+            foreach (var section in enchantChildren)
+                if (Stats.TryGetValue(section.Name, out var stat) && Render(archive, section, stat.Format) is { } value) stats.Add(new(stat.Label, value));
+            var levelups = PvfJobSkillVocabulary.ReadSkillLevelups(archive, enchantChildren);
+            foreach (var (jobKey, skillId, delta) in levelups)
+            {
+                var skillName = SkillName(archive, jobKey, skillId) ?? $"技能 {skillId.ToString(CultureInfo.InvariantCulture)}";
+                stats.Add(new($"{JobName(jobKey)} {skillName}", $"Lv{Sign(delta)}{delta.ToString(CultureInfo.InvariantCulture)}"));
+            }
+            if (resolvedJobs is null && levelups.Count > 0)
+            {
+                _jobs ??= PvfJobSkillVocabulary.LoadJobs(archive);
+                resolvedJobs = PvfJobSkillVocabulary.ResolveJobNames(levelups.Select(entry => entry.JobKey), _jobs);
+            }
+        }
         var weight = Number("[weight]");
         var period = Int("[usable period]");
         var type = equipment ? EquipmentType(Key("[equipment type]"), Text("[item group name]"), path) : StackableType(itemId, Key("[stackable type]"));
         return new(itemId, Text("[name]") ?? $"物品 {itemId.ToString(CultureInfo.InvariantCulture)}", Int("[rarity]"),
             equipment ? "equipment" : "stackable", type, Int("[minimum level]"), Int("[maximum level]"),
-            jobs.Length == 0 || jobs.Contains("all") ? null : jobs.Select(JobName).Distinct().ToArray(),
+            resolvedJobs,
             Key("[attach type]"), period > 0 ? period : null, Int("[daily delete item]") > 0,
             stats, Text("[explain]") ?? Text("[detail explain]") ?? Text("[basic explain]"), Text("[flavor text]"),
             Int("[durability]"), weight is { } grams ? Math.Round(grams / 1000, 3) : null, Int("[value]"), equipment ? null : Int("[stack limit]"));
@@ -164,7 +178,7 @@ internal sealed class PvfItemTooltipSource(PvfArchiveProvider provider, ILogger<
     private static string? Render(PvfArchive archive, PvfSection section, Format format)
     {
         if (format == Format.Element)
-            return section.Values is [{ IsString: true } token, ..] && Elements.TryGetValue(Unbracket(archive.ResolveString(token.Value)), out var element) ? element : null;
+            return section.Values is [{ IsString: true } token, ..] && Elements.TryGetValue(PvfJobSkillVocabulary.Unbracket(archive.ResolveString(token.Value)), out var element) ? element : null;
         var numbers = section.Values.Select(Value).OfType<double>().ToArray();
         if (numbers.Length == 0) return null;
         return format switch
@@ -181,7 +195,6 @@ internal sealed class PvfItemTooltipSource(PvfArchiveProvider provider, ILogger<
     { PvfTokenKind.Int32 => token.Value, PvfTokenKind.Single => token.AsSingle(), _ => null };
     private static string Sign(double value) => value < 0 ? "" : "+";
     private static string Plain(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-    private static string Unbracket(string value) => value.Replace("`", "", StringComparison.Ordinal).Trim().Trim('[', ']').Trim().ToLowerInvariant();
 
     private static string EquipmentType(string? type, string? group, string path)
     {
@@ -208,29 +221,27 @@ internal sealed class PvfItemTooltipSource(PvfArchiveProvider provider, ILogger<
 
     private string JobName(string job)
     {
-        _jobs ??= LoadJobs(provider.Archive);
+        _jobs ??= PvfJobSkillVocabulary.LoadJobs(provider.Archive);
         return _jobs.TryGetValue(job, out var name) ? name : job;
     }
 
-    // character.lst -> each .chr: its [job] token and the first word of [growtype name] (the base class name).
-    private static Dictionary<string, string> LoadJobs(PvfArchive archive)
+    private string? SkillName(PvfArchive archive, string jobKey, int skillId)
     {
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (archive.FindFile("character/character.lst") < 0) return names;
-        foreach (var (_, relative) in PvfListFile.Read(archive, "character/character.lst"))
+        var key = (jobKey, skillId);
+        if (_skillNames.TryGetValue(key, out var cached)) return cached;
+        _skillListPaths ??= PvfJobSkillVocabulary.LoadSkillListPaths(archive);
+        string? name = null;
+        if (_skillListPaths.TryGetValue(jobKey, out var listPath) && archive.FindFile(listPath) >= 0)
         {
-            var path = "character/" + relative;
-            if (archive.FindFile(path) < 0) continue;
-            var sections = PvfDocument.Open(archive, path).Sections;
-            var job = sections.FirstOrDefault(s => s.Name == "[job]")?.Values.FirstOrDefault(v => v.IsString);
-            var growtype = sections.FirstOrDefault(s => s.Name == "[growtype name]")?.Values.FirstOrDefault(v => v.IsString);
-            if (job is not { } jobToken || growtype is not { } nameToken) continue;
-            var name = archive.ResolveString(nameToken.Value).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            if (name is not null) names.TryAdd(Unbracket(archive.ResolveString(jobToken.Value)), name);
+            if (!_skillMaps.TryGetValue(jobKey, out var map))
+            {
+                map = PvfListFile.Paths(archive, listPath, PvfListDuplicates.First, "skill/");
+                _skillMaps[jobKey] = map;
+            }
+            if (map.TryGetValue(skillId, out var skillPath))
+                name = PvfJobSkillVocabulary.ReadSkillName(archive, skillPath);
         }
-        foreach (var group in names.GroupBy(pair => pair.Value).Where(group => group.Count() > 1).ToArray())
-            foreach (var (job, name) in group)
-                if (Male.TryGetValue(job, out var male)) names[job] = name + (male ? "（男）" : "（女）");
-        return names;
+        _skillNames[key] = name;
+        return name;
     }
 }

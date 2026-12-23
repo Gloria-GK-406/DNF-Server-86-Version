@@ -29,8 +29,8 @@ internal sealed class ItemCatalogDomainService(IItemCatalogRuleService rules,
     }
 
     /// <summary>
-    /// One row per display name, carrying every allowed item ID that shares it. The player portal and the GM
-    /// portal rule editor use this because the archive ships many functionally identical variants under one name.
+    /// One row per equivalent display group, carrying every allowed item ID that shares it. Same-name templates
+    /// with distinct target jobs (such as gender-paired platinum emblems) stay separate so none are hidden.
     /// </summary>
     private async ValueTask<ItemCatalogPage> GroupedAsync(ItemCatalogFilter filter,
         IReadOnlyList<ItemCatalogEntry> candidates, IItemCatalogSelectionRuleService? policy,
@@ -43,21 +43,27 @@ internal sealed class ItemCatalogDomainService(IItemCatalogRuleService rules,
         {
             ct.ThrowIfCancellationRequested();
             if (!await AllowsAsync(filter, policy, allow, entry, ct).ConfigureAwait(false)) continue;
-            if (!representatives.ContainsKey(entry.Name))
+            var key = GroupKey(entry);
+            if (!representatives.ContainsKey(key))
             {
-                representatives.Add(entry.Name, entry);
-                ids.Add(entry.Name, []);
-                order.Add(entry.Name);
+                representatives.Add(key, entry);
+                ids.Add(key, []);
+                order.Add(key);
             }
-            ids[entry.Name].Add(entry.ItemId);
+            ids[key].Add(entry.ItemId);
         }
 
         var skip = (filter.Page - 1) * filter.PageSize;
         var rows = order.Skip(skip).Take(filter.PageSize)
-            .Select(name => representatives[name] with { GroupItemIds = ids[name] })
+            .Select(key => representatives[key] with { GroupItemIds = ids[key] })
             .ToArray();
         return new(rows, filter.Page, filter.PageSize, skip + rows.Length < order.Count);
     }
+
+    private static string GroupKey(ItemCatalogEntry entry) =>
+        entry.Jobs is { Count: > 0 }
+            ? entry.Name + "\0" + string.Join("\0", entry.Jobs.Order(StringComparer.Ordinal))
+            : entry.Name;
 
     private async ValueTask<bool> AllowsAsync(ItemCatalogFilter filter, IItemCatalogSelectionRuleService? policy,
         Func<ItemCatalogDefinition, bool>? allow, ItemCatalogEntry entry, CancellationToken ct)

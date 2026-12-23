@@ -22,6 +22,7 @@ internal sealed class PvfItemCatalogSource(PvfArchiveProvider provider,
     private readonly Lock gate = new();
     private readonly SemaphoreSlim buildGate = new(1);
     private Dictionary<int, (string Path, bool Equipment)>? paths;
+    private Dictionary<string, string>? jobs;
     private readonly Dictionary<int, ItemCatalogEntry?> cache = [];
     private ItemCatalogEntry[]? searchable;
 
@@ -99,14 +100,27 @@ internal sealed class PvfItemCatalogSource(PvfArchiveProvider provider,
     private ItemCatalogEntry? Read(int itemId, string path, bool equipment)
     {
         var archive = provider.Archive;
-        var document = PvfDocument.Open(archive, path).AtRoot();
+        var raw = PvfDocument.Open(archive, path);
+        var document = raw.AtRoot();
         var type = TypeName(archive, document, equipment ? Fields.EquipmentType : Fields.StackableType, path);
         var kind = equipment ? (byte)1 : PvfEntryLifecycleContentSource.ResolveStackableItemKind(itemId, type);
         var category = equipment ? "equipment" : kind switch { 3 or 10 or 11 => "material", 4 => "quest", 2 => "consumable", _ => "other" };
         var name = document.Read(Fields.Name);
+        IReadOnlyList<string>? skillJobs = null;
+        if (!equipment && type == "avatar emblem")
+        {
+            var levelups = PvfJobSkillVocabulary.ReadSkillLevelups(archive,
+                PvfJobSkillVocabulary.DirectChildSections(raw.Sections, "[enchant]").Concat(document.Sections));
+            if (levelups.Count > 0)
+            {
+                jobs ??= PvfJobSkillVocabulary.LoadJobs(archive);
+                skillJobs = PvfJobSkillVocabulary.ResolveJobNames(levelups.Select(entry => entry.JobKey), jobs);
+            }
+        }
         return new(itemId, string.IsNullOrWhiteSpace(name) ? $"物品 {itemId}" : name, category,
             equipment ? type : null, document.TryRead(Fields.Level, out var level) ? level : null,
-            document.TryRead(Fields.Rarity, out var rarity) ? rarity : null);
+            document.TryRead(Fields.Rarity, out var rarity) ? rarity : null,
+            Jobs: skillJobs);
     }
 
     private static string? TypeName(PvfArchive archive, PvfDocument document,

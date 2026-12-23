@@ -211,6 +211,26 @@ describe('发邮件', () => {
     expect(sends()[0].body).toMatchObject({ characterId: 12, title: '', body: '你好', items: [{ itemId: 3037, count: 2 }], gold: 500, requestId: expect.stringMatching(uuid) });
     expect(mocked.mock.calls.every(([path]) => path === 'auth/status' || path === 'auth/session')).toBe(true);
   });
+  it('同名但职业不同的白金徽章分别展示职业并可独立选中女格斗家强拳', async () => {
+    const maleEmblem: ItemCatalogEntry = { itemId: 10095021, name: '白金徽章 [强拳]', category: 'other', equipmentType: null, level: 1, rarity: 6, groupItemIds: [10095021], jobs: ['格斗家（男）'] };
+    const femaleEmblem: ItemCatalogEntry = { itemId: 10095082, name: '白金徽章 [强拳]', category: 'other', equipmentType: null, level: 1, rarity: 6, groupItemIds: [10095082], jobs: ['格斗家（女）'] };
+    handle = call => {
+      if (call.path.startsWith('mail/items?')) return { body: { items: [maleEmblem, femaleEmblem], page: 1, pageSize: 30, hasMore: false } };
+      if (call.path === 'mail/items/10095082') return { body: { item: femaleEmblem, kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000 } };
+      if (call.path === 'mail/send') return { body: { receipt: { requestId: 'r', kind: 'mail', committedAt: '2026-12-23T00:00:00Z', summary: '', result: '成功', characterName: '角色一' }, replayed: false } };
+      return undefined;
+    };
+    await open('/player/mail');
+    fireEvent.click(await screen.findByRole('radio', { name: /角色一/ }));
+    fireEvent.change(screen.getByLabelText('物品搜索'), { target: { value: '强拳' } });
+    expect(await screen.findByText(/格斗家（男）/)).toBeTruthy();
+    expect(await screen.findByText(/格斗家（女）/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: '添加物品 10095082' }));
+    await waitFor(() => expect(calls.some(call => call.path === 'mail/items/10095082')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: /发\s*送/ }));
+    expect(await screen.findByText('已送达')).toBeTruthy();
+    expect(sends()[0].body).toMatchObject({ characterId: 11, items: [{ itemId: 10095082, count: 1 }] });
+  });
   it('单物品上限限制玩家输入的数量', async () => {
     me.portal.itemLimits = [{ itemId: 3037, maxPerMail: 5 }];
     await open('/player/mail');

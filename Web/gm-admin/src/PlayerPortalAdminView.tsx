@@ -108,18 +108,24 @@ export function PlayerPortalAdminView({ onExpired, onDenied }: Access) {
   };
   const ruleOf = (itemId: number) => settings?.itemPolicy.overrides.find(rule => rule.itemId === itemId);
   // The archive ships many equivalent variants under one display name (e.g. quest-clear coupons). The rule
-  // editor shows them as one row so a disable or a cap applies to every variant in a single action.
+  // editor shows equivalent variants as one row while keeping distinct job-specific templates (such as
+  // gender-paired platinum emblems) separate.
   const ruleGroups = (() => {
     if (!settings) return [];
-    const groups = new Map<string, PlayerItemRule[]>();
+    const groups = new Map<string, { key: string; name: string; jobs: string[] | null; rules: PlayerItemRule[] }>();
     for (const rule of settings.itemPolicy.overrides) {
-      const name = itemDetails.details[rule.itemId]?.item.name ?? `#${rule.itemId}`;
-      groups.set(name, [...(groups.get(name) ?? []), rule]);
+      const item = itemDetails.details[rule.itemId]?.item;
+      const name = item?.name ?? `#${rule.itemId}`;
+      const jobs = item?.jobs?.length ? item.jobs : null;
+      const key = jobs ? `${name}\0${[...jobs].sort().join('\0')}` : name;
+      const existing = groups.get(key);
+      if (existing) existing.rules.push(rule);
+      else groups.set(key, { key, name, jobs, rules: [rule] });
     }
-    return [...groups.entries()].map(([name, rules]) => ({
-      name, rules, ids: rules.map(rule => rule.itemId),
-      allowed: rules.every(rule => rule.allowed) ? true : rules.every(rule => !rule.allowed) ? false : null,
-      maxPerMail: rules.every(rule => (rule.maxPerMail ?? null) === (rules[0].maxPerMail ?? null)) ? rules[0].maxPerMail : undefined,
+    return [...groups.values()].map(group => ({
+      ...group, ids: group.rules.map(rule => rule.itemId),
+      allowed: group.rules.every(rule => rule.allowed) ? true : group.rules.every(rule => !rule.allowed) ? false : null,
+      maxPerMail: group.rules.every(rule => (rule.maxPerMail ?? null) === (group.rules[0].maxPerMail ?? null)) ? group.rules[0].maxPerMail : undefined,
     }));
   })();
   const switchRow = (name: string, value: boolean | undefined, onChange: (on: boolean) => void, kind: 'master' | 'sub') =>
@@ -153,9 +159,10 @@ export function PlayerPortalAdminView({ onExpired, onDenied }: Access) {
             {settings && settings.itemPolicy.overrides.length > 0 && <div className="att-list" aria-label="单物品规则列表">
               {ruleGroups.map(group => {
                 const first = group.rules[0]; const details = itemDetails.details[first.itemId]; const brief = briefOf(details);
-                return <div className="p-att rule-row" key={group.name}>
+                return <div className="p-att rule-row" key={group.key}>
                   <ItemIcon itemId={first.itemId} brief={brief} size="sm" />
                   <div className="nm"><ItemName itemId={first.itemId} brief={brief} showId={group.ids.length === 1} />
+                    {group.jobs && <span className="faint small">（{group.jobs.join('、')}）</span>}
                     {group.ids.length > 1 && <span className="faint small">（同名 {group.ids.length} 件）</span>}
                     <Pill kind={group.allowed === null ? 'idle' : group.allowed ? 'ok' : 'crit'}>{group.allowed === null ? '混合' : group.allowed ? '单独允许' : '单独禁止'}</Pill></div>
                   <span className="inline-fields" style={{ justifyContent: 'flex-end' }}>
