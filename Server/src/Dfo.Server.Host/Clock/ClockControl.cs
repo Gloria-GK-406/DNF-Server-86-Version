@@ -126,7 +126,9 @@ internal sealed class ClockControl(
         using var identity = WindowsIdentity.GetCurrent();
         var user = identity.User ?? throw new InvalidOperationException("Clock control requires a Windows user SID.");
         var security = new PipeSecurity();
-        security.SetOwner(user);
+        // .NET CurrentUserOnly compares the pipe owner with the token owner, which
+        // can differ from the user SID on elevated Windows hosts. Keep the grant user-specific.
+        security.SetOwner(identity.Owner ?? throw new InvalidOperationException("Clock control requires a Windows owner SID."));
         // SMB can present the same user SID. Deny the network logon group explicitly.
         security.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
             PipeAccessRights.FullControl, AccessControlType.Deny));

@@ -1,5 +1,7 @@
 
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Dfo.Server.Host.Clock;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -25,6 +27,7 @@ public sealed class ClockControlTests
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
             {
                 await early.ConnectAsync(timeout.Token);
+                if (OperatingSystem.IsWindows()) AssertWindowsPipeAccess(early);
                 // Close before signaling readiness, so the Windows server has never called ConnectNamedPipe.
             }
 
@@ -39,6 +42,18 @@ public sealed class ClockControlTests
         {
             await service.StopAsync(timeout.Token);
         }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void AssertWindowsPipeAccess(NamedPipeClientStream early)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = early.GetAccessControl();
+        Assert.Equal(identity.Owner, security.GetOwner(typeof(SecurityIdentifier)));
+        var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier)).Cast<PipeAccessRule>();
+        Assert.Equal(identity.User, Assert.Single(rules, r => r.AccessControlType == AccessControlType.Allow).IdentityReference);
+        Assert.Contains(rules, r => r.AccessControlType == AccessControlType.Deny &&
+            r.IdentityReference.Equals(new SecurityIdentifier(WellKnownSidType.NetworkSid, null)));
     }
 
     private sealed class DelayedStart : IHostApplicationLifetime, IDisposable
