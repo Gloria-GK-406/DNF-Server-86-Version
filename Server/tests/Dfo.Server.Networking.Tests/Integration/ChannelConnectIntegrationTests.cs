@@ -33,7 +33,7 @@ public sealed class ChannelConnectIntegrationTests
             ["Networking:GamePorts:0"] = gamePort.ToString(),
             ["Game:EndpointHost"] = "127.0.0.1",
         });
-        builder.Services.AddSingleton<TimeProvider>(
+        builder.Services.AddKeyedSingleton<TimeProvider>(Dfo.Server.Abstractions.Timing.InfrastructureTime.Key,
             new FixedTimeProvider(new DateTimeOffset(2026, 8, 10, 12, 0, 0, TimeSpan.FromHours(8))));
         builder.Services.AddSingleton<IServerConfigService>(
             new ServerConfigService(builder.Configuration));

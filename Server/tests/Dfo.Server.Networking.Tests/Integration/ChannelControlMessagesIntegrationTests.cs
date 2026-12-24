@@ -52,7 +52,7 @@ public sealed class ChannelControlMessagesIntegrationTests
                 ["Channel:Channels:0:MaximumUsers"] = "500",
                 ["Channel:Channels:0:Port"] = gamePort.ToString(),
             });
-            builder.Services.AddSingleton<TimeProvider>(
+            builder.Services.AddKeyedSingleton<TimeProvider>(Dfo.Server.Abstractions.Timing.InfrastructureTime.Key,
                 new FixedTimeProvider(new DateTimeOffset(2026, 8, 10, 12, 0, 0, TimeSpan.FromHours(8))));
             new InfrastructureModule().ConfigureServices(builder.Services, builder.Configuration);
             new PersistenceModule().ConfigureServices(builder.Services, builder.Configuration);
