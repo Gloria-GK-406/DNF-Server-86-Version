@@ -84,6 +84,9 @@ internal sealed class PvfItemPlacementDefinitionSource(
                 {
                     WorldClass = metadata.WorldClass,
                     ItemId = itemId,
+                    CreatureEquipmentDurability = metadata.ItemKind == 6
+                        ? PvfEquipmentDurability.Read(archive, _equipment, itemId)
+                        : (ushort)0,
                     Lifetime = PvfItemLifetimeReader.Read(archive, _stackables.TryGetValue(itemId, out var stack)
                         ? "stackable/" + stack.RelativePath : "equipment/" + _equipment[itemId]),
                 };

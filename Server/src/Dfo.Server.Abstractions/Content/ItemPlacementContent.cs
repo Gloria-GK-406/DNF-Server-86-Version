@@ -76,6 +76,9 @@ public sealed record ItemPlacement(
 
     public ItemLifetimeDefinition Lifetime { get; init; }
 
+    /// <summary>Pet equipment has its own level rules and may omit durability entirely.</summary>
+    public ushort CreatureEquipmentDurability { get; init; }
+
     public ItemTraits Traits => ItemTraitClassification.For(ItemKind, ItemId);
 }
 
