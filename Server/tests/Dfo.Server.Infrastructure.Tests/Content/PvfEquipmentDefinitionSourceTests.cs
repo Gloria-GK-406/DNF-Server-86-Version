@@ -1,11 +1,67 @@
 using System.Collections.Frozen;
 using Dfo.Pvf.Tests.Support;
+using Dfo.Server.Application.Inventory;
 using Dfo.Server.Infrastructure.Content;
 
 namespace Dfo.Server.Infrastructure.Tests.Content;
 
 public sealed class PvfEquipmentDefinitionSourceTests
 {
+    private static ItemDeliveryRuleService Delivery(PvfArchiveProvider provider) => new(
+        new ItemPlacementRuleService(new PvfItemPlacementDefinitionSource(provider), new PvfEquipmentSlotDefinitionSource(provider)),
+        new PvfCreatureDefinitionSource(provider), new PvfEquipmentDefinitionSource(provider));
+
+    [Fact]
+    public async Task Ordinary_equipment_delivery_still_requires_character_level()
+    {
+        var builder = BuildEquipment("[minimum level]", "missing");
+        builder.AddScript("stackable", "stackable.lst").Int(1).Quoted("unused.stk").End();
+        using var archive = new BuiltArchive(builder);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(
+            () => Delivery(archive.Provider).TemplateAsync(9001, default).AsTask());
+        Assert.Contains("[minimum level]", error.Message);
+    }
+
+    [SkippableFact]
+    public async Task All_pet_equipment_templates_can_be_delivered()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var delivery = Delivery(provider);
+        var ids = new List<int>();
+        foreach (var (id, path) in PvfListFile.Read(provider.Archive, "equipment/equipment.lst"))
+        {
+            if (!path.StartsWith("creature/artifact_", StringComparison.OrdinalIgnoreCase)) continue;
+            var item = await delivery.TemplateAsync(id, default);
+            Assert.Equal(6, item.LegacyKind);
+            Assert.Equal(id, item.ItemId);
+            Assert.False(item.IsPile);
+            Assert.Equal(1, item.Count);
+            ids.Add(id);
+        }
+        foreach (var regressionId in new[] { 63501, 63502, 64015, 63523 })
+            Assert.Contains(regressionId, ids);
+    }
+
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData(37, 37)]
+    public async Task Pet_equipment_delivery_reads_only_its_own_durability_without_character_level(int? durability, int expected)
+    {
+        var builder = new PvfArchiveBuilder();
+        builder.AddScript("stackable", "stackable.lst").Int(1).Quoted("unused.stk").End();
+        builder.AddScript("equipment", "equipment.lst").Int(63523).Quoted("hammer.equ").End();
+        var script = builder.AddScript("equipment", "hammer.equ");
+        script.Tag("[equipment type]").Quoted("[artifact red]").Int(15)
+            .Tag("[grade]").Int(20).Tag("[rarity]").Int(1).Tag("[creature minimum level]").Int(20);
+        if (durability.HasValue) script.Tag("[durability]").Int(durability.Value);
+        script.End();
+        using var archive = new BuiltArchive(builder);
+        var item = await Delivery(archive.Provider).TemplateAsync(63523, default);
+        Assert.Equal(6, item.LegacyKind);
+        Assert.Equal(expected, item.Durability);
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData(0, 0)]
