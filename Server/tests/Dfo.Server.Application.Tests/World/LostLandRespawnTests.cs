@@ -38,6 +38,30 @@ public sealed class LostLandRespawnTests
 
     [Fact]
     [Trait("Category", "Unit")]
+    public void Respawn_policy_resolves_declarations_and_limits_partial_refills_at_the_cooldown_boundary()
+    {
+        static DungeonRoomActor Template(params int[] parameters) => new(HarborMob, 30, 0)
+        {
+            Declaration = new(HarborMob, DungeonActorSpawnSource.ConditionalSummon, 0) { Parameters = parameters },
+        };
+        var last = DateTimeOffset.UnixEpoch;
+        var facts = new LostLandRespawnPolicy.Facts(last.AddSeconds(30), last, Living: 1,
+            SummonedInRun: 2, RunLimit: 10, UsedSequences: 3, Requested: 5);
+        var row = Template(1500, 4, 30);
+        Assert.Equal("MapDeclaresNoSummon", LostLandRespawnPolicy.Decide([], facts).Refusal);
+        foreach (var bad in new[] { Template(1500, 4), Template(1500, 0, 30), Template(1500, 4, -1) })
+            Assert.Equal("InvalidSummonDeclaration", LostLandRespawnPolicy.Decide([bad], facts).Refusal);
+        Assert.Equal("CooldownActive", LostLandRespawnPolicy.Decide([row], facts with { Now = facts.Now.AddTicks(-1) }).Refusal);
+        Assert.Equal(new LostLandRespawnPolicy.Decision(row, 3, null), LostLandRespawnPolicy.Decide([row], facts));
+        Assert.Equal(1, LostLandRespawnPolicy.Decide([row], facts with { RunLimit = 3 }).Count);
+        Assert.Equal(2, LostLandRespawnPolicy.Decide([row], facts with { UsedSequences = ushort.MaxValue - 2 }).Count);
+        Assert.Equal("MaxAliveReached", LostLandRespawnPolicy.Decide([row], facts with { Living = 4 }).Refusal);
+        Assert.Equal("RunSummonLimitReached", LostLandRespawnPolicy.Decide([row], facts with { RunLimit = 2 }).Refusal);
+        Assert.Equal("SequenceSpaceExhausted", LostLandRespawnPolicy.Decide([row], facts with { UsedSequences = ushort.MaxValue }).Refusal);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
     public async Task Lost_land_respawn_enforces_ready_bounds_alive_cap_cooldown_budget_zone_level_and_atomic_rollback()
     {
         await TestGameplay.RunAsync(async () =>

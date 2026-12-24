@@ -118,40 +118,18 @@ internal sealed class DungeonEntranceDomainService(
 
         var templates = await rooms.DescribeConditionalSummonsAsync(run.Layout, run.CurrentRoomMapId,
             request.MonsterCode, cancellationToken).ConfigureAwait(false);
-        if (templates.Count == 0)
-            return Refused(requester, run, request, "MapDeclaresNoSummon");
-
-        var template = templates[0];
-        if (template.Declaration is not { Parameters.Count: >= 3 } declaration)
-            return Refused(requester, run, request, "InvalidSummonDeclaration");
-        // A21 0x02AC06F0 / 0x00E444C0: Parameters[1] = maxCount (+0x3a -> +0x50), Parameters[2] = cooldownSec (+0x3c * 1000).
-        var maxAlive = declaration.Parameters[1];
-        var cooldownSeconds = declaration.Parameters[2];
-        if (maxAlive <= 0 || cooldownSeconds < 0)
-            return Refused(requester, run, request, "InvalidSummonDeclaration");
-
         var summonKey = new LostLandSummonKey(run.CurrentCell, request.MonsterCode);
-        if (cooldownSeconds > 0
-            && state.LastSummons.TryGetValue(summonKey, out var lastSummonedAt)
-            && now - lastSummonedAt < TimeSpan.FromSeconds(cooldownSeconds))
-            return Refused(requester, run, request, "CooldownActive");
-
         var living = run.CurrentCellState.Actors.Count(actor =>
             !actor.IsDead && !actor.IsAiCharacter && actor.Actor.Code == request.MonsterCode);
-        var aliveCapacity = maxAlive - living;
-        if (aliveCapacity <= 0)
-            return Refused(requester, run, request, "MaxAliveReached");
-
-        var runBudget = plan.SummonMonsterMaxLimit - state.DynamicSummonCount;
-        if (runBudget <= 0)
-            return Refused(requester, run, request, "RunSummonLimitReached");
-
         var used = run.CurrentCellState.Actors.Select(actor => actor.Sequence).ToHashSet();
-        var sequenceCapacity = ushort.MaxValue - used.Count;
-        if (sequenceCapacity <= 0)
-            return Refused(requester, run, request, "SequenceSpaceExhausted");
+        var decision = LostLandRespawnPolicy.Decide(templates, new(
+            now, state.LastSummons.TryGetValue(summonKey, out var last) ? last : null,
+            living, state.DynamicSummonCount, plan.SummonMonsterMaxLimit, used.Count, request.Count));
+        if (decision.Refusal is { } refusal)
+            return Refused(requester, run, request, refusal);
 
-        var count = Math.Min(Math.Min(request.Count, aliveCapacity), Math.Min(runBudget, sequenceCapacity));
+        var template = decision.Template;
+        var count = decision.Count;
         var next = (ushort)(used.Count == 0 ? run.CurrentCellState.FirstActorSequence : used.Max());
         var participants = run.Participants.Select(member => new MonsterDropParticipant(member.AccountId, member.CharacterId))
             .ToImmutableArray();
