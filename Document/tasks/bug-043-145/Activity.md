@@ -26,9 +26,9 @@
    - 新增 `GuildApplicationQueueSnapshot`（`Server/src/Dfo.Server.Data/Guilds/GuildModels.cs`）、`IGuildDomainStore.ReadGuildMembersAsync` / `SqliteGuildDomainStore.ReadGuildMembersAsync` 及 `IGuildMembershipQueryDomainService.ReadApplicationQueueAsync`，供非成员申请人提交/撤回以及公会内变更时统一读取全量审批人列表与最新申请队列。
    - `GuildRankRuleService.EffectiveRanks` 与 `GuildInfoEncoder` 强制职级 1（会长）保留 `GuildRankSettings.LeaderDefaultPermissions`（含 `ReviewApplicationsPermission` bit 1），防止历史/异常覆盖行导致会长丢失审批按钮与权限。
 2. **实时同步与队列可见性**：
-   - 新增 `GuildApplicationQueueChanged` 通知与 `GuildApplicationQueueChangedHandler`，向目标在线会话推送 `CMD 0x0160`（新申请提交时附带服务端公告提示）。
-   - `0x015C`（申请）、`0x015D`（撤回）、`0x015E`（同意）、`0x015F`（拒绝）、`0x02EB`（改职级权限）、`0x007E`（改成员职级）、`0x009B`（移交会长）及 `0x0098`（接受邀请并清理同角色待审申请）均同步推送最新 `0x0160`（失去审批权限的在线成员推送空列表以清空客户端缓存）。
-   - `0x0043` / `0x008C`（成员页刷新）在查看者具备审批权限时附带最新 `0x0160`。
+   - 在 Game 端点层新增共享通知契约 `GuildApplicationQueueChanged`（`Server/src/Dfo.Server.Protocol/Game/GuildApplicationNotifications.cs`），由 `GuildApplications` 切片内的 `GuildApplicationQueueChangedHandler` 构造 `GuildApplicationListReply`（新申请提交时附带服务端公告提示），避免其他协议切片直接依赖 `GuildApplications`。
+   - `0x015C`（申请）、`0x015D`（撤回）、`0x015E`（同意）、`0x015F`（拒绝）、`0x02EB`（改职级权限）、`0x007E`（改成员职级）、`0x009B`（移交会长）及 `0x0098`（接受邀请并清理同角色待审申请）均通过 `GuildApplicationQueueChanged` 同步推送最新 `0x0160`（失去审批权限的在线成员推送空列表以清空客户端缓存）。
+   - `0x0043` / `0x008C`（成员页刷新）在查看者具备审批权限时，通过 `NotificationAudience.TheseSessions([viewer])` 投递 `GuildApplicationQueueChanged`，在名单回执之后仅向当前请求连接发送 `0x0160`（含空列表语义）。
    - `0x0160` 对有效在世界但无审批权限的角色返回空成功列表 `01 00 00 00 00`（无效/未入世界会话仍 `Refuse(0)`）。
 3. **审批失败码、在线入会帧序与同账号代表优先级**：
    - `0x015C` 失败码对齐 A21 `0x0111C880`（`0x15` / `0x12` / `0x17` / `0x9F`）；`0x015E` 失败码对齐 A21 `0x0113B490`（`0x27` / `0x01`，永不发 `0x00`）。

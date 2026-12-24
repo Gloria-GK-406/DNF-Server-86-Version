@@ -11,7 +11,6 @@ using Dfo.Server.Application.Dispatching;
 using Dfo.Server.Application.Notifications;
 using Dfo.Server.Data.Guilds;
 using Dfo.Server.Data.Networking;
-using Dfo.Server.Protocol.Game.GuildApplications;
 using Dfo.Server.Protocol.Game.GuildCreation;
 using Dfo.Server.Protocol.Game.GuildInfo;
 using Microsoft.Extensions.DependencyInjection;

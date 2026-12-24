@@ -147,10 +147,15 @@ internal sealed partial class EndToEndHostHarness
             var returnedStream = leaderReturned.GetStream();
             await SelectGuildFixtureCharacterAsync(returnedStream, index: 1, sequence: 1);
 
-            // Clicking Tab-2 refresh (0x0043) must also deliver 0x0160 to reviewers.
+            // Clicking Tab-2 refresh (0x0043) must deliver NOTI 0x007F -> CMD 0x0043 -> CMD 0x0160 via queue notification.
             await returnedStream.WriteAsync(EncodeGameClientFrame(1, 0x0043, [], sequence: 2), timeout.Token);
-            _ = await ReadUntilAsync(returnedStream, 1, 0x0043);
-            var refreshedApps = ParseGuildApplications((await ReadUntilAsync(returnedStream, 1, 0x0160)).Body);
+            var refreshFrames = await ReadFramesUntilAsync(returnedStream, 1, 0x0160);
+            var refreshMemberIndex = refreshFrames.FindIndex(f => f.Command == 0 && f.Type == 0x007F);
+            var refreshRosterIndex = refreshFrames.FindIndex(f => f.Command == 1 && f.Type == 0x0043);
+            var refreshAppsIndex = refreshFrames.FindIndex(f => f.Command == 1 && f.Type == 0x0160);
+            Assert.True(refreshMemberIndex >= 0 && refreshRosterIndex > refreshMemberIndex && refreshAppsIndex > refreshRosterIndex,
+                $"Expected 0x007F -> 0x0043 -> 0x0160 order, saw indices {refreshMemberIndex}, {refreshRosterIndex}, {refreshAppsIndex}.");
+            var refreshedApps = ParseGuildApplications(refreshFrames[refreshAppsIndex].Body);
             var altApp = Assert.Single(refreshedApps);
             Assert.Equal((uint)ids.AltId, altApp.CharacterId);
             Assert.Equal("SameAcctAlt", altApp.Name);
@@ -175,6 +180,8 @@ internal sealed partial class EndToEndHostHarness
             // Explicit representative switch (0x0329) to SameAcctAlt overrides default and persists.
             await VerifyRepresentativeReplyAsync(returnedStream, 4, EncodeDStrings("SameAcctAlt"), [1]);
             var switchedRoster = ParseGuildRoster(await RequestGuildFixtureRosterAsync(returnedStream, 0x008C, 5), all: true);
+            // Reviewer refreshing roster when no applications remain still receives an accepted empty 0x0160 after 0x008C.
+            Assert.Equal(new byte[] { 1, 0, 0, 0, 0 }, (await ReadUntilAsync(returnedStream, 1, 0x0160)).Body);
             Assert.False(Assert.Single(switchedRoster, r => r.Name == "GuildLeader").IsRepresentative);
             Assert.True(Assert.Single(switchedRoster, r => r.Name == "SameAcctAlt").IsRepresentative);
             await ExitGuildFixtureAsync(returnedStream, 6);

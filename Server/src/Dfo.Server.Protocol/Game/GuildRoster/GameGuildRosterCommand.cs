@@ -1,11 +1,12 @@
 using Dfo.Server.Abstractions.Channel;
+using Dfo.Server.Abstractions.DomainEvents;
 using Dfo.Server.Abstractions.Guilds;
 using Dfo.Server.Abstractions.Networking;
+using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Application.Commands;
 using Dfo.Server.Data.Guilds;
 using Dfo.Server.Data.Networking;
-using Dfo.Server.Protocol.Game.GuildApplications;
 using Dfo.Server.Protocol.Game.GuildMemberInfo;
 
 namespace Dfo.Server.Protocol.Game.GuildRoster;
@@ -21,7 +22,8 @@ internal sealed class GameGuildRosterCommandHandler(
     IGuildMembershipQueryDomainService guilds,
     IChannelEntryDomainService channels,
     ICommandWorkUnits units,
-    IGameCommandOutbox outbox) : ICommandHandler<GameGuildRosterCommand, bool>
+    IGameCommandOutbox outbox,
+    ICommandProjections projections) : ICommandHandler<GameGuildRosterCommand, bool>
 {
     public async ValueTask<bool> HandleAsync(CommandExecutionContext context, GameGuildRosterCommand command, CancellationToken ct)
     {
@@ -48,9 +50,11 @@ internal sealed class GameGuildRosterCommandHandler(
         await outbox.RegisterCmdAsync(connection.ConnectionId,
             new GuildRosterReply(replyType, snapshot), ct).ConfigureAwait(false);
         // A21's member-tab refresh button (00793D8B) sends only 0x0043/0x008C, never 0x0160.
+        // Deliver through the endpoint-level queue notification to the exact requesting session
+        // after the roster reply so frame order and empty-list cache clearing stay intact.
         if (applications is not null)
-            await outbox.RegisterCmdAsync(connection.ConnectionId, new GuildApplicationListReply(applications), ct)
-                .ConfigureAwait(false);
+            await projections.ProjectAsync(new NotificationAudience.TheseSessions([viewer]),
+                new GuildApplicationQueueChanged(applications), ct).ConfigureAwait(false);
         return true;
 
         async ValueTask<bool> RefuseAsync()

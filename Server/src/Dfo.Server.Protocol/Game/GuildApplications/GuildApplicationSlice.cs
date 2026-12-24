@@ -166,16 +166,17 @@ internal sealed class GuildApplicationStatusEncoder : GameNotiMessageEncoder<Gui
     }
 }
 
-internal sealed record GuildApplicationQueueChanged(
-    IReadOnlyList<GuildApplicationEntry> Entries, string? Notice = null) : INotification<GuildApplicationQueueChanged>;
-
 internal sealed class GuildApplicationQueueChangedHandler : INotificationHandler<GuildApplicationQueueChanged>
 {
     public ValueTask<IReadOnlyList<IServerNetworkMessage>> ComposeAsync(
-        NotificationRecipient recipient, GuildApplicationQueueChanged changed, CancellationToken ct) =>
-        ValueTask.FromResult<IReadOnlyList<IServerNetworkMessage>>(changed.Notice is { } notice
-            ? [new GuildApplicationListReply(changed.Entries), new GameServerNoticeMessage(notice)]
-            : [new GuildApplicationListReply(changed.Entries)]);
+        NotificationRecipient recipient, GuildApplicationQueueChanged changed, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        var reply = new GuildApplicationListReply(changed.Entries ?? []);
+        return ValueTask.FromResult<IReadOnlyList<IServerNetworkMessage>>(changed.Notice is { } notice
+            ? [reply, new GameServerNoticeMessage(notice)]
+            : [reply]);
+    }
 }
 
 internal sealed record GuildApplicationResolved(CharacterId Applicant, GuildMember? JoinedMember)

@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Data.Guilds;
 using Dfo.Server.Data.Networking;
+using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.GuildApplications;
 
 namespace Dfo.Server.Protocol.Tests.Game.GuildApplications;
@@ -60,6 +62,66 @@ public sealed class GuildApplicationCodecTests
             Convert.ToHexString(frame[15..]));
         Assert.Equal("0100000000", Convert.ToHexString(Assert.Single(encoder.Encode(new GuildApplicationListReply([])))[15..]));
         Assert.Equal("0000", Convert.ToHexString(Assert.Single(encoder.Encode(new GuildApplicationListReply()))[15..]));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Queue_changed_contract_lives_at_game_endpoint_and_composes_empty_and_notice_frames()
+    {
+        Assert.Equal("Dfo.Server.Protocol.Game", typeof(GuildApplicationQueueChanged).Namespace);
+
+        var handler = new GuildApplicationQueueChangedHandler();
+        var recipient = new NotificationRecipient(new(1), new("conn-1"));
+        var emptyMessages = await handler.ComposeAsync(recipient, new GuildApplicationQueueChanged([]), CancellationToken.None);
+        var emptyReply = Assert.IsType<GuildApplicationListReply>(Assert.Single(emptyMessages));
+        Assert.NotNull(emptyReply.Entries);
+        Assert.Empty(emptyReply.Entries);
+        var encoder = new GuildApplicationListReplyEncoder(new ApplicationClock());
+        Assert.Equal("0100000000", Convert.ToHexString(Assert.Single(encoder.Encode(emptyReply))[15..]));
+
+        var entry = new GuildApplicationEntry(
+            new GuildApplication(new(2), new(15), "Hi", DateTimeOffset.UnixEpoch), "Applicant"u8.ToArray(), 2, 3, 30);
+        var noticeMessages = await handler.ComposeAsync(
+            recipient, new GuildApplicationQueueChanged([entry], "收到一条新的公会入会申请。"), CancellationToken.None);
+        Assert.Equal(2, noticeMessages.Count);
+        var listReply = Assert.IsType<GuildApplicationListReply>(noticeMessages[0]);
+        Assert.Single(listReply.Entries!);
+        var notice = Assert.IsType<GameServerNoticeMessage>(noticeMessages[1]);
+        Assert.Equal("收到一条新的公会入会申请。", notice.Text);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Sibling_guild_slices_do_not_reference_guild_applications_for_queue_sync()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "86JP.Server.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        var gameRoot = Path.Combine(root.FullName, "src", "Dfo.Server.Protocol", "Game");
+
+        string[] queueSyncFiles =
+        [
+            Path.Combine(gameRoot, "GuildRoster", "GameGuildRosterCommand.cs"),
+            Path.Combine(gameRoot, "GuildRoster", "GuildRosterSlice.cs"),
+            Path.Combine(gameRoot, "GuildManagement", "GuildManagementSlice.cs"),
+            Path.Combine(gameRoot, "GuildManagement", "GuildLeadershipTransferSlice.cs"),
+            Path.Combine(gameRoot, "GuildRankAssignment", "GuildRankAssignmentSlice.cs"),
+        ];
+        foreach (var file in queueSyncFiles)
+        {
+            var source = File.ReadAllText(file);
+            Assert.DoesNotContain("Dfo.Server.Protocol.Game.GuildApplications", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("GuildApplicationListReply", source, StringComparison.Ordinal);
+        }
+
+        var applicationsRoot = Path.Combine(gameRoot, "GuildApplications") + Path.DirectorySeparatorChar;
+        foreach (var file in Directory.EnumerateFiles(gameRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.StartsWith(applicationsRoot, StringComparison.OrdinalIgnoreCase))
+                continue;
+            Assert.DoesNotContain("GuildApplicationListReply", File.ReadAllText(file), StringComparison.Ordinal);
+        }
     }
 
     private sealed class ApplicationClock : TimeProvider

@@ -2,7 +2,7 @@
 
 任务来自 [Issue #145](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/145)（`[Bug] 公会入会申请：会长看不到申请，申请人无法通过申请入会`）与派工会话。目标是核对 A21 客户端行为与当前服务端实现，修复公会申请列表实时可见性与刷新、审批/撤回/拒绝/失败码及在线入会帧序、以及同账号不同角色申请入会与默认代表角色问题。
 
-工作树分支 `t3/fix-guild-application-visibility`，实现基于 `b1ed61fffe4c4cb66169b744a9186a9cf168dbd3`，用户实机验收通过后已变基至最新 `origin/main`（`b360af8`）。所有代码、测试与文档变更均位于独立工作树内；共享参照目录、ClientStore 与 ClientEvidence 仅只读核查。
+工作树分支 `t3/fix-guild-application-visibility`，实现基于 `b1ed61fffe4c4cb66169b744a9186a9cf168dbd3`，用户实机验收通过后已变基至最新 `origin/main`（`515ff71`）。所有代码、测试与文档变更均位于独立工作树内；共享参照目录、ClientStore 与 ClientEvidence 仅只读核查。
 
 授权范围：根因排查、服务端修复、局部协议资料更新、隔离自动化回归测试、本地候选提交，以及 2026-12-24 用户实机验收通过后的 PR 推送、审核与合并收尾。全程禁止操作线上、玩家库、共享运行环境、其他工作树或版本号，保留测试服、客户端及隔离库，禁止提交凭据、日志或数据库。
 
