@@ -64,6 +64,7 @@ export function ItemSearch({ purpose, noEquipment, allowedCategories, autoFocus,
           <ItemIcon itemId={entry.itemId} brief={brief} />
           <div className="pick-info"><ItemName itemId={entry.itemId} brief={brief} />
             <span className="meta">{itemCategories[entry.category] ?? entry.category}{entry.equipmentType ? ` · ${equipmentTypes[entry.equipmentType] ?? entry.equipmentType}` : ''}
+              {entry.jobs?.length ? ` · ${entry.jobs.join('、')}` : ''}
               {entry.level !== null ? ` · Lv.${entry.level}` : ''}{entry.rarity !== null && <> · <span className={`r${entry.rarity}`}>{itemRarities[entry.rarity] ?? entry.rarity}</span></>}</span></div>
           <span className="pick-tags">{tags?.(entry)}</span>
           {action(entry)}

@@ -113,7 +113,7 @@ internal static class ContentWarmupExpectations
         Participant<IInitialSkillDefinitionSource>("initial-skills", Infra("PvfInitialSkillDefinitionSource")),
         Participant<IInventoryExpansionDefinitionSource>("inventory-expansion", Infra("PvfInventoryExpansionDefinitionSource")),
         Direct<Abstractions.Inventory.IInventorySortKeySource>("inventory-sort-index", Infra("PvfInventorySortKeySource")),
-        Participant<IItemCatalogSource>("item-catalog-index", Infra("PvfItemCatalogSource")),
+        Direct<IItemCatalogSource>("item-catalog-index", Infra("PvfItemCatalogSource")),
         Direct<IItemPlacementDefinitionSource>("item-placement-index", Infra("PvfItemPlacementDefinitionSource")),
         Direct<IItemSaleDefinitionSource>("item-sale-index", Infra("PvfItemSaleDefinitionSource")),
         Direct<IItemSocketDefinitionSource>("item-socket-index", Infra("PvfItemSocketDefinitionSource")),
@@ -226,5 +226,6 @@ internal static class ContentWarmupExpectations
             "Daily refill indexes equipment paths on first use to classify individual pieces."),
         new(Tooltip, "_jobs", typeof(Dictionary<string, string>), "Job labels for the GM tooltip route only."),
         new(Tooltip, "_paths", typeof(Dictionary<int, (string, bool)>), "Item paths for the GM tooltip route only."),
+        new(Tooltip, "_skillListPaths", typeof(Dictionary<string, string>), "Skill list paths for the GM tooltip route only."),
     ];
 }

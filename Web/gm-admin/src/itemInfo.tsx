@@ -140,7 +140,9 @@ export function ItemCard({ itemId, brief, equip, capabilities }: { itemId: numbe
     {tip === null && <div className="dtip-sec dim2">{brief?.level ? `Lv${brief.level} 以上可以使用 · ` : ''}暂无更多说明</div>}
     {tip && <div className="dtip-sec">
       {tip.minimumLevel !== null && <div className="dim2">Lv{tip.minimumLevel}{tip.maximumLevel ? ` ~ Lv${tip.maximumLevel}` : ''} 以上可以使用</div>}
-      {tip.category === 'equipment' && <div className="dim2">{tip.jobs?.length ? tip.jobs.join('、') : '全职业'}</div>}
+      {tip.category === 'equipment'
+        ? <div className="dim2">{tip.jobs?.length ? tip.jobs.join('、') : '全职业'}</div>
+        : tip.jobs?.length ? <div className="dim2">{tip.jobs.join('、')}</div> : null}
       {tip.attach === 'sealing' ? <div className={sealed ? 'att-seal' : 'att-bad'}>{sealed ? '封装' : '已解除封装（无法交易）'}</div>
         : attach ? <div className={`att-${attach[1]}`}>{attach[0]}</div> : null}
       {tip.periodDays ? <div className="att-bad">使用期限 {tip.periodDays} 天</div> : null}

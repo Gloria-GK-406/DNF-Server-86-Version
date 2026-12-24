@@ -64,6 +64,69 @@ public sealed class PvfItemTooltipSourceTests
         Assert.Equal(("任务材料", "trade delete", "入场材料。", 10, 7, true), (ticket.TypeName, ticket.Attach, ticket.Explain, ticket.StackLimit, ticket.PeriodDays, ticket.DailyDelete));
     }
 
+    [Fact]
+    public async Task Emblem_tooltip_reads_enchant_stats_skill_levelup_and_skips_nested_if_then()
+    {
+        var builder = Lists(equipment: [], stackable: [(10095021, "male.stk"), (10095082, "female.stk"), (2540096, "proc.stk")]);
+        builder.AddScript("stackable", "male.stk").Tag("[name]").Quoted("白金徽章 [强拳]").Tag("[rarity]").Int(6)
+            .Tag("[usable job]").Quoted("[all]").Tag("[/usable job]").Tag("[attach type]").Quoted("[trade delete]")
+            .Tag("[minimum level]").Int(1).Tag("[stackable type]").Quoted("[avatar emblem]").Int(0)
+            .Tag("[enchant]").Tag("[physical attack]").Int(8).Tag("[magical attack]").Int(8)
+            .Tag("[skill levelup]").Quoted("[at fighter]").Int(37).Int(1).Tag("[/skill levelup]")
+            .Tag("[/enchant]").Tag("[stack limit]").Int(1000).End();
+        builder.AddScript("stackable", "female.stk").Tag("[name]").Quoted("白金徽章 [强拳]").Tag("[rarity]").Int(6)
+            .Tag("[usable job]").Quoted("[all]").Tag("[/usable job]").Tag("[attach type]").Quoted("[trade delete]")
+            .Tag("[minimum level]").Int(1).Tag("[stackable type]").Quoted("[avatar emblem]").Int(0)
+            .Tag("[enchant]").Tag("[physical attack]").Int(8).Tag("[magical attack]").Int(8)
+            .Tag("[skill levelup]").Quoted("[fighter]").Int(37).Int(1).Tag("[/skill levelup]")
+            .Tag("[/enchant]").Tag("[stack limit]").Int(1000).End();
+        builder.AddScript("stackable", "proc.stk").Tag("[name]").Quoted("白金徽章 [攻击时效果]").Tag("[rarity]").Int(2)
+            .Tag("[usable job]").Quoted("[all]").Tag("[/usable job]").Tag("[stackable type]").Quoted("[avatar emblem]").Int(0)
+            .Tag("[enchant]").Tag("[physical attack]").Int(8)
+            .Tag("[if]").Tag("[attack speed]").Int(50).Tag("[/if]")
+            .Tag("[then]").Tag("[move speed]").Int(50).Tag("[/then]")
+            .Tag("[/enchant]").End();
+        builder.AddScript("character", "character.lst").Int(1).Quoted("fighter/fighter.chr").Int(7).Quoted("fighter/atfighter.chr").End();
+        builder.AddScript("character/fighter", "fighter.chr").Tag("[job]").Quoted("[fighter]").Tag("[growtype name]").Quoted("格斗家").End();
+        builder.AddScript("character/fighter", "atfighter.chr").Tag("[job]").Quoted("[at fighter]").Tag("[growtype name]").Quoted("格斗家").End();
+        builder.AddScript("skill", "skilllist.lst").Int(1).Quoted("fighterskill.lst").Int(7).Quoted("atfighterskill.lst").End();
+        builder.AddScript("skill", "fighterskill.lst").Int(37).Quoted("fighter/strongfist.skl").End();
+        builder.AddScript("skill", "atfighterskill.lst").Int(37).Quoted("atfighter/strongfist.skl").End();
+        builder.AddScript("skill/fighter", "strongfist.skl").Tag("[name]").Quoted("强拳").End();
+        builder.AddScript("skill/atfighter", "strongfist.skl").Tag("[name]").Quoted("强拳").End();
+        using var archive = new BuiltArchive(builder);
+        var source = new PvfItemTooltipSource(archive.Provider, NullLogger<PvfItemTooltipSource>.Instance);
+
+        var male = (await source.FindAsync(10095021, default))!;
+        var female = (await source.FindAsync(10095082, default))!;
+        var proc = (await source.FindAsync(2540096, default))!;
+
+        Assert.Equal(["格斗家（男）"], male.Jobs!);
+        Assert.Equal(["格斗家（女）"], female.Jobs!);
+        Assert.Equal([new("力量", "+8"), new("智力", "+8"), new ItemTooltipStat("格斗家（男） 强拳", "Lv+1")], male.Stats);
+        Assert.Equal([new("力量", "+8"), new("智力", "+8"), new ItemTooltipStat("格斗家（女） 强拳", "Lv+1")], female.Stats);
+        Assert.Null(proc.Jobs);
+        Assert.Equal([new ItemTooltipStat("力量", "+8")], proc.Stats);
+    }
+
+    [SkippableFact]
+    public async Task Real_pvf_strong_fist_emblems_report_distinct_fighter_genders_and_skill_levelup()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var source = new PvfItemTooltipSource(provider, NullLogger<PvfItemTooltipSource>.Instance);
+        var male = await source.FindAsync(10095021, default);
+        var female = await source.FindAsync(10095082, default);
+        Skip.If(male?.Name != "白金徽章 [强拳]" || female?.Name != "白金徽章 [强拳]", "The located archive does not contain both strong-fist emblems.");
+
+        Assert.Equal(["格斗家（男）"], male!.Jobs!);
+        Assert.Equal(["格斗家（女）"], female!.Jobs!);
+        Assert.Contains(new ItemTooltipStat("力量", "+8"), male.Stats);
+        Assert.Contains(new ItemTooltipStat("格斗家（男） 强拳", "Lv+1"), male.Stats);
+        Assert.Contains(new ItemTooltipStat("力量", "+8"), female.Stats);
+        Assert.Contains(new ItemTooltipStat("格斗家（女） 强拳", "Lv+1"), female.Stats);
+    }
+
     [SkippableFact]
     public async Task A21_reference_items_match_values_read_off_the_real_archive()
     {

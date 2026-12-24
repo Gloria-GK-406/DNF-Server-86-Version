@@ -291,6 +291,72 @@ public sealed class EquipmentSocketTests
         if (avatar) Assert.Equal(2052, BinaryPrimitives.ReadInt32LittleEndian(after.AvatarDetail!.JewelSocket.AsSpan(firstSocket * 6 + 2)));
         else { Assert.Equal(2052, after.EmblemId1); Assert.Equal(2052, after.EmblemId2); }
     }
+
+    [SkippableFact]
+    public async Task Real_pvf_strong_fist_emblems_appear_in_boxes_compound_disjoint_and_embed_in_s_sockets()
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH unavailable.");
+        using var f = new ShopFixture(s =>
+        {
+            s.AddSingleton<IItemPlacementDefinitionSource>(sp => new PvfItemPlacementDefinitionSource(sp.GetRequiredService<PvfArchiveProvider>()));
+            s.AddSingleton<IAvatarDisjointDefinitionSource>(sp => new PvfAvatarDisjointDefinitionSource(
+                sp.GetRequiredService<PvfArchiveProvider>(), sp.GetRequiredService<ICeraShopDefinitionSource>()));
+        }, useArchive: true);
+        TestGameplay.Run(f.Services, () => f.Services.GetRequiredService<ICharacterContainerDomainService>().Register(f.Session.CharacterId,
+            new PersistentItemContainer(ContainerId.ForCharacter(f.Session.CharacterId, InventoryContainerType.Avatar), new(InventoryContainerType.Avatar, 0),
+                f.Services.GetRequiredService<IItemDomainStore>(), f.Services.GetRequiredService<IDomainTransactionAccessor>(),
+                f.Services.GetRequiredService<IItemPlacementRuleService>(), f.Services.GetRequiredService<IItemSlotRuleService>())));
+
+        var packages = f.Services.GetRequiredService<IPackageOpeningRuleService>();
+        foreach (var boxId in new[] { 10007852, 10008885 })
+        {
+            var box = await packages.DefinitionAsync(boxId, OpeningPackageKind.Package, default);
+            Assert.Equal(10095082, Assert.Single(packages.Roll(box, new([10095082], new(1, 1), 1), 1)).ItemId);
+            Assert.Equal(10095021, Assert.Single(packages.Roll(box, new([10095021], new(7, 1), 7), 1)).ItemId);
+        }
+
+        var compound = await packages.DefinitionAsync(10095593, OpeningPackageKind.Package, default);
+        var compoundIds = compound.Pools.SelectMany(pool => pool.Choices).Select(choice => choice.Reward.ItemId).ToHashSet();
+        Assert.Contains(10095021, compoundIds);
+        Assert.Contains(10095082, compoundIds);
+
+        var disjoint = f.Services.GetRequiredService<IAvatarDisjointDefinitionSource>().RewardPools()!;
+        Assert.Contains(10095021, disjoint.Platinum);
+        Assert.Contains(10095082, disjoint.Platinum);
+
+        var placements = f.Services.GetRequiredService<IItemPlacementDefinitionSource>();
+        var sockets = f.Services.GetRequiredService<IItemSocketDefinitionSource>();
+        foreach (var emblemId in new[] { 10095021, 10095082 })
+        {
+            var placement = (await placements.GetAsync(emblemId, default))!;
+            Assert.Equal((byte)9, placement.ItemKind);
+            Assert.Equal(BusinessInventorySpace.AvatarEmblem, placement.Destination.Space);
+            Assert.Equal((ushort)16, await sockets.EmblemTypesAsync(emblemId, default));
+        }
+
+        // Embed female strong-fist platinum emblem (10095082) into a rare avatar S-socket (0x00C9) and a support S-socket (0x0379).
+        await f.SeedCore(0, StackableItemCore.Create(8, 101500716, 123456), InventoryContainerType.Avatar);
+        await f.SeedCore(9, StackableItemCore.Create(1, 100342904, 123457), InventoryContainerType.Main);
+        await f.Seed(65, 7421, 1);
+        await f.Seed(66, 2749124, 1);
+        await f.Seed(289, 10095082, 2, 9);
+
+        await EffectRequestTransport.Send(f, new ItemSocketRequest(new(1, 0x00CE, 0, 41), InventoryContainerType.Avatar, 0, 101500716, 65, []));
+        Assert.True(Assert.Single(f.Sender.Messages.OfType<ItemSocketResponse>()).Success);
+        f.Sender.Messages.Clear();
+        await EffectRequestTransport.Send(f, new ItemSocketRequest(new(1, 0x00C9, 0, 42), InventoryContainerType.Avatar, 0, 101500716, 0, [new(289, 10095082, 0)]));
+        Assert.True(Assert.Single(f.Sender.Messages.OfType<ItemSocketResponse>()).Success);
+        Assert.Equal(10095082, BinaryPrimitives.ReadInt32LittleEndian((await Read(f, InventoryContainerType.Avatar, 0)).AvatarDetail!.JewelSocket.AsSpan(2)));
+
+        f.Sender.Messages.Clear();
+        await EffectRequestTransport.Send(f, new ItemSocketRequest(new(1, 0x037A, 0, 43), InventoryContainerType.Main, 9, 100342904, 66, []));
+        Assert.True(Assert.Single(f.Sender.Messages.OfType<ItemSocketResponse>()).Success);
+        f.Sender.Messages.Clear();
+        await EffectRequestTransport.Send(f, new ItemSocketRequest(new(1, 0x0379, 0, 44), InventoryContainerType.Main, 9, 100342904, 0, [new(289, 10095082, 0)]));
+        Assert.True(Assert.Single(f.Sender.Messages.OfType<ItemSocketResponse>()).Success);
+        Assert.Equal(10095082, (await Read(f, InventoryContainerType.Main, 9)).EmblemId1);
+        Assert.Equal(0, f.Count(10095082));
+    }
     [Fact]
     public async Task Expired_drill_declaration_is_refused_without_mutation()
     {

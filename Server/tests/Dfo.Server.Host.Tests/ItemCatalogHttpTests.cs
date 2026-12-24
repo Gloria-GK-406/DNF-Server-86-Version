@@ -124,6 +124,38 @@ public sealed class ItemCatalogHttpTests
     }
 
     [Dfo.Server.Testing.PvfFact]
+    public async Task Grouped_search_keeps_male_and_female_strong_fist_platinum_emblems_distinct_and_sendable()
+    {
+        await using var host = await GmTestHost.StartAsync(realContent: true);
+        await PlayerPortalTestSupport.SeedAccountAsync(host, 1, "alice");
+        await PlayerPortalTestSupport.SeedCharacterAsync(host, 11, 1, "女散打");
+        await PlayerPortalTestSupport.SetPortalAsync(host);
+        await GmCeraHttpTests.Login(host);
+        using var player = new PlayerPortalTestSupport.PlayerClient(host);
+        var csrf = await player.SignInAsync("alice");
+
+        var playerJson = await (await player.Client.GetAsync("/api/player/v1/mail/items?q=%E5%BC%BA%E6%8B%B3&pageSize=30")).Content.ReadAsStringAsync();
+        var gmJson = await (await host.Client.GetAsync("/api/gm/v1/mail/items?q=%E5%BC%BA%E6%8B%B3&pageSize=30&groupByName=true")).Content.ReadAsStringAsync();
+        Assert.Equal(gmJson, playerJson);
+
+        var page = System.Text.Json.JsonSerializer.Deserialize<ItemCatalogPage>(playerJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal([10095021, 10095082], page.Items.Select(item => item.ItemId).ToArray());
+        Assert.Equal(["格斗家（男）"], page.Items[0].Jobs!);
+        Assert.Equal(["格斗家（女）"], page.Items[1].Jobs!);
+
+        var maleTip = (await player.Client.GetFromJsonAsync<ItemTooltip>("/api/player/v1/items/10095021/tooltip"))!;
+        var femaleTip = (await player.Client.GetFromJsonAsync<ItemTooltip>("/api/player/v1/items/10095082/tooltip"))!;
+        Assert.Equal(["格斗家（男）"], maleTip.Jobs!);
+        Assert.Equal(["格斗家（女）"], femaleTip.Jobs!);
+        Assert.Contains(new ItemTooltipStat("格斗家（男） 强拳", "Lv+1"), maleTip.Stats);
+        Assert.Contains(new ItemTooltipStat("格斗家（女） 强拳", "Lv+1"), femaleTip.Stats);
+
+        using var send = await player.SendMailAsync(csrf, 11, "强拳徽章", "女格斗家强拳", [new { itemId = 10095082, count = 1 }]);
+        Assert.Equal(HttpStatusCode.OK, send.StatusCode);
+        Assert.Equal(["10095082:1"], await host.ReadAsync("SELECT item_template_id||':'||item_count FROM mailbox_attachments WHERE item_template_id=10095082;"));
+    }
+
+    [Dfo.Server.Testing.PvfFact]
     public async Task Pvf_achievement_titles_are_excluded_from_gm_mail_and_initialization_while_free_titles_stay_allowed()
     {
         await using var host = await GmTestHost.StartAsync(realContent: true);

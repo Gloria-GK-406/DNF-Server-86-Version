@@ -27,6 +27,11 @@ beforeEach(() => {
     if (path === 'mail/items/3' || path === 'mail/items/4')
       return { item: { itemId: Number(path.split('/').pop()), name: '辅助装备任务完成券', category: 'quest', equipmentType: null, level: null, rarity: null },
         kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000 };
+    if (path === 'mail/items/10095021' || path === 'mail/items/10095082') {
+      const id = Number(path.split('/').pop());
+      return { item: { itemId: id, name: '白金徽章 [强拳]', category: 'other', equipmentType: null, level: 1, rarity: 6, jobs: [id === 10095021 ? '格斗家（男）' : '格斗家（女）'] },
+        kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000 };
+    }
     return undefined;
   });
 });
@@ -111,6 +116,21 @@ describe('管理员「玩家后台」页', () => {
     expect(posts()[0]).toMatchObject({ itemPolicy: { overrides: [
       { itemId: 3, allowed: true, maxPerMail: 25 },
       { itemId: 4, allowed: true, maxPerMail: 25 },
+    ] }, revision: 3 });
+  });
+  it('同名但职业不同的白金徽章规则分两行展示并各自保存上限', async () => {
+    settings.itemPolicy.overrides = [
+      { itemId: 10095021, allowed: true, maxPerMail: null },
+      { itemId: 10095082, allowed: true, maxPerMail: null },
+    ];
+    await open();
+    expect(await screen.findByText('（格斗家（男））')).toBeTruthy();
+    expect(await screen.findByText('（格斗家（女））')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('单次上限 10095082'), { target: { value: '2' } });
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ itemPolicy: { overrides: [
+      { itemId: 10095021, allowed: true, maxPerMail: null },
+      { itemId: 10095082, allowed: true, maxPerMail: 2 },
     ] }, revision: 3 });
   });
   it('踢单个账号与全部踢下线', async () => {
