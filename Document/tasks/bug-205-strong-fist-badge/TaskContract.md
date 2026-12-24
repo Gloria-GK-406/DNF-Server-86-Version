@@ -2,9 +2,9 @@
 
 任务来自 [Issue #205](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/205) 与派工会话。目标为核查线上 0.4.2 PVF 中两枚同名「白金徽章 [强拳]」（男格斗家 `10095021`、女格斗家 `10095082`）的实际获取渠道、性别职业映射、同名去重与使用路径，对证实的缺陷直接修复并补跑隔离自动化回归。
 
-工作树分支 `t3/strong-fist-badge-audit`，初始已通过 `git merge --ff-only b1ed61fffe4c4cb66169b744a9186a9cf168dbd3` 对齐主干基线 `b1ed61f`。仓库与 `Document` 改动均限于当前独立工作树内；共享参照与 `ClientStore` 仅只读核查。
+工作树分支 `t3/strong-fist-badge-audit`，初始基于 `b1ed61f` 实现候选 `b05e1d0`；用户实测通过后已变基至最新 `origin/main`（`c80409e`）。仓库与 `Document` 改动均限于当前独立工作树内；共享参照与 `ClientStore` 仅只读核查。
 
-授权范围：静态/代码核查、缺陷修复、隔离自动化回归与本地提交。本轮不触碰线上、玩家库、共享运行环境、客户端或版本仓，不推送、不开 PR、不修改或关闭 Issue。
+授权范围：已完成静态/代码核查、缺陷修复、隔离自动化回归与 2026-12-24 隔离服用户验收；用户明确反馈「符合预期」并授权后续 PR、Codex 审核与合并收尾。本轮保留运行中的测试环境、客户端与隔离库，不修改版本号与其他工作树。
 
 ## 验收
 
@@ -14,4 +14,4 @@
 | AC2 | 玩家自助后台与 GM 分组检索搜索「强拳」时，男格斗家 `10095021` 与女格斗家 `10095082` 均保留为独立条目且标注职业；同职业/无职业差异的同名变体（如 `辅助装备任务完成券`、`白金徽章 [快速拔枪]` 同性别重复项）仍按等价组折叠 | 自验通过。单测 `ItemCatalogGroupingTests`、真实 0.4.2 PVF 集成测试 `ItemCatalogHttpTests` 与前端 `PlayerApp.test.tsx`、`PlayerPortalAdmin.test.tsx` 均通过 |
 | AC3 | GM/玩家后台静态说明接口（`/tooltip`）正确展示徽章 `[enchant]` 静态属性与 `[skill levelup]` 职业/技能等级加成，并跳过嵌套 `[if]/[then]` 条件块 | 自验通过。`PvfItemTooltipSourceTests`（含真实 0.4.2 PVF 断言）与 `ItemCatalogHttpTests` HTTP 端到端断言通过 |
 | AC4 | 游戏内渠道与使用路径回归：两款梦想白金徽章礼盒（`10007852`/`10008885`）、铂金合成池（`10095593`）、时装分解白金池、徽章栏落位（`AvatarEmblem`）及稀有装扮（`0x00C9`）/辅助装备（`0x0379`）S 孔镶嵌均覆盖 `10095082` | 自验通过。`EquipmentSocketTests.Real_pvf_strong_fist_emblems_appear_in_boxes_compound_disjoint_and_embed_in_s_sockets` 在 0.4.2 PVF 上通过 |
-| AC5 | 架构守护、项目引用白名单、全量前端单测与构建全部通过；留存简短实机验收步骤待用户实测 | 自动化全部通过（见 [工作记录](Activity.md#自动化复查结果)）；A21 实机与浏览器手测待用户验收 |
+| AC5 | 架构守护、项目引用白名单、全量前端单测与构建全部通过；留存简短实机验收步骤并完成用户实测确认 | 变基 `origin/main`（`c80409e`）后全量 `Category=Unit`（3589/3589）、0.4.2 实档案回归、项目引用校验与前端 216/216 均通过；2026-12-24 用户在隔离服确认符合预期并授权 PR 合并，实际覆盖范围与未逐项实测边界见 [2026-12-24 用户实测确认](Activity.md#2026-12-24-用户实测确认) |

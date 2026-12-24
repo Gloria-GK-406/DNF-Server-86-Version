@@ -31,30 +31,32 @@
 ## 本地修复摘要
 
 - 抽取共享内部词汇表 [PvfJobSkillVocabulary.cs](../../../Server/src/Dfo.Server.Infrastructure/Content/PvfJobSkillVocabulary.cs)，统一 `character.lst` 性别职业显示名、`skilllist.lst` 技能名懒缓存，以及跳过嵌套 `[if]/[then]` 的 `[enchant]` 直接子节读取。
-- 扩展 `ItemCatalogEntry` 增加可选 `Jobs` 字段（为 null 时 JSON 省略，兼容既有结构）；`PvfItemCatalogSource` 为带 `[skill levelup]` 的 `[avatar emblem]` 填充职业列表；`ItemCatalogDomainService.GroupedAsync` 按 `(Name, 规范化 Jobs)` 分组，保留同名不同职业白金徽章各自成行，同时继续合并同职业或无职业差异的等价同名变体（如 `辅助装备任务完成券`、`白金徽章 [快速拔枪]` 同性别重复项）。
-- 更新 `PvfItemTooltipSource.Read` 读取堆叠物 `[enchant]` 直接子节静态属性与 `[skill levelup]`（输出如 `格斗家（男） 强拳 Lv+1` / `格斗家（女） 强拳 Lv+1`），并在 `[usable job]` 为 `[all]` 时以技能职业回填 `tooltip.Jobs`。
+- 扩展 `ItemCatalogEntry` 增加可选 `Jobs` 字段（为 null 时 JSON 省略，兼容既有结构）；`PvfItemCatalogSource` 为带 `[skill levelup]` 的 `[avatar emblem]` 填充职业列表，并在 `WarmAsync` 中一并预热 `jobs`（对应预热登记改为 `Direct`）；`ItemCatalogDomainService.GroupedAsync` 按 `(Name, 规范化 Jobs)` 分组，保留同名不同职业白金徽章各自成行，同时继续合并同职业或无职业差异的等价同名变体（如 `辅助装备任务完成券`、`白金徽章 [快速拔枪]` 同性别重复项）。
+- 更新 `PvfItemTooltipSource.Read` 读取堆叠物 `[enchant]` 直接子节静态属性与 `[skill levelup]`（输出如 `格斗家（男） 强拳 Lv+1` / `格斗家（女） 强拳 Lv+1`），并在 `[usable job]` 为 `[all]` 时以技能职业回填 `tooltip.Jobs`；其仅用于 HTTP tooltip 路由的 `_skillListPaths` 按既有 `_jobs`/`_paths` 口径纳入预热豁免表。
 - 更新 `Web/gm-admin`：`ItemSearch.tsx` 在元信息展示 `entry.jobs`、`itemInfo.tsx` 对带 `jobs` 的非装备提示也展示职业、`PlayerPortalAdminView.tsx` 的单物品规则分组键纳入 `jobs` 并展示职业标签。
 - 同步更新 [knowledge/architecture/pvf-and-gm-tooling.md](../../../knowledge/architecture/pvf-and-gm-tooling.md) 关于玩家后台按显示名合并的描述。
 
 ## 自动化复查结果
 
-在当前独立工作树下，使用 `PVF_ARCHIVE_PATH = E:\Project\DNF\ClientStore\versions\content\0.4.2\Script.pvf` 与隔离临时库执行：
+变基至最新 `origin/main`（`c80409e`）后，在当前独立工作树下使用 `PVF_ARCHIVE_PATH = E:\Project\DNF\ClientStore\versions\content\0.4.2\Script.pvf` 与隔离临时库执行：
 
 ```powershell
 $env:PVF_ARCHIVE_PATH = 'E:\Project\DNF\ClientStore\versions\content\0.4.2\Script.pvf'
 python -B Tool/ProjectReferences/check.py
-dotnet test Server/tests/Dfo.Server.Infrastructure.Tests --filter 'FullyQualifiedName~PvfItemTooltipSourceTests' --nologo
-dotnet test Server/tests/Dfo.Server.Application.Tests --filter 'FullyQualifiedName~ItemCatalog|FullyQualifiedName~EquipmentSocketTests|FullyQualifiedName~PlayerPortal|FullyQualifiedName~ArchitectureTests' --nologo
-dotnet test Server/tests/Dfo.Server.Host.Tests --filter 'FullyQualifiedName~ItemCatalogHttpTests|FullyQualifiedName~PlayerPortalMailCatalogHttpTests|FullyQualifiedName~GmItemTooltipHttpTests|FullyQualifiedName~PlayerPortalMailHttpTests|FullyQualifiedName~GmPlayerPortalHttpTests' --nologo
+dotnet test Server/86JP.Server.slnx --filter 'Category=Unit' --nologo
+dotnet test Server/tests/Dfo.Server.Infrastructure.Tests --no-build --filter 'FullyQualifiedName~PvfItemTooltipSourceTests' --nologo
+dotnet test Server/tests/Dfo.Server.Application.Tests --no-build --filter 'FullyQualifiedName~ItemCatalog|FullyQualifiedName~EquipmentSocketTests|FullyQualifiedName~PlayerPortal' --nologo
+dotnet test Server/tests/Dfo.Server.Host.Tests --no-build --filter 'FullyQualifiedName~ItemCatalogHttpTests|FullyQualifiedName~PlayerPortalMailCatalogHttpTests|FullyQualifiedName~GmItemTooltipHttpTests|FullyQualifiedName~PlayerPortalMailHttpTests|FullyQualifiedName~GmPlayerPortalHttpTests' --nologo
 Set-Location Web/gm-admin
 npm test
 npm run build
 ```
 
 - `Tool/ProjectReferences/check.py`：通过（14 个生产项目、35 条直接引用白名单全部合规）。
-- `Dfo.Server.Infrastructure.Tests`：通过 5 / 5，跳过 0（含 `Emblem_tooltip_reads_enchant_stats_skill_levelup_and_skips_nested_if_then` 与 0.4.2 实档案 `Real_pvf_strong_fist_emblems_report_distinct_fighter_genders_and_skill_levelup`）。
-- `Dfo.Server.Application.Tests`：通过 212 / 212，跳过 0（含 `ItemCatalogGroupingTests`、`EquipmentSocketTests` 真实 0.4.2 PVF 礼盒/合成/分解/双 S 孔镶嵌回归、`PlayerPortal*` 与全部 `ArchitectureTests`）。
-- `Dfo.Server.Host.Tests`：通过 30 / 30，跳过 0（含 `ItemCatalogHttpTests.Grouped_search_keeps_male_and_female_strong_fist_platinum_emblems_distinct_and_sendable`、`PlayerPortalMailCatalogHttpTests`、`GmItemTooltipHttpTests`、`PlayerPortalMailHttpTests`、`GmPlayerPortalHttpTests`）。
+- `Server/86JP.Server.slnx --filter 'Category=Unit'`：全方案 **3589 / 3589 通过，0 跳过**（含 `Dfo.Server.Host.Tests` 152 / 152 中的 `ContentWarmupTests` 及 `Dfo.Server.Application.Tests` 2083 / 2083 中的全部架构守护）。
+- `Dfo.Server.Infrastructure.Tests`（`PvfItemTooltipSourceTests`）：通过 5 / 5，跳过 0（含 `Emblem_tooltip_reads_enchant_stats_skill_levelup_and_skips_nested_if_then` 与 0.4.2 实档案 `Real_pvf_strong_fist_emblems_report_distinct_fighter_genders_and_skill_levelup`）。
+- `Dfo.Server.Application.Tests`（`ItemCatalog|EquipmentSocketTests|PlayerPortal`）：通过 75 / 75，跳过 0（含 `ItemCatalogGroupingTests`、`EquipmentSocketTests` 真实 0.4.2 PVF 礼盒/合成/分解/双 S 孔镶嵌回归）。
+- `Dfo.Server.Host.Tests`（目录/说明/玩家后台 HTTP 回归）：通过 30 / 30，跳过 0（含 `ItemCatalogHttpTests.Grouped_search_keeps_male_and_female_strong_fist_platinum_emblems_distinct_and_sendable`、`PlayerPortalMailCatalogHttpTests`、`GmItemTooltipHttpTests`、`PlayerPortalMailHttpTests`、`GmPlayerPortalHttpTests`）。
 - `Web/gm-admin`：Vitest 19 / 19 文件、216 / 216 用例全部通过；`tsc --noEmit && vite build` 构建 0 错。
 
 ## 简短实机与后台验收步骤
@@ -65,3 +67,10 @@ npm run build
 2. **GM 后台核对**：在 GM「发邮件 → 添加物品」与「玩家后台 → 单物品规则」分别搜索 `强拳` 与 `辅助装备任务完成券`，确认两枚强拳徽章均各自显示职业、而 `辅助装备任务完成券` 仍合并为一行。
 3. **A21 实机领取与镶嵌**：女散打登录游戏从邮箱领取 `10095082`（落入徽章栏），确认游戏内悬浮提示为女格斗家「强拳 Lv+1」；将其镶嵌到已开 S 孔的稀有装扮或辅助装备/魔法石，穿戴后打开技能栏确认「强拳」实际等级 `+1`，正常退出重登后仍保持。
 4. **（可选）梦想白金徽章礼盒核对**：使用 `10007852` 或 `10008885`，在「格斗家(女) → 散打」下选择「白金徽章 [强拳]」，确认获得 `10095082`。
+
+## 2026-12-24 用户实测确认
+
+- **环境与对象**：#205 隔离服（原候选 `b05e1d0`）、0.4.2 PVF、`Client-205`、角色 `Fist205`。
+- **玩家后台 HTTP 检索与发放**：用户明确跳过浏览器 Web UI 手测。父线程通过玩家后台 HTTP 接口检索「强拳」得到 `10095021`（`格斗家（男）`）与 `10095082`（`格斗家（女）`），成功邮寄后者 ×1；用户确认在客户端能看到该徽章。
+- **A21 实机开孔与镶嵌**：服务端日志 `08:57:48` 记录 `0x037A` 开孔一次、`09:01:42` 记录 `0x0379` 镶嵌一次；隔离库只读核对名将之兵书 UID `5` 已镶嵌 `10095082`，UID `6` 保持空孔，开孔工具数量 `2 → 1`。
+- **用户反馈与覆盖边界**：用户最终反馈「符合预期」，并授权进入后续 PR 与合并收尾。该轮未逐项记录技能栏「强拳」具体等级读数、正常退出重登后保持、梦想白金徽章礼盒实机开启及浏览器 Web UI 手测（用户明确跳过）。
