@@ -10,6 +10,14 @@ CurrentImplementation / Confirmed。选角进入已有角色的公共区域缺�
 - ExpertStoreProtocolFlowTests 覆盖同区单台、排除自己、关摊后不再可见。
 - 基线 515ff71 与候选均在 TownProjection、ExpertStore、SelectCharacter 合跑时出现 SelectCharacterPvpRecordTests 的消息列表相等性失败，单跑通过。
 
+- 变基后 Release 单元与专项回归通过 3680 项。SessionEntryWireCharacterizationTests 的单人选角记录与旧预期不同。使用 0.4.2 内容时，主干 da313af 和本分支的实际记录文件 SHA-256 均为 1894739A2F355B6721F96475E2CF36322B1785609C3B78989C8DB1B7442553C6，均在第 55 行活动通知 0x033F 首次偏离预期。保留原断言。
+
+## 合并范围与发布后观察
+
+2026-12-24 用户同意先合并已确认的选角同步修复。未取得稳定复现步骤或崩溃转储，保留 [#217](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/217) 跟踪。以包含本次改动的服务端版本实际部署时间为观察起点。
+
+若复现，记录版本、时间和时区、频道、双方角色及谁看到分身。区分旁观者开机前已在场、开机后跨区和选角进场。记录闪退发生在关机时还是点击后，尽可能保留双端录像、收发包及崩溃转储。仅凭没有服务端报错无法确认问题消失。
+
 ## 双客户端验收（待执行）
 
 1. A 穿时装在公共区域开分解机，B 首次选角进入同区，确认只出现一个店主且外观正常。
