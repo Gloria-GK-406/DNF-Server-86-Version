@@ -61,7 +61,7 @@ internal sealed partial class DungeonRunStore
             lock (this.store.gate)
             {
                 if (!this.store.runsById.TryGetValue(runId, out var aggregate)
-                    || !CanRevive(aggregate, payer, target)) return false;
+                    || !CanRevive(aggregate, payer, target, this.clock.GetUtcNow())) return false;
                 var transaction = this.transactions.Current
                     ?? throw new InvalidOperationException("Revival requires a transaction.");
                 transaction.Enlist((this, runId, target, "revival"),
@@ -70,12 +70,13 @@ internal sealed partial class DungeonRunStore
             }
         }
 
-        private static bool CanRevive(DungeonRunAggregate aggregate, CharacterId payer, CharacterId target) =>
+        private static bool CanRevive(DungeonRunAggregate aggregate, CharacterId payer, CharacterId target, DateTimeOffset now) =>
             aggregate.IsMember(payer) && aggregate.IsMember(target)
             && aggregate.ReadyParticipants.Contains(payer) && aggregate.ReadyParticipants.Contains(target)
             && aggregate.DeadParticipants.Contains(target)
             && !aggregate.Cells[aggregate.CurrentCell].ClearOpen
-            && !aggregate.ProgressFor(target).IsSettled;
+            && !aggregate.ProgressFor(target).IsSettled
+            && aggregate.LostLandExploration?.HasExpired(now) != true;
 
         private sealed class RevivalCommitParticipant(ParticipantService owner,
             DungeonRunAggregate aggregate, CharacterId payer, CharacterId target) : ITransactionParticipant
@@ -86,7 +87,7 @@ internal sealed partial class DungeonRunStore
                 lock (owner.store.gate)
                 {
                     if (!owner.store.runsById.TryGetValue(aggregate.RunId, out var current)
-                        || current != aggregate || !CanRevive(aggregate, payer, target))
+                        || current != aggregate || !CanRevive(aggregate, payer, target, owner.clock.GetUtcNow()))
                         throw new InvalidOperationException("Revival target changed before commit.");
                 }
                 return ValueTask.CompletedTask;
@@ -117,6 +118,7 @@ internal sealed partial class DungeonRunStore
                     || aggregate.RunId != expectedRunId
                     || aggregate.RoomVersion != expectedRoomVersion
                     || !aggregate.ReadyParticipants.Contains(characterId)
+                    || aggregate.LostLandExploration?.HasExpired(this.clock.GetUtcNow()) == true
                     || !aggregate.DeadParticipants.Add(characterId))
                     return null;
 

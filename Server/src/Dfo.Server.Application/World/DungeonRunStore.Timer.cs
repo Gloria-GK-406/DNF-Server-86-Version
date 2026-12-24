@@ -63,7 +63,7 @@ internal sealed partial class DungeonRunStore
             {
                 foreach (var aggregate in this.store.runsById.Values)
                 {
-                    if (!IsDefeated(aggregate))
+                    if (!IsDefeated(aggregate, now))
                         aggregate.Claims.WipeDeadline = null;
                     else
                         aggregate.Claims.WipeDeadline ??= now.AddSeconds(10);
@@ -81,7 +81,7 @@ internal sealed partial class DungeonRunStore
                     || aggregate.Claims.WipeDeadline is not { } deadline
                     || now < deadline)
                     return null;
-                if (!IsDefeated(aggregate))
+                if (!IsDefeated(aggregate, now))
                 {
                     aggregate.Claims.WipeDeadline = null;
                     return null;
@@ -93,18 +93,19 @@ internal sealed partial class DungeonRunStore
             }
         }
 
-        private static bool IsPartyWiped(DungeonRunAggregate aggregate)
+        private static bool IsPartyWiped(DungeonRunAggregate aggregate, DateTimeOffset now)
         {
             var members = aggregate.Participants;
             return !aggregate.Layout.IsSeaChaseOpening(aggregate.CurrentCell)
                 && !aggregate.Cells[aggregate.CurrentCell].ClearOpen
+                && aggregate.LostLandExploration?.HasExpired(now) != true
                 && members.Length > 0
                 && members.All(member => !aggregate.ProgressFor(member.CharacterId).IsSettled
                     && aggregate.DeadParticipants.Contains(member.CharacterId));
         }
 
-        private static bool IsDefeated(DungeonRunAggregate aggregate) =>
-            aggregate.ModeState is DungeonRunModeState.MoroLaboratory { Won: false } || IsPartyWiped(aggregate);
+        private static bool IsDefeated(DungeonRunAggregate aggregate, DateTimeOffset now) =>
+            aggregate.ModeState is DungeonRunModeState.MoroLaboratory { Won: false } || IsPartyWiped(aggregate, now);
 
         public async ValueTask<DungeonRunState?> TryEndPartyWipeAsync(DungeonRunId runId, DateTimeOffset now)
         {

@@ -11,6 +11,7 @@ protocols:
   - 0x01CA
   - 0x01CB
   - 0x0204
+  - 0x0211
   - NOTI-0x0227
   - 0x02B6
   - 0x032C
@@ -52,6 +53,7 @@ code_roots:
   - Server/src/Dfo.Server.Application/World/LostLandConsumableDomainService.cs
   - Server/src/Dfo.Server.Application/World/LostLandDropRuleService.cs
   - Server/src/Dfo.Server.Application/World/LostLandFeverRuleService.cs
+  - Server/src/Dfo.Server.Application/World/DungeonEntranceDomainService.cs
   - Server/src/Dfo.Server.Application/World/DarkElfRuinsDomainService.cs
   - Server/src/Dfo.Server.Application/World/DarkElfRuinsRuleService.cs
   - Server/src/Dfo.Server.Application/World/GiantDragonDomainService.cs
@@ -73,11 +75,12 @@ code_roots:
   - Server/src/Dfo.Server.Protocol/Game/Weakness
 evidence:
   - Document/tasks/forgotten-land/README.md
+  - Document/tasks/forgotten-land/TaskContract-19.md
   - Document/tasks/giant-dragon/README.md
   - Document/tasks/guardian-altar/README.md
   - eacd6d279731:Document/tasks/yellow-dragon-tournament/spec.md
   - Document/weakness-recovery-price-rule.md
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 # 扩展特殊地下城与专题玩法
@@ -96,8 +99,9 @@ updated: 2026-12-13
   - `LostLandEntryItemDomainService` 校验模板、目标、等级、期限和使用条件。次数与道具同事务提交，失败一起回滚。无限次测试模式和剩余次数已达 255 时拒绝消费。使用及重放均投影当前剩余次数。参见[药水及船票实测](../../../protocol/game/client-to-server/0x0204.md#遗忘之地入场药水与船票)和[剩余次数通知](../../../protocol/game/server-to-client/NOTI-0x0227.md)。
 - **拓扑与运行时（`DungeonRunMode.LostLand`）**：
   - 10×10 迷宫共 86 个占用格，起点 `(9,6)` 绑定 MAP `11200`；Boss 格 `(9,0)` 无法通过普通相邻门遍历抵达，因此由 `LostLandRuleService` 走专用探索拓扑校验（校验 85 张显式 MAP、拒绝进入无 MAP 标记格），并按 DGN 声明的 50 组 `source/dest` 传送表裁决跨区跳转（保留 `(-1,-1)` 声明但不将其视作任意传送授权）。
-  - **限时探索与结算**：由 Host 配置 `LostLand:LimitSecondsOverride=1200`（20 分钟）控制本局时限，首房加载完成冻结截止时间（切房不重置），经 `NOTI-0x025C` 同步限时；到时触发 `NOTI-0x001F` 弹出原生总结界面并回城，客户端主动退出发送空体 `CMD 0x002A`。
-  - **局内专属机制**：支持本服击杀热血（Fever）累计与倍率掉落（`LostLandFeverRuleService`、`LostLandDropRuleService`）、瞬移胶囊/变身药水/修理券等专用消耗品（`CMD 0x0204`，`LostLandConsumableDomainService`）。
+  - **限时探索与中断边界**：由 Host 配置 `LostLand:LimitSecondsOverride=1200`（20 分钟）控制本局时限，首房加载完成冻结截止时间（切房或死亡复活均不重置），经 `NOTI-0x025C` 同步限时；到时触发 `NOTI-0x001F` 弹出原生总结界面并回城，客户端主动退出发送空体 `CMD 0x002A`。探索到期后拒绝晚到死亡上报与复活币消费，且不再触发 10 秒团灭定时器中断总结界面；手动退出、团灭超时或断线离开均不施加放弃虚弱并保留已拾取资产。
+  - **动态刷怪入口（`CMD 0x0211`）**：A21 客户端仅通过 `0x02695050`（ACT `[SUMMON MONSTER]` + `[IS RESPAWN MONSTER] 1`，覆盖 101 个遗忘之地刷新对象，不含本地直刷的追击者 `59822`）向服务端发 `0x0211`。服务端在 `DungeonEntranceDomainService` 与 `DungeonRunStore.Combat`（`StageLostLandRespawn`）中按当前地图 `[conditional summon monster]` 行校验存活上限、单房单怪冷却与全局部 `[summon monster max limit]`（`3000`），按区域绝对等级生成怪物并接入晶石掉落、名怪标记、任务击杀与热血累计。
+  - **局内专属机制与任务**：支持本服击杀热血（Fever）累计与倍率掉落（`LostLandFeverRuleService`、`LostLandDropRuleService`）、瞬移胶囊/变身药水/修理券等专用消耗品（`CMD 0x0204`，`LostLandConsumableDomainService`）；当前 PVF `quest.lst` 实际启用 13 条支线任务（`13601..13613`）。
 
 ---
 
@@ -189,7 +193,7 @@ cost = basePrice[min(level, 99) - 1] * (100 - staminaPercent) / 90   （正整�
 
 | 协议号 | 方向 | 所属专题与用途 | 协议资料 |
 |---|---|---|---|
-| `0x0204` / `NOTI-0x025C` | C2S / S2C | 遗忘之地专用消耗品（瞬移胶囊等）与限时倒计时通知 | [0x0204.md](../../../protocol/game/client-to-server/0x0204.md) · [NOTI-0x025C.md](../../../protocol/game/server-to-client/NOTI-0x025C.md) |
+| `0x0204` / `0x0211` / `NOTI-0x025C` | C2S / S2C | 遗忘之地专用消耗品、动态复活刷怪授权与限时倒计时通知 | [0x0204.md](../../../protocol/game/client-to-server/0x0204.md) · [0x0211.md](../../../protocol/game/client-to-server/0x0211.md) · [NOTI-0x025C.md](../../../protocol/game/server-to-client/NOTI-0x025C.md) |
 | `0x032C` / `0x032D` | C2S | 暗精灵遗迹玩法结果上报与领奖请求 | [0x032C.md](../../../protocol/game/client-to-server/0x032C.md) · [0x032D.md](../../../protocol/game/client-to-server/0x032D.md) |
 | `NOTI-0x02F7`–`0x02FB` / `NOTI-0x0073` | S2C | 暗精灵遗迹执照/星期/次数/结算通知与 Boss 击杀前置 | [NOTI-0x02F7.md](../../../protocol/game/server-to-client/NOTI-0x02F7.md) · [NOTI-0x02F8.md](../../../protocol/game/server-to-client/NOTI-0x02F8.md) · [NOTI-0x02F9.md](../../../protocol/game/server-to-client/NOTI-0x02F9.md) · [NOTI-0x02FA.md](../../../protocol/game/server-to-client/NOTI-0x02FA.md) · [NOTI-0x02FB.md](../../../protocol/game/server-to-client/NOTI-0x02FB.md) · [NOTI-0x0073.md](../../../protocol/game/server-to-client/NOTI-0x0073.md) |
 | `0x0392`–`0x039A` | C2S / S2C | 守护者祭坛大厅、升级、槽位、能量、召唤、暂停、成就与洗星 | [0x0392.md](../../../protocol/game/client-to-server/0x0392.md) · [0x0393.md](../../../protocol/game/client-to-server/0x0393.md) · [0x0394.md](../../../protocol/game/client-to-server/0x0394.md) · [0x0395.md](../../../protocol/game/client-to-server/0x0395.md) · [0x0396.md](../../../protocol/game/client-to-server/0x0396.md) · [0x0397.md](../../../protocol/game/client-to-server/0x0397.md) · [0x0398.md](../../../protocol/game/client-to-server/0x0398.md) · [0x0399.md](../../../protocol/game/client-to-server/0x0399.md) · [0x039A.md](../../../protocol/game/client-to-server/0x039A.md) |

@@ -140,7 +140,7 @@ namespace Dfo.Server.Testing
                 [typeof(IDungeonRunCombatDomainService)] = new DungeonRunStore.CombatService(store,
                     NullLogger<DungeonRunStore.CombatService>.Instance, transactions, clock, mechanismRules, sealedTreasureRules,
                     deadlines, giantDragons, new LostLandFeverRuleService(), TestRequired.DisabledEpicPieceShop),
-                [typeof(IDungeonRunParticipantDomainService)] = new DungeonRunStore.ParticipantService(store, transactions),
+                [typeof(IDungeonRunParticipantDomainService)] = new DungeonRunStore.ParticipantService(store, transactions, clock),
                 [typeof(IDungeonRunGroundDropDomainService)] = new DungeonRunStore.GroundDropService(store, transactions, clock,
                     sealedTreasureRules),
                 [typeof(IDungeonRunSettlementDomainService)] = new DungeonRunStore.SettlementService(store, clock,

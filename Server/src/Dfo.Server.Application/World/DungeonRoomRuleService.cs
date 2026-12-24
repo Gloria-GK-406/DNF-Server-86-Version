@@ -114,10 +114,21 @@ internal sealed class DungeonRoomRuleService(
         ArgumentNullException.ThrowIfNull(layout);
         var rows = (await roomActors.GetDeclarationsAsync(mapId, cancellationToken).ConfigureAwait(false)).Actors
             .Where(row => row.Source == DungeonActorSpawnSource.ConditionalSummon && row.Code == code);
-        return [.. rows.Select(FromDeclaration).Select(actor => actor with
+        return [.. rows.Select(row =>
         {
-            Level = ResolveMonsterLevel(layout, actor),
-            BasisLevelOffset = null,
+            var actor = FromDeclaration(row);
+            // DGN 4000 (Lost Land) stores explicit zone levels (26..85) in LevelValue across all 205
+            // [conditional summon monster] rows, including 30 Death Harbor / Disappeared Town rows
+            // whose second integer is 1 (matching their map's [monster] absolute levels). Treating those
+            // values as BasisLevel(85) offsets would spawn Lv 111..145 monsters.
+            var level = layout.Mode is DungeonRunMode.LostLand
+                ? (row.LevelValue > 0 ? (byte)Math.Min(row.LevelValue, byte.MaxValue) : layout.BasisLevel)
+                : ResolveMonsterLevel(layout, actor);
+            return actor with
+            {
+                Level = level,
+                BasisLevelOffset = null,
+            };
         })];
     }
 
