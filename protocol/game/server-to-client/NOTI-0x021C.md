@@ -55,3 +55,7 @@ BodyLength = 未知（字段集合已知不完整）
 ## 2026-11-23 副职业实现（待 A21 实机）
 
 **CurrentImplementation + UpstreamReference**。本仓沿用 `u16 ownerUserId` 的现有投影，适用于主动关摊、离区、放弃与耐久耗尽。上游在该前缀后追加角色 ID 低 16 位，该尾部待 A21 实机验证。 [上游与 70 证据](../../../Document/tasks/expert-jobs/UpstreamEvidence.md)
+
+## 2026-12-24 关摊读取边界（#217）
+
+**ClientStatic / High**。A21 本地 DNF.unpacked-b1-debug-d7618a10.exe，基址 0x400000。与 0x00D9 共用入口 RVA 0xD8B800，跳转到 VA 0xAC9B00。VA 0xAC9B10 调用 0x23C52A0 读取 u16，0xAC9B19 调用 0x15E2EF0 查找对象。至 0xAC9C1F 返回，主函数内未发现直接读取第二个 u16。间接调用未穷尽，不能据此排除可选尾部。保留现有 ownerUserId，不追加上游角色 ID。点击残影导致崩溃的原因仍未知。

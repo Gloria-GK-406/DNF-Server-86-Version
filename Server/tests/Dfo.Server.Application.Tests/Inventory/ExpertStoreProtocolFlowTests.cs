@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.ExpertJobs;
+using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Quests;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.World;
@@ -14,6 +15,8 @@ using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.World;
 using Dfo.Server.Persistence.Inventory;
+using Dfo.Server.Protocol.Game;
+using Dfo.Server.Protocol.Game.ExpertJobs;
 using Dfo.Server.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +33,35 @@ public sealed class ExpertStoreProtocolFlowTests
     private const short FirstSlot = 9;
     private const short SecondSlot = 10;
     private const int Price = 200;
+
+    [Fact]
+    public async Task Arrival_shows_one_open_machine_only_to_its_viewer_and_none_after_closure()
+    {
+        using var fixture = EquipmentDisjointTests.Fixture(configure: services =>
+        {
+            OpeningContent.RegisterMaterialReward(services);
+            RegisterTown(services);
+            services.AddSingleton<IExpertJobDefinitionSource, DisjointerContent>();
+        }, equipmentGrade: 10);
+        var connection = new NetworkConnectionContext(new("standing-owner"), NetworkEndpointKind.Game, 10011);
+        var owner = AddOwner(fixture, connection);
+        await Send(fixture, connection, OpenStore, OpenBody());
+
+        await TestGameplay.RunAsync(fixture.Services, async () =>
+        {
+            var handler = new ExpertStoreArrivalHandler(fixture.Services.GetRequiredService<IExpertStoreGameplayDomainService>());
+            var viewer = fixture.Session;
+            var recipient = new NotificationRecipient(viewer.CharacterId, viewer.ConnectionId, viewer);
+            var arrival = new ExpertStoreArrival(viewer);
+            var opened = Assert.IsType<ExpertStoreOpenedMessage>(Assert.Single(await handler.ComposeAsync(recipient, arrival, default)));
+            Assert.Equal(owner, opened.View.Store.Owner);
+            var self = new NotificationRecipient(owner.CharacterId, owner.ConnectionId, owner);
+            Assert.Empty(await handler.ComposeAsync(self, arrival, default));
+            Assert.Empty(await handler.ComposeAsync(self, new ExpertStoreArrival(owner), default));
+            Assert.NotNull(fixture.Services.GetRequiredService<IExpertStoreDomainService>().CloseOwned(owner));
+            Assert.Empty(await handler.ComposeAsync(recipient, arrival, default));
+        });
+    }
 
     [Fact]
     public async Task Paid_disjoint_rolls_back_both_players_then_exhausts_the_exact_store_on_retry()

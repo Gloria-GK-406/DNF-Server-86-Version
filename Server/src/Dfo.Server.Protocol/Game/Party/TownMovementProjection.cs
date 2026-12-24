@@ -141,7 +141,7 @@ internal static class TownMovementProjection
         {
             _ = await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]),
                 new PrivateStoreArrival(session), cancellationToken).ConfigureAwait(false);
-            await ExpertStoreProjection.ArrivedAsync(projections, session, cancellationToken).ConfigureAwait(false);
+            await ExpertStoreArrival.PublishAsync(projections, session, cancellationToken).ConfigureAwait(false);
             await PublicUpgradeArrival.PublishAsync(projections, session, cancellationToken).ConfigureAwait(false);
         }
 

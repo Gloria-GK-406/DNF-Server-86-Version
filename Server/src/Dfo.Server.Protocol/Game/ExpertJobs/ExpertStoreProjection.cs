@@ -9,15 +9,11 @@ using Dfo.Server.Protocol.Game.StateSynchronization;
 
 namespace Dfo.Server.Protocol.Game.ExpertJobs;
 
-internal sealed record ExpertStoreArrival(SelectedSessionIdentity Viewer) : INotification<ExpertStoreArrival>;
 internal sealed record ExpertStoreOpened(ExpertStoreView View) : INotification<ExpertStoreOpened>;
 internal sealed record ExpertStoreClosed(ExpertStoreSnapshot Store, bool IncludeOwner) : INotification<ExpertStoreClosed>;
 
 internal static class ExpertStoreProjection
 {
-    internal static async ValueTask ArrivedAsync(ICommandProjections projections, SelectedSessionIdentity viewer, CancellationToken ct) =>
-        _ = await projections.ProjectAsync(new NotificationAudience.TheseSessions([viewer]), new ExpertStoreArrival(viewer), ct).ConfigureAwait(false);
-
     internal static async ValueTask OpenedAsync(ISelectedSessionDomainService sessions, ITownAreaDomainService areas,
         ICommandProjections projections, ExpertStoreView view, CancellationToken ct)
     {

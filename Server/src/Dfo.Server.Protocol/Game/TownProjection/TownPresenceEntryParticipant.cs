@@ -13,7 +13,7 @@ namespace Dfo.Server.Protocol.Game.TownProjection;
 /// <summary>Shows the newcomer its town and the town the newcomer, as publication planned it.</summary>
 /// <remarks>
 /// Only when the frames after the completion marker are sent and publication planned a town presence. Each part
-/// goes out only while the session is still in the world: the newcomer's own town frames, the parties it observes,
+/// goes out only while the session is still in the world: the newcomer's own town frames, its visible expert stores, observed parties,
 /// then the town peers' arrival notice with the exact-recipient retry. A session leaves its party when it ends, so a
 /// newcomer leads no party and the peers' directories are unchanged by its login. The party refresh uses the
 /// projection helpers over the coordinator's projections, so it registers at once like everything else here.
@@ -42,6 +42,11 @@ internal sealed class TownPresenceEntryParticipant(ISelectedSessionDomainService
             cancellationToken).ConfigureAwait(false);
         if (publication is null) return;
         if (!sessions.IsInWorld(session)) return;
+        if (publication.State.ExistingCharacters.Count > 0)
+        {
+            await ExpertStoreArrival.PublishAsync(projections, session, cancellationToken).ConfigureAwait(false);
+            if (!sessions.IsInWorld(session)) return;
+        }
         await PartyTownProjection.PartyTownRefreshObservedPartiesAsync(townAreas, projections, projectionState, parties, [session],
             cancellationToken).ConfigureAwait(false);
         if (!sessions.IsInWorld(session)) return;

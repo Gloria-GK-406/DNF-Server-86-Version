@@ -828,8 +828,8 @@ A21 在环境 24 发出第 0 页的 [加点 CMD001D](game/client-to-server/0x001
 | `0x01` CMD | `0x0264` | `EnchanterStoreReply` | CurrentImplementation，待 A21 实机 | [0x0264](game/client-to-server/0x0264.md) |
 | `0x00` NOTI | `0x00CB` | `DisjointMachineOwnerChanged` | CurrentImplementation，待 A21 实机 | [0x00CB](game/server-to-client/NOTI-0x00CB.md) |
 | `0x00` NOTI | `0x0216` | `EnchanterStoreOwnerChanged` | CurrentImplementation，待 A21 实机 | [0x0216](game/server-to-client/NOTI-0x0216.md) |
-| `0x00` NOTI | `0x021B` | `ExpertStoreOpenedMessage` | CurrentImplementation，待 A21 实机 | [0x021B](game/server-to-client/NOTI-0x021B.md) |
-| `0x00` NOTI | `0x021C` | `ExpertStoreClosedMessage` | CurrentImplementation，复用关摊通知，尾部待 A21 实机 | [0x021C](game/server-to-client/NOTI-0x021C.md) |
+| `0x00` NOTI | `0x021B` | `ExpertStoreOpenedMessage` | CurrentImplementation，选角进公共区域后补发可见摊位，待实机 | [0x021B](game/server-to-client/NOTI-0x021B.md) |
+| `0x00` NOTI | `0x021C` | `ExpertStoreClosedMessage` | ClientStatic，直接读取一个 u16，关摊表现待实机 | [0x021C](game/server-to-client/NOTI-0x021C.md) |
 
 [四职业工作区契约](../Document/tasks/expert-jobs/TaskContract.md)。
 
