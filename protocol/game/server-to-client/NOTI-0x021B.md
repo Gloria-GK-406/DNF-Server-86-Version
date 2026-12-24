@@ -65,3 +65,7 @@ BodyLength = 未知（字段集合已知不完整）
 ## 2026-11-23 副职业实现（待 A21 实机）
 
 **CurrentImplementation + UpstreamReference**。摊位创建和入区发现共用上游形状，按完整城镇区域投影。附魔摊位在 mode 后追加卡片资格档位。 [上游与 70 证据](../../../Document/tasks/expert-jobs/UpstreamEvidence.md)
+
+## 2026-12-24 选角进入公共区域（#217）
+
+**CurrentImplementation / Confirmed**。选角进入已有其他角色的共享区域时，在新来者收到角色、区域列表与外观刷新后，按其精确会话查询当前可见的副职业摊位，每个有效摊位向新来者投影一次。与跨区和副本返回共用 ExpertStoreArrival。原有旁观者不会因为他人选角而重复收到开摊通知。未修改载荷。分身与关摊残影尚待 A21 双客户端验证。

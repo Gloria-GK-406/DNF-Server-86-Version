@@ -678,7 +678,14 @@ public sealed partial class SelectCharacterLifecycleTests
             await fixture.Handler.HandleAsync(
                 fixture.Context, fixture.Command, CancellationToken.None);
 
-            var (audience, notification) = Assert.Single(AssertSupplementalDelivery(fixture));
+            var deliveries = AssertSupplementalDelivery(fixture);
+            Assert.Equal(2, deliveries.Count);
+            var (viewer, stores) = deliveries[0];
+            var selected = fixture.Directory.FindByConnection(fixture.ConnectionId);
+            Assert.NotNull(selected);
+            Assert.Equal(selected, Assert.IsType<ExpertStoreArrival>(stores).Viewer);
+            Assert.Equal(selected, Assert.Single(Assert.IsType<NotificationAudience.TheseSessions>(viewer).Sessions));
+            var (audience, notification) = deliveries[1];
             Assert.Equal(
                 [new CharacterId(4243)],
                 Assert.IsType<NotificationAudience.TheseSessions>(audience).Sessions
@@ -690,7 +697,8 @@ public sealed partial class SelectCharacterLifecycleTests
                 .ToArray();
             Assert.Equal(["party:501"], partySteps);
             var firstParty = fixture.Ledger.IndexOf(partySteps[0]);
-            Assert.Equal("pre", fixture.Ledger[firstParty - 1]);
+            Assert.Equal("pre", fixture.Ledger[firstParty - 2]);
+            Assert.Equal("target", fixture.Ledger[firstParty - 1]);
             Assert.Equal("target", fixture.Ledger[firstParty + 1]);
         });
     }
@@ -711,7 +719,10 @@ public sealed partial class SelectCharacterLifecycleTests
                 ["party:501"],
                 fixture.Ledger
                     .Where(value => value.StartsWith("party:", StringComparison.Ordinal)));
-            Assert.Equal(2, AssertSupplementalDelivery(fixture).Count);
+            Assert.Collection(AssertSupplementalDelivery(fixture),
+                entry => Assert.IsType<ExpertStoreArrival>(entry.Notification),
+                entry => Assert.IsType<TownParticipantPublished>(entry.Notification),
+                entry => Assert.IsType<TownParticipantPublished>(entry.Notification));
         });
     }
 

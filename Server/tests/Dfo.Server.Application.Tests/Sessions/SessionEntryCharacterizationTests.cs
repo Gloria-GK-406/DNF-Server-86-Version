@@ -144,7 +144,7 @@ public sealed class SessionEntryCharacterizationTests
         await world.Xo.SettledAsync();
 
         Assert.Equal(
-            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer,
+            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer, "ExpertStoreArrival",
                 "AntonRaidSessionArrived", .. FeatureTail],
             Frames(world, around.Next.ConnectionId));
 
@@ -193,7 +193,7 @@ public sealed class SessionEntryCharacterizationTests
 
         Assert.Equal(
             [.. PlainEntryBatch, "UserVisibilityMessage", "CloneTitleStateMessage", "AccountRosterStateMessage",
-                "HonorProgressStateMessage", .. TownNewcomer[..^1], "AntonRaidSessionArrived",
+                "HonorProgressStateMessage", .. TownNewcomer[..^1], "ExpertStoreArrival", "AntonRaidSessionArrived",
                 "TrailingEquipmentLockSnapshotMessage", "WeaknessProjectionNotification", "PremiumServiceStateMessage",
                 "ItemUsageCountMessage", .. Quotas, "GuildDungeonInfoMessage"],
             Frames(world, around.Next.ConnectionId));
@@ -235,7 +235,11 @@ public sealed class SessionEntryCharacterizationTests
         Assert.Empty(Frames(world, around.Duelist.ConnectionId));
 
         var session = world.Sessions.Find(SelectingAccount)!;
-        var published = world.Projections.Published.Where(entry => entry.Notification is not UsageQuotaViewChanged).ToArray();
+        var arrivals = world.Projections.Published.Where(entry => entry.Notification is not UsageQuotaViewChanged).ToArray();
+        var stores = Assert.IsType<Protocol.Game.ExpertStoreArrival>(arrivals[0].Notification);
+        Assert.Equal(session, stores.Viewer);
+        Assert.Equal([session], Sessions(arrivals[0].Audience));
+        var published = arrivals[1..];
         Assert.Equal(
             [
                 nameof(Protocol.Game.TownProjection.TownParticipantPublished), "AntonRaidSessionArrived", nameof(FriendCameOnline),
@@ -267,7 +271,7 @@ public sealed class SessionEntryCharacterizationTests
         await world.Xo.SettledAsync();
 
         Assert.Equal(
-            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer,
+            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer, "ExpertStoreArrival",
                 "AntonRaidSessionArrived",
                 .. FeatureTail.Select(label => label == "GuildInfoPanel" ? ["GuildInfoMessage", "GuildHallInfoMessage"] : new[] { label })
                     .SelectMany(labels => labels)],
@@ -294,7 +298,7 @@ public sealed class SessionEntryCharacterizationTests
         await world.Xo.SettledAsync();
 
         Assert.Equal(
-            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer,
+            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer, "ExpertStoreArrival",
                 "AntonRaidSessionArrived",
                 "PvpLobbySnapshotMessage", "PvpTotalMatchCharacterInfo", "PvpDailyMissionList", "ColosseumContextNotice",
                 .. FeatureTail],
@@ -351,7 +355,7 @@ public sealed class SessionEntryCharacterizationTests
         await world.Xo.SettledAsync();
 
         Assert.Equal(
-            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer,
+            [.. FeatureEntryBatch, .. RefillDelta, .. PrePublicationWithRosterAndMood, .. RuinsSelection, .. TownNewcomer, "ExpertStoreArrival",
                 "AntonRaidTownArrived", "AntonRaidSessionArrived", .. FeatureTail],
             Frames(world, around.Next.ConnectionId));
         var timeline = Timeline(world, around);
