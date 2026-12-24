@@ -67,7 +67,7 @@
 
 | 玩家操作 | 协议 | 取证边界 |
 |---|---|---|
-| 公会会长设置指定成员称呼 | [C2S CMD 0x007D](../../../protocol/game/client-to-server/0x007D.md#a21-静态复核c2s-cmd-0x007d) | #84 静态复核已闭合：原版 A21 唯一公会菜单构造器未加入动作 `0x22`，无原生 UI 入口；名单无第 4 称呼字段，70 官服已未注册对应槽位。2026-12-24 用户实测所见菜单无此项，已裁定按不可达收尾。[任务契约](../a21-issue-84/TaskContract.md) |
+| 公会会长设置指定成员称呼 | [C2S CMD 0x007D](../../../protocol/game/client-to-server/0x007D.md#a21-静态复核c2s-cmd-0x007d) | #84 已按原版菜单不可达收尾。[任务契约](../a21-issue-84/TaskContract.md) |
 | 商城赠礼与限量活动商品 | [#456 取证和回归](../a21-issue-456/TaskContract.md) | A21 已实测 `0x0088` 查询、`0x0040` 赠礼扣款与邮件领取。`0x00FC` 活动单件分流已作静态复核，现行货单来源和交易仍待取证。 |
 | 组队史诗装备归属选择 | [S2C NOTI 0x011C](../../../protocol/game/server-to-client/NOTI-0x011C.md)、[C2S CMD 0x012C](../../../protocol/game/client-to-server/0x012C.md)、[S2C NOTI 0x011D](../../../protocol/game/server-to-client/NOTI-0x011D.md) | A21 有史诗专窗、选择、超时与结果入口。本服普通拾取和翻牌不包含该流程。掉落的资格、实际发帧和最终归属规则待两端验收。 |
 | 选角拖拽换位 | [C2S CMD 0x0127](../../../protocol/game/client-to-server/0x0127.md)、[#27](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/27) | 普通源槽与目标槽构包已确认，主线缺持久交换。同页、跨页、空槽和另一布局分支逐项实机确认。 |
