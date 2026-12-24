@@ -719,7 +719,7 @@ A21 保留[旧基地升级协议](game/client-to-server/0x00E7.md)。公会改�
 
 「显示未在线用户」空白首行由全离线账号缺少代表角色触发。两种名单都已返回每账号一个默认代表，用户确认修复版界面正常。[实机模型与回包](game/client-to-server/0x0043.md)
 
-[#455](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/455) 的[代表角色设置及退会交接](game/client-to-server/0x0329.md)已通过 A21 实机，切换、回选读回及交接均符合预期。[#84](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/84) 续查[会长设置成员称呼](game/client-to-server/0x007D.md)的 A21 静态证据已闭合：唯一公会右键菜单构造器（`0x025A0650`）从未加入动作 `0x22`（34），窗口 `0x130` 与唯一构包点 `0x0248A44A` 在原版 A21 UI 不可达；名单（`0x0043`/`0x008C`）及成员结构（`0x184`）仅有角色名、`+0x44` 个人备注（[0x00E0](game/client-to-server/0x00E0.md) / [NOTI-0x00C5](game/server-to-client/NOTI-0x00C5.md)）与 `+0x164` 代表角色提示覆写三串，70 官服 `df_game_r` 亦已未注册对应槽位 `0x0080`。2026-12-24 用户实测所见右键菜单有职级管理、无「设置头衔」。维持不接入推测性实现，待用户裁定。[取证契约](../Document/tasks/a21-issue-84/TaskContract.md)
+[#455](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/455) 的[代表角色设置及退会交接](game/client-to-server/0x0329.md)已通过 A21 实机，切换、回选读回及交接均符合预期。[#84](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/84) 续查[会长设置成员称呼](game/client-to-server/0x007D.md)的 A21 静态证据已闭合：唯一公会右键菜单构造器（`0x025A0650`）从未加入动作 `0x22`（34），窗口 `0x130` 与唯一构包点 `0x0248A44A` 在原版 A21 UI 不可达；名单（`0x0043`/`0x008C`）及成员结构（`0x184`）仅有角色名、`+0x44` 个人备注（[0x00E0](game/client-to-server/0x00E0.md) / [NOTI-0x00C5](game/server-to-client/NOTI-0x00C5.md)）与 `+0x164` 代表角色提示覆写三串，70 官服 `df_game_r` 亦已未注册对应槽位 `0x0080`。2026-12-24 用户实测所见右键菜单有职级管理、无「设置头衔」。用户确认按原版 A21 菜单不可达收尾，保留协议记录，不接入服务端。[取证契约](../Document/tasks/a21-issue-84/TaskContract.md)
 
 [公会成员上下线通知](game/server-to-client/NOTI-0x0040.md) 已接入选角入场和会话离场。A21 用户确认提示和名单原地更新符合预期。
 
