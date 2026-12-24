@@ -49,9 +49,12 @@ internal static class GuildRankRuleService
         foreach (var setting in overrides)
         {
             var defaultRank = settings[setting.Rank];
+            var permissionMask = setting.PermissionMask ?? defaultRank.PermissionMask;
+            if (setting.Rank == GuildRankSettings.Leader)
+                permissionMask |= GuildRankSettings.LeaderDefaultPermissions;
             settings[setting.Rank] = defaultRank with
             {
-                PermissionMask = setting.PermissionMask ?? defaultRank.PermissionMask,
+                PermissionMask = permissionMask,
                 Name = setting.Name ?? defaultRank.Name,
             };
         }

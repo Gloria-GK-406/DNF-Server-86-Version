@@ -96,11 +96,12 @@ internal sealed class GameGuildLeadershipTransferCommandHandler(
         {
             var transfer = await guilds.TransferLeadershipAsync(actor.CharacterId, name, token).ConfigureAwait(false);
             if (transfer is null)
-                return new TransferResult(null, GuildInfoPanel.Empty, []);
+                return new TransferResult(null, GuildInfoPanel.Empty, [], null);
 
             var panel = await GuildInfoPanel.ReadAsync(overviews, actor.CharacterId, token).ConfigureAwait(false);
             var roster = await query.ReadRosterEntriesAsync(actor.CharacterId, token).ConfigureAwait(false);
-            return new TransferResult(transfer, panel, roster);
+            var queue = await query.ReadApplicationQueueAsync(transfer.NewLeader.Guild, token).ConfigureAwait(false);
+            return new TransferResult(transfer, panel, roster, queue);
         }, ct).ConfigureAwait(false);
 
         if (write is not CommandWriteResult<TransferResult>.Returned { Value: var result }
@@ -121,6 +122,14 @@ internal sealed class GameGuildLeadershipTransferCommandHandler(
         var others = audience.CharacterIds.Where(character => character != actor.CharacterId).ToArray();
         await projections.ProjectAsync(new NotificationAudience.TheseCharacters(others),
             new GuildLeadershipTransferred(name), ct).ConfigureAwait(false);
+        if (result.Queue is { } queue)
+        {
+            await projections.ProjectAsync(new NotificationAudience.TheseCharacters([change.NewLeader.Character]),
+                new GuildApplicationQueueChanged(queue.Entries), ct).ConfigureAwait(false);
+            var formerEntries = queue.Reviewers.Contains(change.FormerLeader.Character) ? queue.Entries : [];
+            await projections.ProjectAsync(new NotificationAudience.TheseCharacters([change.FormerLeader.Character]),
+                new GuildApplicationQueueChanged(formerEntries), ct).ConfigureAwait(false);
+        }
         return true;
 
         async ValueTask<bool> ReplyAsync(byte? error)
@@ -131,7 +140,8 @@ internal sealed class GameGuildLeadershipTransferCommandHandler(
         }
     }
 
-    private sealed record TransferResult(GuildLeadershipTransfer? Transfer, GuildInfoPanel Panel, IReadOnlyList<GuildRosterEntry> Roster);
+    private sealed record TransferResult(GuildLeadershipTransfer? Transfer, GuildInfoPanel Panel,
+        IReadOnlyList<GuildRosterEntry> Roster, GuildApplicationQueueSnapshot? Queue);
 }
 
 internal static class GuildLeadershipTransferRegistration

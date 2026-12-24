@@ -75,10 +75,13 @@ internal sealed class GameGuildInvitationCommandHandler(
         if (!joined.Accepted)
             return !accept;
 
-        await projections.ProjectAsync(new NotificationAudience.TheseSessions([actor]),
-            new GuildApplicationResolved(actor.CharacterId, joined.Panel.FindMember(actor.CharacterId)), ct).ConfigureAwait(false);
         await projections.ProjectAsync(new NotificationAudience.TheseSessions(visibility.Resolve(actor)),
             new CharacterUserStateRefresh(actor), ct).ConfigureAwait(false);
+        await projections.ProjectAsync(new NotificationAudience.TheseSessions([actor]),
+            new GuildApplicationResolved(actor.CharacterId, joined.Panel.FindMember(actor.CharacterId)), ct).ConfigureAwait(false);
+        if (joined.ClearedApplications is { Reviewers.Count: > 0 } cleared)
+            await projections.ProjectAsync(new NotificationAudience.TheseCharacters(cleared.Reviewers),
+                new GuildApplicationQueueChanged(cleared.Entries), ct).ConfigureAwait(false);
         var audience = new NotificationAudience.TheseCharacters(joined.Panel.Members.Select(member => member.Character).ToArray());
         await projections.ProjectAsync(audience, joined.Panel, ct).ConfigureAwait(false);
         if (await GuildRosterProjection.BuildAsync(joined.Roster, sessions, channels, ct).ConfigureAwait(false) is { } snapshot)
@@ -110,16 +113,22 @@ internal sealed class GameGuildInvitationCommandHandler(
     {
         if (!ReferenceEquals(invitations.Find(invitee), invitation))
             return JoinResult.Refused;
+        var priorApplication = await query.FindApplicationAsync(invitee.CharacterId, ct).ConfigureAwait(false);
         var result = await guilds.AcceptInvitationAsync(invitation.Guild, invitation.Inviter.CharacterId, invitee.CharacterId, ct)
             .ConfigureAwait(false);
         if (result.Status != GuildMutationStatus.Success)
             return JoinResult.Refused;
+        var cleared = priorApplication is { } pending
+            ? await query.ReadApplicationQueueAsync(pending.Guild, ct).ConfigureAwait(false)
+            : null;
         return new JoinResult(true,
             await GuildInfoPanel.ReadAsync(overviews, invitee.CharacterId, ct).ConfigureAwait(false),
-            await query.ReadRosterEntriesAsync(invitee.CharacterId, ct).ConfigureAwait(false));
+            await query.ReadRosterEntriesAsync(invitee.CharacterId, ct).ConfigureAwait(false),
+            cleared);
     }
 
-    private sealed record JoinResult(bool Accepted, GuildInfoPanel Panel, IReadOnlyList<GuildRosterEntry> Roster)
+    private sealed record JoinResult(bool Accepted, GuildInfoPanel Panel, IReadOnlyList<GuildRosterEntry> Roster,
+        GuildApplicationQueueSnapshot? ClearedApplications = null)
     {
         public static JoinResult Refused { get; } = new(false, GuildInfoPanel.Empty, []);
     }

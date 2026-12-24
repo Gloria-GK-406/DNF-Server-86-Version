@@ -743,7 +743,7 @@ A21 实机互赠并确认日期显示，库内两家各扣 200 GM。领取走主
 
 A21 [成员任命](game/client-to-server/0x007E.md)及[目标职级更新](game/server-to-client/NOTI-0x008C.md)已接入。查找页支持[账号角色公会](game/client-to-server/0x02E7.md)、[按名称查看](game/client-to-server/0x02E8.md)和[推荐列表](game/client-to-server/0x02F9.md)。用户已确认基础查找界面。公开详情补齐周活跃人数和已激活内容，已通过双公会线路验证，待 A21 实机复测。
 
-A21 已捕获[申请提交](game/client-to-server/0x015C.md)、[查询个人待审状态](game/client-to-server/0x016D.md)和[查询公会申请列表](game/client-to-server/0x0160.md)。本次新增接线并通过隔离双端线路，覆盖重复提交、审批权限、[撤回](game/client-to-server/0x015D.md)、[拒绝](game/client-to-server/0x015F.md)、[同意](game/client-to-server/0x015E.md)、[待审通知](game/server-to-client/NOTI-0x0134.md)和入会后的身份与名单刷新。用户在 A21 确认可申请、查看列表及同意。[实机记录](../Document/tasks/guild-system/a21-guild-applications.md)。
+A21 已捕获[申请提交](game/client-to-server/0x015C.md)、[查询个人待审状态](game/client-to-server/0x016D.md)和[查询公会申请列表](game/client-to-server/0x0160.md)。本次新增接线并通过隔离双端线路，覆盖重复提交、审批权限、[撤回](game/client-to-server/0x015D.md)、[拒绝](game/client-to-server/0x015F.md)、[同意](game/client-to-server/0x015E.md)、[待审通知](game/server-to-client/NOTI-0x0134.md)和入会后的身份与名单刷新。用户在 A21 确认可申请、查看列表及同意。[实机记录](../Document/tasks/guild-system/a21-guild-applications.md)。#145 候选补齐申请/撤回/审批/拒绝/权限变更/成员页刷新的 `0x0160` 实时同步、无权限空列表清缓存、会长权限兜底、`0x015C`/`0x015E` 失败码对齐、在线获批 `0x0002` 先于 `0x007F` 及同账号默认代表优先会长，隔离回归通过。2026-12-24 用户在隔离服 `Test145`（0.4.2 PVF、A21 `Client-145A`/`Client-145B`）实测跨账号（`Join145`）与同账号早创建小号（`Alt145`）向会长 `Boss145` 申请并获批入会「都符合预期」（只读核库均已为普通成员、待审 0）；未逐项实测的撤回、拒绝、副会长、切换代表及失败弹窗边界保持 `ClientStatic`/`WireTest` 覆盖。[任务记录](../Document/tasks/bug-043-145/Activity.md#2026-12-24-用户实机确认)。
 
 [金币捐赠](game/client-to-server/0x015A.md) 已接入。当前 PVF 每 1,000 金币兑换 1 点 GM。隔离线路核对捐赠回执、随身金币与公会详情刷新、不同查看者的累计贡献和重登恢复。A21 实机记录了 50,000 金币换 50 GM。
 

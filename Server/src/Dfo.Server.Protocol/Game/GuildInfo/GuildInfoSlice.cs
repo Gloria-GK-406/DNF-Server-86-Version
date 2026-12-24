@@ -66,7 +66,7 @@ internal sealed class GuildInfoEncoder : GameNotiMessageEncoder<GuildInfoMessage
         {
             // The accompanying A21 compatibility plugin preserves Disband when the alliance entry is shown.
             writer.Write(rank.Rank == GuildRankSettings.Leader
-                ? rank.PermissionMask | GuildRankSettings.TransferLeadershipPermission | GuildRankSettings.ViewAlliancePermission
+                ? rank.PermissionMask | GuildRankSettings.LeaderDefaultPermissions | GuildRankSettings.ViewAlliancePermission
                 : rank.PermissionMask & ~GuildRankSettings.TransferLeadershipPermission);
             var name = GuildCreationPayloadCodec.EncodeGuildText(rank.Name);
             writer.Write(name);

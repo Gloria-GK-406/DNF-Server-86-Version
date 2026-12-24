@@ -303,6 +303,13 @@ internal sealed class SqliteGuildDomainStore(SqliteDatabase database) : IGuildDo
         database.ReadAllAsync("SELECT character_id FROM guild_members WHERE guild_id=@guild ORDER BY character_id",
             p => BindGuild(p, guild), r => new CharacterId(r.GetInt32(0)), ct);
 
+    public ValueTask<IReadOnlyList<GuildMember>> ReadGuildMembersAsync(GuildId guild, CancellationToken ct) =>
+        database.ReadAllAsync("""
+            SELECT m.character_id,m.is_leader,m.joined_at,m.donation_points,m.member_rank,m.memo,m.membership_id
+            FROM guild_members m JOIN characters c ON c.character_id=m.character_id AND c.delete_flag=0
+            WHERE m.guild_id=@guild ORDER BY m.character_id
+            """, p => BindGuild(p, guild), r => ReadMember(r, guild, 0), ct);
+
     public ValueTask<IReadOnlyList<CharacterId>> ReadDisbandRecipientsAsync(GuildId guild, CancellationToken ct) =>
         database.ReadAllAsync("""
             SELECT character_id FROM guild_members WHERE guild_id=@guild
