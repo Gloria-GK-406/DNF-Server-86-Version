@@ -16,6 +16,7 @@ public sealed record LostLandDefinition(DungeonDefinition Dungeon, int FirstPeri
     ImmutableArray<LostLandWarp> WarpConditions, ImmutableArray<LostLandPatrol> Patrols)
 {
     public ImmutableArray<int> FeverParameters { get; init; } = [];
+    public int SummonMonsterMaxLimit { get; init; } = 3000;
 }
 
 public interface ILostLandContentSource

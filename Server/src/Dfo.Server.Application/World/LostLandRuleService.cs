@@ -33,11 +33,13 @@ internal sealed class LostLandRuleService(ILostLandContentSource source,
             throw new InvalidDataException("LostLand exploration rooms require explicit MAP bindings.");
         var limit = policy.LimitSecondsOverride ?? definition.LimitTimeParameters[0];
         if (limit is <= 0 or > 86400) throw new InvalidDataException("Invalid LostLand exploration limit.");
+        if (definition.SummonMonsterMaxLimit <= 0) throw new InvalidDataException("Invalid LostLand summon monster max limit.");
         var plan = new LostLandEntryPlan(limit, definition.LimitTimeParameters[1],
             TimeSpan.FromMilliseconds(definition.FirstPeriodMilliseconds),
             TimeSpan.FromMilliseconds(definition.SecondPeriodMilliseconds), definition.WarpConditions, definition.Patrols)
         {
             FeverDuration = TimeSpan.FromSeconds(definition.FeverParameters[0]),
+            SummonMonsterMaxLimit = definition.SummonMonsterMaxLimit,
         };
         return await structures.PrepareLayoutAsync(topology with
         {

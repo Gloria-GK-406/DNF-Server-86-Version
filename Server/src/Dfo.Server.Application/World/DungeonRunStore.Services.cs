@@ -85,11 +85,13 @@ internal sealed partial class DungeonRunStore
     {
         private readonly DungeonRunStore store;
         private readonly IDomainTransactionAccessor transactions;
+        private readonly TimeProvider clock;
 
-        public ParticipantService(DungeonRunStore store, IDomainTransactionAccessor transactions)
+        public ParticipantService(DungeonRunStore store, IDomainTransactionAccessor transactions, TimeProvider clock)
         {
             this.store = store;
             this.transactions = transactions;
+            this.clock = clock;
         }
 
         public DungeonRunState? Find(CharacterId characterId) => this.store.Find(characterId);

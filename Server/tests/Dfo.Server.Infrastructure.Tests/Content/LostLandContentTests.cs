@@ -98,6 +98,7 @@ public sealed class LostLandContentTests
         Assert.Equal(new MazeCell(9, 6), Assert.Single(Assert.Single(content.Dungeon.Mazes).StartCandidates));
         Assert.Equal(1, content.BaseEntryCount);
         Assert.Equal(new[] { 60, 85, 10, 30, 55, 75, 75, -80 }, content.FeverParameters);
+        Assert.Equal(3000, content.SummonMonsterMaxLimit);
         Assert.Equal(120000, content.FirstPeriodMilliseconds);
         Assert.Equal(120000, content.SecondPeriodMilliseconds);
         Assert.Equal(new[] { 600, 1200 }, content.LimitTimeParameters);

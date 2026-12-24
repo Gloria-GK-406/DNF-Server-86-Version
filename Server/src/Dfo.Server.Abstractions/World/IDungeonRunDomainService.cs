@@ -589,6 +589,11 @@ public interface IDungeonRunCombatDomainService : IDungeonRunQueryDomainService
     bool StageDynamicCell(DungeonRunId runId, long roomVersion, long cellRevision,
         IReadOnlyList<DungeonCellActorState> actors, bool mechanismBlocksClear);
 
+    /// <summary>Stages a Lost Land conditional respawn batch together with its cooldown and run-budget accounting.</summary>
+    bool StageLostLandRespawn(DungeonRunId runId, long roomVersion, long cellRevision,
+        IReadOnlyList<DungeonCellActorState> actors, LostLandSummonKey summonKey, DateTimeOffset summonedAt) =>
+        throw new NotSupportedException();
+
     /// <summary>
     /// Claims one actor death before its durable effects are attempted. A duplicate or pending
     /// report returns null.

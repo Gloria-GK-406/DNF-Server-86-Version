@@ -22,8 +22,11 @@ internal sealed class PvfLostLandContentSource(PvfArchiveProvider provider,
         var periods = document.Read(PvfField.Int32List("[lost land parameters]"));
         var limits = document.Read(PvfField.Int32List("[limit time]"));
         var fever = document.Read(PvfField.Int32List("[fever time]"));
+        var summonLimit = document.Read(PvfField.Int32("[summon monster max limit]"));
         if (fever.Count != 8 || fever[0] <= 0)
             throw new InvalidDataException("Invalid LostLand fever parameters.");
+        if (summonLimit <= 0)
+            throw new InvalidDataException("Invalid LostLand summon monster max limit.");
         if (periods.Count != 2 || periods.Any(value => value <= 0)
             || limits.Count != 2 || limits.Any(value => value <= 0) || limits[0] > limits[1])
             throw new InvalidDataException("Invalid LostLand time parameters.");
@@ -36,7 +39,7 @@ internal sealed class PvfLostLandContentSource(PvfArchiveProvider provider,
             throw new InvalidDataException("Invalid LostLand base entry count declaration.");
         return new(dungeon, periods[0], periods[1], limits.ToImmutableArray(), entries[matching[0] + 2],
             ReadWarps(document.Sections, maze.Width, maze.Height), ReadPatrols(maze.Width, maze.Height, cancellationToken))
-        { FeverParameters = fever.ToImmutableArray() };
+        { FeverParameters = fever.ToImmutableArray(), SummonMonsterMaxLimit = summonLimit };
     }
 
     internal static ImmutableArray<LostLandWarp> ReadWarps(IReadOnlyList<PvfSection> sections, byte width, byte height) =>

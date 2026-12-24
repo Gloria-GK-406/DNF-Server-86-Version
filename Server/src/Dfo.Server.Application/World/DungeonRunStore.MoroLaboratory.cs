@@ -30,7 +30,7 @@ internal sealed partial class DungeonRunStore
                     || run.Cells[run.CurrentCell].MapId != laboratory.DefenseMapId || run.Participants.Length == 0)
                     return null;
 
-                var won = defense.TowerDestroyedAt is null && !IsPartyWiped(run);
+                var won = defense.TowerDestroyedAt is null && !IsPartyWiped(run, now);
                 transaction.Enlist((this, deadline.RunId), () => new LaboratorySettlement(this, run, deadline, defense, won));
                 return won;
             }

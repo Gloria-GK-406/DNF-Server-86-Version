@@ -266,8 +266,13 @@ public abstract record DungeonRunModeState
 {
     private DungeonRunModeState() { }
 
-    /// <summary>The fever gauge, and the exploration limit once every participant has loaded.</summary>
-    public sealed record LostLand(LostLandFeverState Fever, LostLandExplorationState? Exploration = null) : DungeonRunModeState;
+    /// <summary>The fever gauge, exploration limit, and 0x0211 respawn budget/cooldowns once participants load.</summary>
+    public sealed record LostLand(LostLandFeverState Fever, LostLandExplorationState? Exploration = null) : DungeonRunModeState
+    {
+        public int DynamicSummonCount { get; init; }
+        public ImmutableDictionary<LostLandSummonKey, DateTimeOffset> LastSummons { get; init; } =
+            ImmutableDictionary<LostLandSummonKey, DateTimeOffset>.Empty;
+    }
 
     public sealed record HalloweenTrain(DateTimeOffset LoadedAt, HalloweenTrainResult? Result = null) : DungeonRunModeState;
 

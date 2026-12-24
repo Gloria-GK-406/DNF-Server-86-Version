@@ -10,10 +10,14 @@ public sealed record LostLandEntryPlan(int FirstLimitSeconds, int SecondLimitSec
     ImmutableArray<LostLandWarp> Warps, ImmutableArray<LostLandPatrol> Patrols)
 {
     public TimeSpan FeverDuration { get; init; } = TimeSpan.FromSeconds(60);
+    public int SummonMonsterMaxLimit { get; init; } = 3000;
 
     public bool IsDeclaredWarp(MazeCell source, MazeCell target) =>
         Warps.Any(warp => warp.Source == source && warp.Target == target);
 }
+
+/// <summary>Cooldown bucket key for Lost Land 0x0211 conditional monster respawns within one run.</summary>
+public readonly record struct LostLandSummonKey(MazeCell Cell, int MonsterCode);
 
 /// <summary>Run-owned charge and deadline; room changes do not create another fever cycle.</summary>
 public sealed record LostLandFeverState(byte Percent = 0, DateTimeOffset? ActiveUntil = null);

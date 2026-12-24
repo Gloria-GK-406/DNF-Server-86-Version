@@ -431,6 +431,71 @@ internal sealed partial class DungeonRunStore
             }
         }
 
+        public bool StageLostLandRespawn(DungeonRunId runId, long roomVersion, long cellRevision,
+            IReadOnlyList<DungeonCellActorState> actors, LostLandSummonKey summonKey, DateTimeOffset summonedAt)
+        {
+            GameplayWriteAssertion.Writing(nameof(CombatService) + "." + nameof(StageLostLandRespawn));
+            var transaction = this.transactions.Current
+                ?? throw new InvalidOperationException("Lost Land respawns require a transaction.");
+            if (transaction.IsReadOnly) throw new InvalidOperationException("Lost Land respawns require a writable transaction.");
+            lock (this.store.gate)
+            {
+                if (!this.store.runsById.TryGetValue(runId, out var run) || run.RoomVersion != roomVersion) return false;
+                if (run.Layout.Mode is not DungeonRunMode.LostLand { Plan: var plan }
+                    || run.ModeState is not DungeonRunModeState.LostLand state
+                    || state.Exploration is not { } exploration || exploration.HasExpired(summonedAt))
+                    return false;
+                var cell = run.Cells[run.CurrentCell];
+                if (cell.Revision != cellRevision || actors.Count == 0
+                    || state.DynamicSummonCount + actors.Count > plan.SummonMonsterMaxLimit
+                    || actors.Select(x => x.Sequence).Distinct().Count() != actors.Count
+                    || actors.Any(x => x.Sequence == 0 || cell.FindActor(x.Sequence) is not null || x.IsDead))
+                    return false;
+                var staged = transaction.Enlist((this, runId, roomVersion, "lost-land-respawn"),
+                    () => new LostLandRespawnCommit(this, run, cell, roomVersion, cellRevision, state,
+                        actors.ToArray(), summonKey, summonedAt));
+                return staged.Matches(actors, cellRevision, summonKey, summonedAt);
+            }
+        }
+
+        private sealed class LostLandRespawnCommit(CombatService owner, DungeonRunAggregate run,
+            DungeonCellAggregate cell, long roomVersion, long revision, DungeonRunModeState.LostLand expectedState,
+            IReadOnlyList<DungeonCellActorState> actors, LostLandSummonKey summonKey, DateTimeOffset summonedAt)
+            : ITransactionParticipant
+        {
+            public bool CommitCanFail => false;
+            public bool Matches(IReadOnlyList<DungeonCellActorState> batch, long expectedRevision,
+                LostLandSummonKey key, DateTimeOffset at) =>
+                expectedRevision == revision && key == summonKey && at == summonedAt && actors.SequenceEqual(batch);
+            public ValueTask PrepareAsync(CancellationToken ct)
+            {
+                lock (owner.store.gate)
+                {
+                    if (!owner.store.runsById.TryGetValue(run.RunId, out var current) || current != run
+                        || run.RoomVersion != roomVersion || run.Cells[run.CurrentCell] != cell || cell.Revision != revision
+                        || run.ModeState != expectedState
+                        || expectedState.Exploration is not { } exploration || exploration.HasExpired(summonedAt))
+                        throw new InvalidOperationException("Lost Land respawn cell changed before commit.");
+                }
+                return ValueTask.CompletedTask;
+            }
+            public ValueTask CommitAsync(CancellationToken ct)
+            {
+                lock (owner.store.gate)
+                {
+                    cell.AddActors(actors);
+                    run.ModeState = expectedState with
+                    {
+                        DynamicSummonCount = checked(expectedState.DynamicSummonCount + actors.Count),
+                        LastSummons = expectedState.LastSummons.SetItem(summonKey, summonedAt),
+                    };
+                    run.RuntimeRevision++;
+                }
+                return ValueTask.CompletedTask;
+            }
+            public ValueTask RollbackAsync(CancellationToken ct) => ValueTask.CompletedTask;
+        }
+
         private sealed class DynamicCellCommit(CombatService owner, DungeonRunAggregate run,
             DungeonCellAggregate cell, long roomVersion, long revision, IReadOnlyList<DungeonCellActorState> actors,
             bool blocksClear) : ITransactionParticipant
