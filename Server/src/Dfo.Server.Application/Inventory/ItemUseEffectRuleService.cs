@@ -14,7 +14,8 @@ namespace Dfo.Server.Application.Inventory;
 internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IStackableActionDefinitionSource stackableActions,
     Dfo.Server.Abstractions.Configuration.IDailyResetRuleService days) : IItemUseEffectRuleService
 {
-    private const int WeaknessPotion = 490003164;
+    // Three distribution variants of one potion: identical [explain] text and duration, no tag to recognise them by.
+    private static bool IsWeaknessPotion(int itemId) => itemId is 490003164 or 10005376 or 10087825;
     internal const string RentPointAction = "[rent point]";
 
     private static readonly FrozenSet<string> OrdinaryItemTags = new[]
@@ -114,8 +115,8 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
         if (clientEffectTag is not null && rule is { StackableType: "[waste]", IsConsumedOnUse: true }
             && rule.RootTags.Contains(clientEffectTag))
             return rule.RootTags.All(tag => OrdinaryItemTags.Contains(tag) || tag == clientEffectTag) ? rule : null;
-        // The daily purchase reset is shop metadata. This template has no explicit immunity tag.
-        if (itemId == WeaknessPotion)
+        // The daily purchase reset is shop metadata. These templates have no explicit immunity tag.
+        if (IsWeaknessPotion(itemId))
             return rule is { StackableType: "[waste]", IsConsumedOnUse: true, EffectDurationMilliseconds: > 0 }
                 && rule.RootTags.All(tag => OrdinaryItemTags.Contains(tag) || tag == "[reset daily purchase item]")
                 ? rule : null;
@@ -275,7 +276,7 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
             effects.Add(new GrantPotionBuffEffect(item.ItemId, buff.Kind, selected.BuffId,
                 TimeSpan.FromMilliseconds(rule.EffectDurationMilliseconds)));
         }
-        if (item.ItemId == WeaknessPotion)
+        if (IsWeaknessPotion(item.ItemId))
             effects.Add(new GrantSessionBenefitEffect(PotionBenefits.Protection(TimeSpan.FromMilliseconds(rule.EffectDurationMilliseconds))));
         if (rule.ExpBonusRate > 0 && rule.EffectDurationMilliseconds > 0)
             effects.Add(new GrantSessionBenefitEffect(PotionBenefits.Experience(rule.ExpBonusRate,
