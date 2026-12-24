@@ -14,4 +14,4 @@
 | AC2 | `0x03B0` 完整接入：目标仅限主背包装备栏称号，按万分比分支与权重随机抽取，原位保留 `ItemUid`、宝珠与交易/封装状态，异常/不合规/锁/过期/重放均原子拒绝且不扣券，先发 `NOTI 0x000D` 再回 `0x03B0` | `TitleChangeDomainTests` + 架构守护/预热/结算注册测试 |
 | AC3 | `490700080`（`0x0152`）补齐 A21 12 字节成功回包与原位装备保留：目标 `400330076..400330078`、权重 `4750/4750/500`、扣 `3037 × 10` 与券 ×1，保留 `ItemUid`、宝珠与不可交易/封装状态；缺料/错目标/锁/过期/重放均原子拒绝不扣料，持久化落库 | `LimitedCubeDomainTests`（含 SQLite 落库校验） |
 | AC4 | 协议资料、知识库与本任务记录、简短实机步骤齐备 | `protocol/game/client-to-server/0x03B0.md`、`0x0152.md`、`protocol/catalog.md`、`knowledge/domains/inventory/synthesis-and-cards.md`、[工作记录](Activity.md) |
-| AC5 | 用户亲自完成 A21 实测并明确通过 | 待用户实测 |
+| AC5 | 用户亲自完成 A21 实测并明确通过 | 2026-12-24 用户在隔离服 A21 `Client-151`、`Title151`、`0.4.2` PVF、本地候选 `b52addb` 验收后明确反馈「符合预期」，并授权后续 PR 直至合并收尾。详见 [实机确认](Activity.md#2026-12-24-用户实机确认) |

@@ -1,10 +1,11 @@
 # 协议清单
 
-## 劳动节称号变更（#151，2026-12-23）
+## 劳动节称号变更（#151，2026-12-24）
 
-**ClientStatic / ContentStatic / CurrentImplementation（待实机验收）**。核对 PVF `0.4.2` 与 A21 反汇编确认两条独立路径：
-- 2016 劳动节称号随机变更券（`490700080`）声明 `[limited cube]` 走 [CMD `0x0152`](game/client-to-server/0x0152.md#a21-回包与-2016-劳动节称号券补证1512026-12-23clientstatic--currentimplementation待实机复验)（目标 `400330076..400330078`，耗 `3037 × 10`，权重 `4750/4750/500`）。按 A21 `RVA 0x00D1F4C0` 补齐 12 字节成功体（加入 `u32 ResultSlotIndex`），装备目标改为原位换模板以保留 `ItemUid`、宝珠和交易状态。
-- 2015 劳动节哥特称号绣线（`10005036`/`10007724`/`10007725`）来自 `etc/aradtitlechange_main.etc` 与 `sub.etc`，走 [CMD `0x03B0`](game/client-to-server/0x03B0.md#a21-逆向与当前实现1512026-12-23clientstatic--currentimplementation待实机)（4 字节请求 `u16 SourceSlot + u16 TargetSlot`，10 字节成功体 `01 + u8 IsSuccessBranch + u32 ResultItemId + u32 SourceItemId`）。已实现完整协议切片、规则/领域服务与重放保护，待 A21 实机验收。[任务契约](../Document/tasks/bug-043-151/TaskContract.md)
+**ClientStatic / ContentStatic / CurrentImplementation / ClientVerified（总体实机反馈）**。核对 PVF `0.4.2` 与 A21 反汇编确认两条独立路径：
+- 2016 劳动节称号随机变更券（`490700080`）声明 `[limited cube]` 走 [CMD `0x0152`](game/client-to-server/0x0152.md#a21-回包与-2016-劳动节称号券补证1512026-12-23clientstatic--currentimplementation)（目标 `400330076..400330078`，耗 `3037 × 10`，权重 `4750/4750/500`）。按 A21 `RVA 0x00D1F4C0` 补齐 12 字节成功体（加入 `u32 ResultSlotIndex`），装备目标改为原位换模板以保留 `ItemUid`、宝珠和交易状态。
+- 2015 劳动节哥特称号绣线（`10005036`/`10007724`/`10007725`）来自 `etc/aradtitlechange_main.etc` 与 `sub.etc`，走 [CMD `0x03B0`](game/client-to-server/0x03B0.md#a21-逆向与当前实现1512026-12-23clientstatic--currentimplementation)（4 字节请求 `u16 SourceSlot + u16 TargetSlot`，10 字节成功体 `01 + u8 IsSuccessBranch + u32 ResultItemId + u32 SourceItemId`）。已实现完整协议切片、规则/领域服务与重放保护。
+- 2026-12-24 用户在隔离服 A21 `Client-151`、`Title151`、`0.4.2` PVF、候选 `b52addb` 验收反馈「符合预期」（总体反馈，无单列逐项实测或新增抓包）。[任务契约](../Document/tasks/bug-043-151/TaskContract.md)
 
 ## 武器特效符文（#150，2026-12-24）
 
