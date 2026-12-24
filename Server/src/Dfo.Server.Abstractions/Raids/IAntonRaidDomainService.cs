@@ -9,9 +9,6 @@ namespace Dfo.Server.Abstractions.Raids;
 /// <summary>Owns the process-local Anton raid and its roster, squads, and lifecycle.</summary>
 public interface IAntonRaidDomainService : IDungeonBossClearHook
 {
-#if ANTON_RAID_LAB
-    ValueTask<bool> TryLabClearAsync(DungeonRunState run, IReadOnlyList<SelectedSessionIdentity> members, CancellationToken ct);
-#endif
     int? RecruitmentChannel(SelectedSessionIdentity session);
     bool IsRecruitingMember(SelectedSessionIdentity session);
     IReadOnlyList<AntonRaidRecruitmentSnapshot> Directory(int channel);
