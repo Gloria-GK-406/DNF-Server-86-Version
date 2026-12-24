@@ -1,5 +1,12 @@
 # 协议清单
 
+## 劳动节称号变更（#151，2026-12-24）
+
+**ClientStatic / ContentStatic / CurrentImplementation / ClientVerified（总体实机反馈）**。核对 PVF `0.4.2` 与 A21 反汇编确认两条独立路径：
+- 2016 劳动节称号随机变更券（`490700080`）声明 `[limited cube]` 走 [CMD `0x0152`](game/client-to-server/0x0152.md#a21-回包与-2016-劳动节称号券补证1512026-12-23clientstatic--currentimplementation)（目标 `400330076..400330078`，耗 `3037 × 10`，权重 `4750/4750/500`）。按 A21 `RVA 0x00D1F4C0` 补齐 12 字节成功体（加入 `u32 ResultSlotIndex`），装备目标改为原位换模板以保留 `ItemUid`、宝珠和交易状态。
+- 2015 劳动节哥特称号绣线（`10005036`/`10007724`/`10007725`）来自 `etc/aradtitlechange_main.etc` 与 `sub.etc`，走 [CMD `0x03B0`](game/client-to-server/0x03B0.md#a21-逆向与当前实现1512026-12-23clientstatic--currentimplementation)（4 字节请求 `u16 SourceSlot + u16 TargetSlot`，10 字节成功体 `01 + u8 IsSuccessBranch + u32 ResultItemId + u32 SourceItemId`）。已实现完整协议切片、规则/领域服务与重放保护。
+- 2026-12-24 用户在隔离服 A21 `Client-151`、`Title151`、`0.4.2` PVF、候选 `b52addb` 验收反馈「符合预期」（总体反馈，无单列逐项实测或新增抓包）。[任务契约](../Document/tasks/bug-043-151/TaskContract.md)
+
 ## 武器特效符文（#150，2026-12-24）
 
 **ClientStatic / ContentStatic / CurrentImplementation / ClientVerified（局部）**。[CMD `0x039F`](game/client-to-server/0x039F.md#a21-静态逆向与服务端实现1502026-12-23)（`ADD_EQUIPMENT_EFFECT`）静态确认请求 22 字节（偏移 0..13 为客户端未初始化栈字节，偏移 14 `i32` 目标武器主背包槽，偏移 18 `i32` 符文主背包槽）；成功应答 17 字节（`u8 1 + i32 0 + i32 targetItemId + u32 effectId + i32 targetSlot`）并前置两条 `NOTI 0x000E` 刷新符文与武器槽，失败回 2 字节 `[0x00, errorCode]` 且不扣物。支持 PVF `2682369`（桃花，特效 1）与 `2682371`（解除，特效 0）；武器黄金蜜蜡封装与升级模板变更时清空 `Rune`。2026-12-24 用户在 A21 `Client-150B`（`Rune86`，0.4.2 PVF）确认客户端识别符文并显示特效符合预期；其余解除、拒绝与清空边界由隔离自动化/线测覆盖。见[任务契约](../Document/tasks/bug-043-150/TaskContract.md)。

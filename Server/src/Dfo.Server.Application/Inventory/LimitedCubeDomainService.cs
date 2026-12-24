@@ -64,11 +64,17 @@ internal sealed class LimitedCubeDomainService(
             .ConfigureAwait(false);
         if (placement is null || destination is null || !slotRules.CanOccupySlot(targetSlot, destination))
             return new(LimitedCubeRejection.UnsupportedContent);
+        var inPlaceEquipment = !target.IsPile
+            && target.Snapshot.Type == ItemTraits.Equipment
+            && placement.WorldClass == ItemWorldClass.Equipment
+            && placement.Traits == target.Snapshot.Type
+            && placement.ItemKind == target.Snapshot.LegacyKind
+            && result.Count == 1;
         var replaced = target.Snapshot with
         {
             ItemId = result.ItemId,
             Count = result.Count,
-            ItemUid = null,
+            ItemUid = inPlaceEquipment ? target.Snapshot.ItemUid : null,
             IsPile = placement.WorldClass == ItemWorldClass.Interchangeable,
             Type = placement.Traits,
             LegacyKind = placement.ItemKind,
@@ -120,14 +126,25 @@ internal sealed class LimitedCubeDomainService(
         var debit = await materials.ConsumeAsync(session, costs, cancellationToken).ConfigureAwait(false);
         if (!debit.Success) return new(LimitedCubeRejection.MaterialUnavailable);
 
-        var taken = await targetBound.Container.TakeAsync(target, null, cancellationToken).ConfigureAwait(false);
-        await lifecycle.DeleteItemAsync(taken, cancellationToken).ConfigureAwait(false);
-        var created = await lifecycle.CreateAsync(prepared, cancellationToken).ConfigureAwait(false);
-        await targetBound.Container.PutAsync(targetSlot.Index, created, cancellationToken).ConfigureAwait(false);
+        ItemSnapshot finalTarget;
+        if (inPlaceEquipment)
+        {
+            var updated = await targetBound.Container.UpdateAsync(target, _ => prepared, cancellationToken)
+                .ConfigureAwait(false);
+            finalTarget = updated.Snapshot;
+        }
+        else
+        {
+            var taken = await targetBound.Container.TakeAsync(target, null, cancellationToken).ConfigureAwait(false);
+            await lifecycle.DeleteItemAsync(taken, cancellationToken).ConfigureAwait(false);
+            var created = await lifecycle.CreateAsync(prepared, cancellationToken).ConfigureAwait(false);
+            await targetBound.Container.PutAsync(targetSlot.Index, created, cancellationToken).ConfigureAwait(false);
+            finalTarget = created.Snapshot;
+        }
         var remaining = (await cubeBound.Container.GetAsync(cubeSlot.Index, cancellationToken).ConfigureAwait(false))?.Snapshot;
         var changed = costs.Select(cost => cost.Slot).Append(cubeSlot).Append(targetSlot).Distinct().ToArray();
         return new(LimitedCubeRejection.None,
-            new(session, cubeSlot, targetSlot, cube.ItemId, result.ItemId, remaining, created.Snapshot, changed,
+            new(session, cubeSlot, targetSlot, cube.ItemId, result.ItemId, remaining, finalTarget, changed,
                 clock.GetUtcNow()));
     }
 

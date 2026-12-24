@@ -143,6 +143,8 @@ internal static class EffectRequestTransport
             case Dfo.Server.Protocol.Game.EquipmentEffectRune.AddEquipmentEffectRequest x:
                 if (!x.Valid) { writer.Write((byte)0); break; }
                 writer.Write(new byte[14]); writer.Write(x.TargetSlot); writer.Write(x.RuneSlot); break;
+            case Dfo.Server.Protocol.Game.TitleChange.TitleChangeRequest x:
+                writer.Write(x.SourceSlot); writer.Write(x.TargetSlot); break;
             default: throw new NotSupportedException($"Fixture has no raw encoder for {request.GetType().Name}.");
         }
         return stream.ToArray();
