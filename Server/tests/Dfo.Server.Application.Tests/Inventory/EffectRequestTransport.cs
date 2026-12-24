@@ -140,6 +140,9 @@ internal static class EffectRequestTransport
             case VendingMachineRequest x: writer.Write(x.MachineId); writer.Write(x.GroupId); writer.Write(x.Slot); break;
             case Dfo.Server.Protocol.Game.LimitedCube.LimitedCubeRequest x:
                 writer.Write(x.TargetSlot); writer.Write(x.TargetItemId); writer.Write(x.CubeSlot); break;
+            case Dfo.Server.Protocol.Game.EquipmentEffectRune.AddEquipmentEffectRequest x:
+                if (!x.Valid) { writer.Write((byte)0); break; }
+                writer.Write(new byte[14]); writer.Write(x.TargetSlot); writer.Write(x.RuneSlot); break;
             default: throw new NotSupportedException($"Fixture has no raw encoder for {request.GetType().Name}.");
         }
         return stream.ToArray();
