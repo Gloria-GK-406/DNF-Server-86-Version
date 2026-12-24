@@ -41,5 +41,14 @@
 
 <!-- 人工区：重新生成不会触碰本节及其之后的一切内容。 -->
 
-本协议尚无观察记录。取得样本后按 `<type>-<日期>-<序号>.hex` 存入同级 `samples/`，
-并在此说明产生它的客户端动作。证据规则见 [evidence.md](../../evidence.md)。
+## A21 静态复核（S2C NOTI 0x00C5）
+
+**ClientStatic / Confirmed**。A21 原版 `DNF.exe` SHA-256 `1F8244D3F7309BBE2FDE4299E1863A894F6B28D5707BF01732980585B20B00DD`，RVA 镜像 `ClientEvidence/dumps/dnf-dump-20260822-184128-028-16280/DNF-memory-rva.bin`（SHA-256 `9377C89C378751DD49D8B34DE71281B0885E3BEA6B2B00BA7859E30D9C2C0584`，基址 `0x00400000`），与 `ClientEvidence/binaries/DNF.unpacked-b1-full-e5a34bbf.exe`（SHA-256 `E5A34BBFCF5F7DA99A71CBE6C4A7D10DD8ED700C68059F2C7DDAFA3F141C0EE8`）`0x0118F390–0x0118F420` 逐字节一致。
+
+| 偏移 | 类型 | 上限（宽字符） | 含义 |
+|---:|---|---:|---|
+| 0 | `dstr` | `0x40` | 目标角色名（`VA 0x0118F3AC` 经 `0x0274FCB0` 读入 `[ebp - 0x44]`） |
+| ? | `dstr` | `0x40` | 新备注文本（`VA 0x0118F3BC` 经 `0x0274FCB0` 读入 `[ebp - 0x84]`） |
+
+- `VA 0x0118F3CE` 调用 `0x019E2A40` 在当前已加载角色对象中按名查找目标；找到后经 `0x019EB120` 定位公会成员项，并在 `VA 0x0118F40D` 经 `0x0072E7D0(member + 0x44, 0x100, memo)` 覆写成员项 `+0x44`（与 [0x0043](../client-to-server/0x0043.md) / [0x008C](../client-to-server/0x008C.md) 第二个 DSTR 及 [0x00E0](../client-to-server/0x00E0.md) 个人备注为同一存储槽）。
+- **CurrentImplementation**：本服在 `0x00E0` 提交成功后直接向在线同会成员广播刷新 [0x008C](../client-to-server/0x008C.md)，未单独发送 `NOTI-0x00C5`。
