@@ -26,7 +26,7 @@ public sealed class GmPlayerDirectoryHttpTests
     public async Task EveryQueryUsesCurrentPermissionAndRejectsPlayerTicketsExpiredSessionsAndRemotePlaintext()
     {
         var clock = new GmTestClock();
-        await using var host = await GmTestHost.StartAsync(clock: clock);
+        await using var host = await GmTestHost.StartAsync(infrastructureClock: clock);
         await SeedAsync(host);
         host.Client.DefaultRequestHeaders.Authorization = new("Bearer", "player-ticket-secret");
         foreach (var path in PrivatePaths) Assert.Equal(HttpStatusCode.Unauthorized, (await host.Client.GetAsync("/api/gm/v1/" + path)).StatusCode);
