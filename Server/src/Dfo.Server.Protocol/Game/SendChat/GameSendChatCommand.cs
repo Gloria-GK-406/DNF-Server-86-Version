@@ -49,14 +49,9 @@ public sealed record GameSendChatCommand(NetworkDispatchContext Dispatch, SendCh
 /// holds nothing back -- a blacklist only filters what its owner receives.
 /// </para>
 /// </remarks>
-internal sealed partial class GameSendChatCommandHandler(
+internal sealed class GameSendChatCommandHandler(
     IAntonRaidDomainService raids,
     ISelectedCharacterCurrentViewDomainService views,
-#if ANTON_RAID_LAB
-    IDungeonRunSettlementDomainService labRuns,
-    Dungeons.DungeonPartyRecipients labRecipients,
-    Dfo.Server.Abstractions.Quests.IQuestQueryDomainService labQuests,
-#endif
     ISelectedSessionDomainService sessions,
     IChatScopeDomainService scopes,
     IChatConversationDomainService conversations,
@@ -109,11 +104,6 @@ internal sealed partial class GameSendChatCommandHandler(
             ? raids.ChatRecipients(speaker, route.Kind == ChatKind.RaidLeader) : null;
         if (raidMembers is { Count: 0 })
             return await RefuseAsync(speaker, request, isItemLink, "RaidMembershipOrRole", ct).ConfigureAwait(false);
-#if ANTON_RAID_LAB
-        if (!isItemLink && (route.Kind is ChatKind.Area or ChatKind.Party || raidMembers is not null)
-            && request.Text.AsSpan().SequenceEqual("clear"u8) && LabAccounts.Contains(speaker.AccountId.Value))
-            return await ClearRaidAsync(execution, speaker, dispatch, request, ct).ConfigureAwait(false);
-#endif
         ChatConversationId? conversation = null;
         if (route.Kind == ChatKind.Conversation)
         {

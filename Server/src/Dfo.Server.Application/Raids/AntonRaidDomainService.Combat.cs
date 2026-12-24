@@ -126,32 +126,15 @@ internal sealed partial class AntonRaidDomainService
         IReadOnlyList<SelectedSessionIdentity> participants, CancellationToken ct)
     {
         GameplayWriteAssertion.Writing(nameof(AntonRaidDomainService) + "." + nameof(CompleteClearAsync));
-        await TryClearSortieAsync(death.Run, participants, death.OccurredAt, ct).ConfigureAwait(false);
-    }
-
-#if ANTON_RAID_LAB
-    public ValueTask<bool> TryLabClearAsync(DungeonRunState run, IReadOnlyList<SelectedSessionIdentity> members, CancellationToken ct)
-    {
-        GameplayWriteAssertion.Writing(nameof(TryLabClearAsync));
-        return TryClearSortieAsync(run, members, null, ct, requireAll: true);
-    }
-#endif
-
-    private async ValueTask<bool> TryClearSortieAsync(DungeonRunState run,
-        IReadOnlyList<SelectedSessionIdentity> participants, DateTimeOffset? occurredAt, CancellationToken ct, bool requireAll = false)
-    {
-        if (RaidSortie(run) is not { } owned) return false;
+        if (RaidSortie(death.Run) is not { } owned) return;
         var present = participants.Where(member => sessions.IsInWorld(member) && Of(member) == owned.Raid
                 && owned.Sortie.Participants.GetValueOrDefault(member.CharacterId) == member
-                && run.ReadyParticipants.Contains(member.CharacterId))
+                && death.Run.ReadyParticipants.Contains(member.CharacterId))
             .Select(member => member.CharacterId).ToArray();
-        if (requireAll && (present.Length != run.Participants.Count || present.Length != participants.Count))
-            return false;
         var next = owned.Combat.Copy();
-        var now = occurredAt ?? clock.GetUtcNow();
-        if (!next.Clear(owned.Sortie, present, now, Random.Shared.Next())) return false;
+        var now = death.OccurredAt ?? throw new InvalidOperationException("A boss death must carry its timestamp.");
+        if (!next.Clear(owned.Sortie, present, now, Random.Shared.Next())) return;
         await CommitCombatResultAsync(owned.Raid, next, now, ct, participation: true).ConfigureAwait(false);
-        return true;
     }
 
     public async ValueTask RegisterDeathAsync(SelectedSessionIdentity session, DungeonRunState run, CancellationToken ct)
