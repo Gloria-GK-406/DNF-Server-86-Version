@@ -98,20 +98,20 @@ public sealed class GameSetQuestTriggerCommandHandler(
                 outcome.TriggerValue,
                 (byte)QuestTriggerRefusal.Unusable),
         ];
-        if (outcome.Verdict == QuestAdvanceVerdict.Advanced
-            && outcome.TriggerValue == 0
-            && runs.Find(session.CharacterId) is { } run
-            && quests.IsCycleClear(run)
-            && run.Layout.Purpose.QuestId == message.QuestId)
+        if (outcome.Verdict == QuestAdvanceVerdict.Advanced && outcome.TriggerValue == 0)
         {
-            var accepted = await quests.ReadAcceptedAsync(session.AccountId, session.CharacterId, cancellationToken)
-                .ConfigureAwait(false);
-            if (selectedSessions.IsInWorld(session) && runs.Find(session.CharacterId) is { } current
-                && current.RunId == run.RunId)
+            var run = runs.Find(session.CharacterId);
+            if (quests.IsCycleClear(run) && run!.Layout.Purpose.QuestId == message.QuestId)
             {
-                var ready = CycleQuestRechallengeProjection.ReadyFrames(quests, current, accepted);
-                if (ready.Count > 0)
-                    messages = [.. messages, .. ready];
+                var accepted = await quests.ReadAcceptedAsync(session.AccountId, session.CharacterId, cancellationToken)
+                    .ConfigureAwait(false);
+                var current = runs.Find(session.CharacterId);
+                if (selectedSessions.IsInWorld(session) && current?.RunId == run.RunId)
+                {
+                    var ready = CycleQuestRechallengeProjection.ReadyFrames(quests, current, accepted);
+                    if (ready.Count > 0)
+                        messages = [.. messages, .. ready];
+                }
             }
         }
 

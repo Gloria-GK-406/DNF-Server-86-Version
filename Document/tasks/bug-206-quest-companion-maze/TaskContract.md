@@ -2,9 +2,9 @@
 
 - **Issue**: `Gloria-GK-406/DNF-Server-86-Version#206`
 - **标题**: 要求与 NPC 一起通关的任务：普通选图进了普通迷宫，NPC 不出现且任务不计
-- **日期**: 2026-12-23
-- **分支**: `t3/quest-maze-entry`（基线 `b1ed61fffe4c4cb66169b744a9186a9cf168dbd3`）
-- **状态**: 代码与自动化回归完成，待 A21 实机验收（`ClientVerified` 尚未勾选）
+- **日期**: 2026-12-23（2026-12-24 用户实测确认并变基至 `origin/main`）
+- **分支**: `t3/quest-maze-entry`（原候选 `9784aef` 基于 `b1ed61f`，现已变基至最新 `origin/main` `b360af8`）
+- **状态**: 2026-12-24 隔离服用户实测确认核心场景符合预期（用户明确授权「全部符合预期可以合并206了」），已完成变基与回归，进入 PR 与 Codex 审核收尾；未逐项实测的其他边界保持静态/自动化分级，不作推定
 
 ---
 
@@ -29,7 +29,7 @@
 | **ClientStatic** | `E:\Project\DNF\ClientEvidence\dumps\dnf-dump-20260822-184128-028-16280\DNF-memory-rva.bin`（SHA-256 `9377C89C…0584`） | 1) `OnClearMap`（`VA 0x00E601B0`，`clear map` 分支 `0x00E60843..0x00E6089A`）：当 `quest+0x1D4 == 3` 且 `int_data[0] == clearedMapId` 时，按 `quest+0x1F8`（`[sub type]`）分支——非 0 直接发 `CMD 0x0021`；为 0 时调用 `CheckClearMapWithCompanion`（`VA 0x00E543C0..0x00E545B0`）。<br>2) `CheckClearMapWithCompanion` 遍历 `int_data[1..N-1]`，检查当前地图对象表与舞台备份表内是否存在对应 `GetIndex() == apcId`、玩家阵营（`[obj+0x750] ∈ 0..11`）且 `GetHp64() > 0` 的存活对象；**仅当全部同行 NPC 存活时**才调用 `SendSetQuestTrigger`（`0x0107EC90`）发送 6B `CMD 0x0021 (questId, selector=0, increment=0)`，任意同行 NPC 死亡则不发包。<br>3) `CAICharacter::Die`（`VA 0x018E0EC0..0x018E0F5E`）以 `byte [esi+0x49D4]` 门控 `CMD 0x0027` 上报；`createAICharacter`（`0x01724EBB`）初生置 1，但过图路径 `0x0199F230..0x0199F259` 会对同行 APC 清 0，因此服务端不能仅靠 `CMD 0x0027` 得知后续房间的同行死亡，必须以 A21 原生 `CMD 0x0021` 为通关完成信号，并叠加服务端已观测的 `0x0027` 友方死亡防伪校验。 |
 | **70Reference** | `Research/1995chen-dnf/.../70/df_game_r`（SHA-256 `CF45F4E8…2EB7`） | 1) `CBattle_Field::GetAppropriateMaze`（`0x082FF128`）：练习模式跳过任务迷宫；深渊模式且 `MazeScript+0x70 != 0`（`[escape hell]`）跳过任务迷宫；组队人数 `> 1` 时排除 `[cant giveup] 1` 任务迷宫。<br>2) `UserQuest::set_trigger`（`0x086AC6AC`）+ `check_quest_type_condition`（`0x086ACE46`）：`type == 3`（`[clear map]`）由客户端 `CMD 0x0021` 推进，服务端校验 `int_data[0] == clearedMapId`。 |
 | **CurrentImplementation** | 本次改动 + 隔离自动化回归 | 见第 3 节规则契约；全套单元/PVF/架构测试通过。 |
-| **ClientVerified** | 待用户实机验收 | 尚未在 A21 实机抓包与联调确认（见第 5 节）。 |
+| **ClientVerified** | 2026-12-24 隔离服 `0.4.2` PVF + A21 `Client-206` `CH100` 王的遗迹（DGN `33`） | 已实机确认主样本 `12001` 两条核心路径：`Save206` 进迷宫 `1`，丽贝卡存活通关后 `12001` `trigger=0`；`Fail206` 进迷宫 `1`，用户确认丽贝卡已死，通关后 `12001` `trigger=1`（仍播放各房间剧情，用户明确接受该表现，不改对白）。用户确认「全部符合预期可以合并206了」。其余边界（无任务普通选图对照、深渊/练习模式、同类 `12002`–`12007`、循环同行任务）未逐项实机复核，保持自动化/静态证据，不推定为已实机验收。 |
 
 ---
 
