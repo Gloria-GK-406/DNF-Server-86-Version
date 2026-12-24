@@ -1233,6 +1233,10 @@ CurrentImplementation / ClientStatic / 70Reference：入口4／10、0392–039A�
 | `0x00` NOTI | `0x0360` | GuardianAltar notification | 自动编码验证 | [0x0360](game/server-to-client/NOTI-0x0360.md) |
 | `0x00` NOTI | `0x0361` | GuardianAltar notification | 自动编码验证 | [0x0361](game/server-to-client/NOTI-0x0361.md) |
 | `0x00` NOTI | `0x0362` | GuardianAltar notification | 自动编码验证 | [0x0362](game/server-to-client/NOTI-0x0362.md) |
+## 遗忘之地动态刷怪（2026-12-24）
+
+[CMD 0x0211](game/client-to-server/0x0211.md#遗忘之地实机观察) 已观察到周期刷新，留怪补刷条件与完整收发帧仍待核实。
+
 ## 遗忘之地退出与入口静态取证
 
 | Command 族 | Type | 当前编码实现 | 证明边界 | 协议记录 |

@@ -100,7 +100,7 @@ updated: 2026-12-24
 - **拓扑与运行时（`DungeonRunMode.LostLand`）**：
   - 10×10 迷宫共 86 个占用格，起点 `(9,6)` 绑定 MAP `11200`；Boss 格 `(9,0)` 无法通过普通相邻门遍历抵达，因此由 `LostLandRuleService` 走专用探索拓扑校验（校验 85 张显式 MAP、拒绝进入无 MAP 标记格），并按 DGN 声明的 50 组 `source/dest` 传送表裁决跨区跳转（保留 `(-1,-1)` 声明但不将其视作任意传送授权）。
   - **限时探索与中断边界**：由 Host 配置 `LostLand:LimitSecondsOverride=1200`（20 分钟）控制本局时限，首房加载完成冻结截止时间（切房或死亡复活均不重置），经 `NOTI-0x025C` 同步限时；到时触发 `NOTI-0x001F` 弹出原生总结界面并回城，客户端主动退出发送空体 `CMD 0x002A`。探索到期后拒绝晚到死亡上报与复活币消费，且不再触发 10 秒团灭定时器中断总结界面；手动退出、团灭超时或断线离开均不施加放弃虚弱并保留已拾取资产。
-  - **动态刷怪入口（`CMD 0x0211`）**：A21 客户端仅通过 `0x02695050`（ACT `[SUMMON MONSTER]` + `[IS RESPAWN MONSTER] 1`，覆盖 101 个遗忘之地刷新对象，不含本地直刷的追击者 `59822`）向服务端发 `0x0211`。服务端在 `DungeonEntranceDomainService` 与 `DungeonRunStore.Combat`（`StageLostLandRespawn`）中按当前地图 `[conditional summon monster]` 行校验存活上限、单房单怪冷却与全局部 `[summon monster max limit]`（`3000`），按区域绝对等级生成怪物并接入晶石掉落、名怪标记、任务击杀与热血累计。
+  - [动态刷怪入口](../../../protocol/game/client-to-server/0x0211.md)按当前房间和怪物类型校验存活上限、冷却及全局召唤额度。战斗服务在同一事务内提交怪物和计数，保留晶石掉落、任务击杀与热血累计。
   - **局内专属机制与任务**：支持本服击杀热血（Fever）累计与倍率掉落（`LostLandFeverRuleService`、`LostLandDropRuleService`）、瞬移胶囊/变身药水/修理券等专用消耗品（`CMD 0x0204`，`LostLandConsumableDomainService`）；当前 PVF `quest.lst` 实际启用 13 条支线任务（`13601..13613`）。
 
 ---
