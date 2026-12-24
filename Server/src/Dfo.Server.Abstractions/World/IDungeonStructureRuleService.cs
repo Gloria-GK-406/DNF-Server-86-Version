@@ -117,6 +117,8 @@ public sealed record DungeonEntryFacts(
     /// <summary>How many characters enter together; a solo-only quest maze is skipped above one.</summary>
     public int PartyMemberCount { get; init; } = 1;
     public bool IsPractice { get; init; }
+    /// <summary>Whether this entry is preparing a Hell mode run; skips mazes declaring <c>[escape hell]</c>.</summary>
+    public bool IsHell { get; init; }
 }
 
 /// <summary>One placed <c>[hunt monster]</c> target: which conditional monster stands in which room.</summary>

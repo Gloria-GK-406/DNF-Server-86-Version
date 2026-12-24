@@ -381,14 +381,16 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
         foreach (var (maze, connection) in connected)
         {
             if (connection is null || !IsEligible(connection, facts)
+                || facts.IsHell && maze.EscapesHell
                 || interactive && connection.State != DungeonQuestConnectionState.Active)
                 continue;
 
-            // 时空裂隙的外传会面 NPC 只在任务迷宫终点出现。普通选图仍排除剧情和循环任务。
+            // 普通选图仅接入：1) 外传会面 NPC（如时空裂隙 2510）；2) 非剧情/非循环的同行 NPC 通关迷宫
+            // （[clear map] + [sub type] 0 + 同行 APC，如 12001..12007/12027）。仍排除剧情与循环任务。
             var quest = interactive || facts.PartyMemberCount > 1
                 ? await quests.GetAsync(connection.QuestId, cancellationToken).ConfigureAwait(false)
                 : null;
-            if (interactive && quest is not { Grade: QuestGrade.Side, ObjectiveTypeCode: "meet npc" })
+            if (interactive && !IsInteractiveQuestMazeEligible(quest))
                 continue;
             matched.Add((maze, connection, quest?.RestrictsQuestMazeToSolo == true));
         }
@@ -425,6 +427,12 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
         candidates.Count == 0
             ? MazeSelection.Refused(DungeonLayoutResolutionFailure.NotFound)
             : MazeSelection.Selected(candidates[(int)(Mix(seed, salt: 0) % (uint)candidates.Count)], purpose);
+
+    private static bool IsInteractiveQuestMazeEligible(QuestDefinition? quest) =>
+        quest is { Grade: QuestGrade.Side, ObjectiveTypeCode: "meet npc" }
+        || quest is not null
+            && quest.Grade is not (QuestGrade.Epic or QuestGrade.Circle)
+            && Quests.QuestMapClearRules.RequiresCompanionSurvival(quest);
 
     private static bool IsEligible(
         DungeonQuestConnection connection,

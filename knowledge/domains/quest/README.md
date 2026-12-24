@@ -126,10 +126,10 @@ PVF `[grade]` 映射为 `QuestGrade`（`QuestContent.cs`），服务端按分类
 
 | 进度事实 | 来源与路径 | 任务服务处理与投影 |
 |---|---|---|
-| `ClientQuestTriggerReport` | `CMD 0x0021` (`SET_QUEST_TRIGGER`) | 仅允许客户端计数的目标（如 `hunt enemy` 被动物件，且校验当前副本/任务绑定/状态/地图/难度/通道）；回复 `CMD 0x0021`，不再为同次变更补发 `NOTI-0x023F`。 |
+| `ClientQuestTriggerReport` | `CMD 0x0021` (`SET_QUEST_TRIGGER`) | 仅允许客户端计数的目标（如 `hunt enemy` 被动物件，校验当前副本/任务绑定/状态/地图/难度/通道；以及 `[clear map] + [sub type] 0 + 同行 APC` 任务，校验 `selector=0, increment=0`、当前非练习/非深渊局已清目标地图、`AcceptedAt <= ClearedAt` 且服务端未记录该同行 APC 死亡）；回复 `CMD 0x0021`。非循环任务不再补发 `NOTI-0x023F`；循环同行任务推进至 `0` 且本局已开清场时，在 ACK 后追加 `NOTI-0x023F → NOTI-0x0105` 触发原生提交。 |
 | `QuestEnemyDefeated` | 地下城服务端确认并占用的死亡事务 | 统一读取 `QuestDefinition.KillObjectives`（单次遍历所有通道）：普通四字段 `[副本, 难度, 怪物选择器, 数量]`（最低难度）、区域五字段 `[-2, 世界地图ID, 难度, 怪物选择器, 数量]`（最低难度）、`hunt enemy` 五字段 `[副本, 难度, 对象编号, 对象类型, 数量]`（精确难度）；怪物选择器 `-1/-2/-3` 分别对应普通/精英/Boss。同次击杀合并为一次 `NOTI-0x023F`。 |
 | `QuestDungeonCleared` | Boss 房最终 Boss 确认死亡 | 匹配已解析的 subtype 6 `condition under clear`；不含队伍证据，不处理 subtype 5，不由后到 `BOSS_DIE_CHECK` 触发。 |
-| `DungeonMapCleared` | 异步 Reliable Outbox（普通房首清或塔层首清，随死亡事务入队） | 冻结 `RunId`、副本/难度/地图 ID、清房时间与参与者；跳过清房后才接取的任务；推进 `clear map`（单值/双值首项为目标地图，如觉醒 975 → 地图 30030）与 subtype 5 通关（副本/难度/1–4 最少人数），以及镜像任务；提交后发 `NOTI-0x023F`。 |
+| `DungeonMapCleared` | 异步 Reliable Outbox（普通房首清或塔层首清，随死亡事务入队） | 冻结 `RunId`、副本/难度/地图 ID、清房时间与参与者；跳过清房后才接取的任务；推进无同行 NPC 存活要求的 `clear map`（单参数或 `[sub type] != 0`，如觉醒 `975` → 地图 `30030`、`2300` → `55711`）与 subtype 5 通关（副本/难度/1–4 最少人数），以及镜像任务；提交后发 `NOTI-0x023F`。带同行 NPC 存活要求的 `clear map`（`[sub type] 0` 且带正 APC 编码，如 `12001`）不在此盲目推进，改由 `CMD 0x0021` 受控验真。 |
 | `InventoryContentsChanged` | 提交后跟进（`DomainEventFollowUps`，同一作业内独立事务，失败丢弃不重试；见 [运行时规范 §3](../../architecture/runtime-and-clock.md)）；角色 `Main` 与账号 `SharedMaterial` 容器持久化变更 | 筛选 `SeekingItems` 与变化物品 ID 相交的已接任务（共享材料检查该账号全部角色），按持久化库存与金币重算 `trigger`；材料移走或丢弃可令 `trigger` 从 0 回退；无实际变化不写库不发包，有变化发 `NOTI-0x023F`。 |
 | `QuestHoldingsChanged` | 拾取、击杀直发任务物、起始物品、交任务奖励、NPC 购买、丢弃同步校准 | 同事务按当前持有量重算 `seeking`，有变化发 `NOTI-0x023F`（与异步路径幂等去重）。 |
 | `QuestCleared` | 任务正式交付事务成功 | 重算仍未完成的 `clear quest` 依赖及奖励引起的持有量变化；在 `CMD 0x0022` 回复后若有其他任务变化，追加一次 `NOTI-0x023F`。 |

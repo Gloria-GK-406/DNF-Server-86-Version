@@ -1,6 +1,7 @@
 using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Abstractions.Quests;
 using Dfo.Server.Abstractions.Sessions;
+using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Commands;
 using Dfo.Server.Data.Networking;
 using Microsoft.Extensions.Logging;
@@ -34,7 +35,9 @@ public sealed class GameSetQuestTriggerCommandHandler(
     ICommandWorkUnits units,
     IGameCommandOutbox outbox,
     ILogger<GameSetQuestTriggerCommandHandler> logger,
-    IQuestProgressDomainService progress)
+    IQuestProgressDomainService progress,
+    IDungeonRunQueryDomainService runs,
+    IQuestQueryDomainService quests)
     : ICommandHandler<GameSetQuestTriggerCommand, QuestTriggerOutcome>
 {
     public async ValueTask<QuestTriggerOutcome> HandleAsync(CommandExecutionContext execution, GameSetQuestTriggerCommand command, CancellationToken cancellationToken)
@@ -87,13 +90,34 @@ public sealed class GameSetQuestTriggerCommandHandler(
                 outcome.TriggerValue);
         }
 
-        await this.AnswerAsync(
-            context,
+        IReadOnlyList<IGameServerMessage> messages =
+        [
             new SetQuestTriggerAcknowledgement(
                 outcome.Answered,
                 outcome.QuestId,
                 outcome.TriggerValue,
                 (byte)QuestTriggerRefusal.Unusable),
+        ];
+        if (outcome.Verdict == QuestAdvanceVerdict.Advanced && outcome.TriggerValue == 0)
+        {
+            var run = runs.Find(session.CharacterId);
+            if (quests.IsCycleClear(run) && run!.Layout.Purpose.QuestId == message.QuestId)
+            {
+                var accepted = await quests.ReadAcceptedAsync(session.AccountId, session.CharacterId, cancellationToken)
+                    .ConfigureAwait(false);
+                var current = runs.Find(session.CharacterId);
+                if (selectedSessions.IsInWorld(session) && current?.RunId == run.RunId)
+                {
+                    var ready = CycleQuestRechallengeProjection.ReadyFrames(quests, current, accepted);
+                    if (ready.Count > 0)
+                        messages = [.. messages, .. ready];
+                }
+            }
+        }
+
+        await outbox.RegisterExplicitAsync(
+            context.Connection.ConnectionId,
+            new GameExplicitMessageDelivery(messages, []),
             cancellationToken).ConfigureAwait(false);
         return outcome;
     }

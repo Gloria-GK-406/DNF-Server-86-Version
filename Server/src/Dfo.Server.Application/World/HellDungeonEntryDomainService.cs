@@ -106,7 +106,8 @@ internal sealed class HellDungeonEntryDomainService(IHellDungeonEntryRuleService
         CancellationToken ct, HellEntryOffer? offer = null)
     {
         var seed = Random.Shared.Next();
-        var layout = await structures.ResolveTopologyAsync(context.DungeonId, context.Facts, seed, ct).ConfigureAwait(false);
+        var layout = await structures.ResolveTopologyAsync(
+            context.DungeonId, context.Facts with { IsHell = true }, seed, ct).ConfigureAwait(false);
         if (layout is null || await hellRules.PrepareAsync(rules, layout, seed, ct).ConfigureAwait(false) is not { } plan)
             return null;
         return await structures.PrepareLayoutAsync(layout with

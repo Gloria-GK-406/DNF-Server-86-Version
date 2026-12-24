@@ -120,6 +120,13 @@ public sealed record MazeDefinition(
     /// </summary>
     public IReadOnlyList<DungeonClearCondition> ClearConditions { get; init; } = [];
 
+    /// <summary>
+    /// <c>[escape hell]</c>: a non-zero declaration excludes this quest-connected maze when the run
+    /// enters in Hell mode (70 <c>CBattle_Field::GetAppropriateMaze</c> @ 0x082FF128,
+    /// <c>MazeScript+0x70</c>).
+    /// </summary>
+    public bool EscapesHell { get; init; }
+
     public ImmutableArray<DungeonObjectSpawn> InitialObjectSpawns { get; init; } = [];
     public SeaChasePlan? SeaChase { get; init; }
 }

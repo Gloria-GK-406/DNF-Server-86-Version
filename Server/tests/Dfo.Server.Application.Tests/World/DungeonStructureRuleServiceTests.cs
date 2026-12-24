@@ -844,6 +844,191 @@ public sealed class DungeonStructureRuleServiceTests
         }
     }
 
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(QuestGrade.Achievement, 0, true)]
+    [InlineData(QuestGrade.Sub, 0, true)]
+    [InlineData(QuestGrade.Side, 0, true)]
+    [InlineData(QuestGrade.Epic, 0, false)]
+    [InlineData(QuestGrade.Circle, 0, false)]
+    [InlineData(QuestGrade.Achievement, -1, false)]
+    public async Task Interactive_entry_uses_companion_clear_map_mazes_except_epic_circle_hell_or_practice(
+        QuestGrade grade, int subType, bool linked)
+    {
+        var definition = MixedQuestMazes() with
+        {
+            Mazes =
+            [
+                .. MixedQuestMazes().Mazes.Select(maze =>
+                    maze.Index == 1 ? maze with { EscapesHell = true } : maze),
+            ],
+        };
+        var rules = new DungeonStructureRuleService(
+            new StubDungeonSource(definition),
+            new StubMaps(),
+            new CompanionClearQuests(1776, grade, subType, [4812, 26514]));
+        var facts = new DungeonEntryFacts(0, [1776], [], DungeonEntryIntent.Interactive);
+
+        var layout = await rules.ResolveAsync(144, facts, 1, default);
+        Assert.NotNull(layout);
+        Assert.Equal(linked ? 1 : 0, layout.MazeIndex);
+        Assert.Equal(
+            linked ? DungeonRunPurpose.QuestLinked(1776, DungeonQuestConnectionState.Active) : DungeonRunPurpose.Ordinary,
+            layout.Purpose);
+
+        // No active quest, cleared quest, practice, rechallenge, and Hell ([escape hell] 1) all stay on the ordinary maze.
+        foreach (var ordinary in new[]
+        {
+            facts with { ActiveQuestIds = [] },
+            facts with { ActiveQuestIds = [], ClearedQuestIds = [1776] },
+            facts with { IsPractice = true },
+            facts with { IsHell = true },
+            facts with { IsHell = true, PartyMemberCount = 2 },
+            facts with { Intent = DungeonEntryIntent.OrdinaryRechallenge(144) },
+        })
+        {
+            var fallback = await rules.ResolveAsync(144, ordinary, 1, default);
+            Assert.NotNull(fallback);
+            Assert.Equal(0, fallback.MazeIndex);
+            Assert.Equal(DungeonRunPurpose.Ordinary, fallback.Purpose);
+        }
+
+        // Single-argument [clear map] has no companion APC and never hijacks interactive entry.
+        var singleArgRules = new DungeonStructureRuleService(
+            new StubDungeonSource(definition),
+            new StubMaps(),
+            new CompanionClearQuests(1776, QuestGrade.Achievement, 0, [4812]));
+        Assert.Equal(0, (await singleArgRules.ResolveAsync(144, facts, 1, default))!.MazeIndex);
+
+        // Solo-restricted ([cant giveup] 1) companion quest maze refuses multi-member non-Hell entry.
+        var party = await rules.ResolveWithReasonAsync(144, facts with { PartyMemberCount = 2 }, 1, default);
+        if (linked)
+            Assert.Equal(DungeonLayoutResolutionFailure.SoloQuestRequired, party.Failure);
+        else
+            Assert.Equal(0, party.Layout!.MazeIndex);
+    }
+
+    private sealed class CompanionClearQuests(int questId, QuestGrade grade, int subType, int[] arguments) : IQuestDefinitionSource
+    {
+        public ValueTask<IReadOnlyList<QuestDefinition>> GetAllAsync(CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<QuestDefinition?> GetAsync(int id, CancellationToken ct) => ValueTask.FromResult<QuestDefinition?>(
+            new(id, "", grade, null, new(1, 99), null, null, null, [], "clear map", "", true, false,
+                null, null, null, null, null, [], [], [], [])
+            {
+                ObjectiveSubType = subType,
+                ObjectiveArguments = arguments,
+                GiveUpRestriction = id == questId ? 1 : 2,
+            });
+        public ValueTask<IReadOnlyList<TrainingQuestAvailability>> GetTrainingAvailabilityAsync(CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+
+    [SkippableFact]
+    public async Task Actual_ancient_tutorial_quest_12001_and_peers_enter_companion_quest_mazes_on_interactive_entry()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateContentProvider();
+        var dungeons = provider.GetRequiredService<IDungeonDefinitionSource>();
+        var maps = provider.GetRequiredService<IDungeonMapDefinitionSource>();
+        var quests = provider.GetRequiredService<IQuestDefinitionSource>();
+        var actors = provider.GetRequiredService<IDungeonRoomActorSource>();
+        var rules = new DungeonStructureRuleService(dungeons, maps, quests);
+
+        // Primary sample: DGN 33 + quest 12001 (丽贝卡 APC 26514 in start room 4808, boss map 4812).
+        var kingsRuins = Assert.IsType<DungeonDefinition>(await dungeons.GetAsync(33, default));
+        Assert.True(kingsRuins.Mazes[1].EscapesHell);
+
+        var ordinary33 = await rules.ResolveAsync(33,
+            new DungeonEntryFacts(DungeonDifficulty.Normal, [], [], DungeonEntryIntent.Interactive), seed: 1, default);
+        Assert.NotNull(ordinary33);
+        Assert.Equal(0, ordinary33.MazeIndex);
+        Assert.Equal(4801, ordinary33.StartRoomMapId);
+        Assert.Equal(DungeonRunPurpose.Ordinary, ordinary33.Purpose);
+
+        var quest12001Facts = new DungeonEntryFacts(DungeonDifficulty.Normal, [12001], [], DungeonEntryIntent.Interactive);
+        var quest12001 = await rules.ResolveAsync(33, quest12001Facts, seed: 1, default);
+        Assert.NotNull(quest12001);
+        Assert.Equal(1, quest12001.MazeIndex);
+        Assert.Equal(4808, quest12001.StartRoomMapId);
+        Assert.Equal(DungeonRunPurpose.QuestLinked(12001, DungeonQuestConnectionState.Active), quest12001.Purpose);
+        Assert.Contains(4812, quest12001.Cells[quest12001.BossCell].BossMapCandidates);
+
+        var room4808 = await actors.GetAsync(4808, default);
+        var rebecca = Assert.Single(room4808, apc => apc.Code == 26514);
+        Assert.False(rebecca.IsHostile);
+        Assert.Equal(5, rebecca.ActorType);
+
+        // Cleared, practice, Hell ([escape hell] 1), rechallenge, and Circle 14811 on Interactive stay on maze 0.
+        foreach (var ordinaryFacts in new[]
+        {
+            quest12001Facts with { ActiveQuestIds = [], ClearedQuestIds = [12001] },
+            quest12001Facts with { IsPractice = true },
+            quest12001Facts with { IsHell = true },
+            quest12001Facts with { Intent = DungeonEntryIntent.OrdinaryRechallenge(33) },
+            quest12001Facts with { ActiveQuestIds = [14811] },
+        })
+        {
+            var fallback = await rules.ResolveAsync(33, ordinaryFacts, seed: 1, default);
+            Assert.NotNull(fallback);
+            Assert.Equal(0, fallback.MazeIndex);
+            Assert.Equal(4801, fallback.StartRoomMapId);
+            Assert.Equal(DungeonRunPurpose.Ordinary, fallback.Purpose);
+        }
+
+        // Party > 1 refuses [cant giveup] 1 quest maze on non-Hell Interactive entry.
+        var party33 = await rules.ResolveWithReasonAsync(33, quest12001Facts with { PartyMemberCount = 2 }, seed: 1, default);
+        Assert.Equal(DungeonLayoutResolutionFailure.SoloQuestRequired, party33.Failure);
+
+        // Cycle entry for Circle companion quest 14811 still selects its bound maze.
+        var cycle14811 = await rules.ResolveAsync(33,
+            new DungeonEntryFacts(DungeonDifficulty.Normal, [14811], [], DungeonEntryIntent.Cycle(33, 14811)), seed: 1, default);
+        Assert.NotNull(cycle14811);
+        Assert.Equal(DungeonRunPurposeKind.Cycle, cycle14811.Purpose.Kind);
+        Assert.Equal(14811, cycle14811.Purpose.QuestId);
+
+        // Peer ancient-tutorial companion quests across all 7 dungeons (including Sub-grade 12003).
+        var peers = new (int DungeonId, int QuestId, int ExpectedMaze, int BossMapId, int CompanionApcId, int? CompanionRoomMapId)[]
+        {
+            (1500, 12002, 1, 5213, 56407, 5207),
+            (1500, 12003, 2, 5213, 56407, 5207),
+            (1501, 12004, 3, 6814, 1520, 6808),
+            (1502, 12005, 1, 7115, 26515, 7109),
+            (1504, 12006, 1, 35057, 26516, 13410),
+            (1506, 12007, 1, 35054, 26517, 13411),
+            // DGN 1507 (12027) declares its companion APC 11521 on layered start layer 13413;
+            // maze selection still resolves maze 1 with boss map 35064.
+            (1507, 12027, 1, 35064, 11521, null),
+        };
+        foreach (var peer in peers)
+        {
+            var ordinary = await rules.ResolveAsync(peer.DungeonId,
+                new DungeonEntryFacts(DungeonDifficulty.Normal, [], [], DungeonEntryIntent.Interactive), seed: 1, default);
+            Assert.NotNull(ordinary);
+            Assert.Equal(0, ordinary.MazeIndex);
+            Assert.Equal(DungeonRunPurpose.Ordinary, ordinary.Purpose);
+
+            var linked = await rules.ResolveAsync(peer.DungeonId,
+                new DungeonEntryFacts(DungeonDifficulty.Normal, [peer.QuestId], [], DungeonEntryIntent.Interactive), seed: 1, default);
+            Assert.NotNull(linked);
+            Assert.Equal(peer.ExpectedMaze, linked.MazeIndex);
+            Assert.Equal(DungeonRunPurpose.QuestLinked(peer.QuestId, DungeonQuestConnectionState.Active), linked.Purpose);
+            Assert.Contains(peer.BossMapId, linked.Cells[linked.BossCell].BossMapCandidates);
+
+            var hell = await rules.ResolveAsync(peer.DungeonId,
+                new DungeonEntryFacts(DungeonDifficulty.Normal, [peer.QuestId], [], DungeonEntryIntent.Interactive) { IsHell = true },
+                seed: 1, default);
+            Assert.NotNull(hell);
+            Assert.Equal(0, hell.MazeIndex);
+            Assert.Equal(DungeonRunPurpose.Ordinary, hell.Purpose);
+
+            if (peer.CompanionRoomMapId is { } companionMapId)
+            {
+                var room = await actors.GetAsync(companionMapId, default);
+                Assert.Contains(room, apc => apc.Code == peer.CompanionApcId && !apc.IsHostile && apc.ActorType == 5);
+            }
+        }
+    }
+
     private sealed class MultiDungeonSource(params DungeonDefinition[] definitions) : IDungeonDefinitionSource
     {
         private readonly Dictionary<int, DungeonDefinition> byId = definitions.ToDictionary(d => d.DungeonId);

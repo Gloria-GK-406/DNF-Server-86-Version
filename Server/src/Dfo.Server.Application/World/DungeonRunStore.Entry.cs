@@ -388,7 +388,8 @@ internal sealed partial class DungeonRunStore
             var nextModeState = (DungeonRunModeState?)nextTrapState ?? chaseOutcome;
             if (this.transactions.Current is { } transaction)
             {
-                var cell = aggregate.Cells.GetValueOrDefault(target) ?? aggregate.CreateCell(preparedCell!);
+                var cell = aggregate.Cells.GetValueOrDefault(target)
+                    ?? aggregate.CreateCell(preparedCell!, this.clock.GetUtcNow());
                 var movement = transaction.Enlist(new object(), () => new MoveCommit(this, aggregate, characterId,
                     target, cell, nextModeState, reviveOnLanding));
                 return movement.Preview;
@@ -399,7 +400,7 @@ internal sealed partial class DungeonRunStore
                     return null;
                 aggregate.Cells.Add(
                     target,
-                    aggregate.CreateCell(preparedCell));
+                    aggregate.CreateCell(preparedCell, this.clock.GetUtcNow()));
             }
             CommitMovement(aggregate, target, nextModeState, reviveOnLanding);
             return aggregate.ViewFor(characterId);

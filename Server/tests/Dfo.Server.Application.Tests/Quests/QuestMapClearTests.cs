@@ -248,4 +248,76 @@ public sealed class QuestMapClearTests
         Assert.Null(rule.TargetMapOf(quest with { ObjectiveArguments = [] }));
         Assert.Null(rule.TargetMapOf(quest with { ObjectiveArguments = [map, 0, 0, 1] }));
     }
+
+    [Fact]
+    public async Task Companion_clear_map_rule_identifies_companions_and_does_not_auto_complete_on_map_clear()
+    {
+        var rule = new QuestMapClearRuleService();
+        var companionQuest = Content().Quest with
+        {
+            QuestId = 12001,
+            Grade = QuestGrade.Achievement,
+            ObjectiveTypeCode = "clear map",
+            ObjectiveSubType = 0,
+            ObjectiveArguments = [4812, 26514],
+            InitialTrigger = 1,
+        };
+        var nonCompanionTwoArg = companionQuest with { QuestId = 2300, ObjectiveSubType = -1 };
+        var clear4812 = Clear(DateTimeOffset.UtcNow, map: 4812) with { DungeonId = 33, IsBossRoom = true };
+
+        Assert.Equal(4812, rule.TargetMapOf(companionQuest));
+        Assert.Equal([26514], rule.CompanionApcIdsOf(companionQuest));
+        Assert.True(rule.RequiresCompanionSurvival(companionQuest));
+        Assert.False(rule.Matches(companionQuest, clear4812));
+
+        Assert.Equal(4812, rule.TargetMapOf(nonCompanionTwoArg));
+        Assert.Empty(rule.CompanionApcIdsOf(nonCompanionTwoArg));
+        Assert.False(rule.RequiresCompanionSurvival(nonCompanionTwoArg));
+        Assert.True(rule.Matches(nonCompanionTwoArg, clear4812));
+
+        var content = new OrdinaryQuestEffectTests.Rules { Quest = companionQuest };
+        await using var f = new LearningFixture(configure: s => s.AddSingleton<IQuestContentRuleService>(content));
+        await f.SeedAsync();
+        f.Sql("INSERT INTO character_active_quests VALUES(71,0,12001,1)");
+        await Send(f, clear4812);
+        await Drain(f);
+        // Server-side DungeonMapCleared never auto-completes companion quests: if the companion died
+        // and A21 does not send CMD 0x0021, trigger_value stays 1.
+        Assert.Equal(1, f.Scalar("SELECT trigger_value FROM character_active_quests WHERE quest_id=12001"));
+    }
+
+    [SkippableFact]
+    public async Task Actual_ancient_tutorial_quests_require_companion_survival_while_subtype_minus_one_matches_server_clear()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        await using var f = new LearningFixture(useArchive: true);
+        var content = f.Services.GetRequiredService<IQuestContentRuleService>();
+        var rules = f.Services.GetRequiredService<IQuestMapClearRuleService>();
+
+        var expected = new (int QuestId, int MapId, int ApcId)[]
+        {
+            (12001, 4812, 26514),
+            (12002, 5213, 56407),
+            (12003, 5213, 56407),
+            (12004, 6814, 1520),
+            (12005, 7115, 26515),
+            (12006, 35057, 26516),
+            (12007, 35054, 26517),
+            (12027, 35064, 11521),
+        };
+        foreach (var (questId, mapId, apcId) in expected)
+        {
+            var quest = Assert.IsType<QuestDefinition>(await content.FindAsync(questId, default));
+            Assert.Equal(mapId, rules.TargetMapOf(quest));
+            Assert.Equal([apcId], rules.CompanionApcIdsOf(quest));
+            Assert.True(rules.RequiresCompanionSurvival(quest));
+            Assert.False(rules.Matches(quest, Clear(DateTimeOffset.UtcNow, map: mapId)));
+        }
+
+        var quest2300 = Assert.IsType<QuestDefinition>(await content.FindAsync(2300, default));
+        Assert.Equal(55711, rules.TargetMapOf(quest2300));
+        Assert.Empty(rules.CompanionApcIdsOf(quest2300));
+        Assert.False(rules.RequiresCompanionSurvival(quest2300));
+        Assert.True(rules.Matches(quest2300, Clear(DateTimeOffset.UtcNow, map: 55711)));
+    }
 }
