@@ -34,6 +34,7 @@ internal sealed class PvfItemCatalogSource(PvfArchiveProvider provider,
         lock (gate)
         {
             LoadPaths();
+            jobs ??= PvfJobSkillVocabulary.LoadJobs(provider.Archive);
             return ValueTask.FromResult(paths!.Count);
         }
     }
