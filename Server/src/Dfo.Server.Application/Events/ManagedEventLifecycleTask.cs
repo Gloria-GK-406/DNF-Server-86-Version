@@ -1,8 +1,6 @@
 using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Abstractions.Scheduling;
-using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Application.Commands;
-using Dfo.Server.Application.DomainEvents;
 using Dfo.Server.Application.Scheduling;
 
 namespace Dfo.Server.Application.Events;
@@ -31,20 +29,8 @@ internal sealed class ManagedEventLifecycleTask(IManagedEventLifecycleDomainServ
         var now = clock.GetUtcNow();
         foreach (var id in lifecycle.EventIds)
         {
-            Exception? actionFailure = null;
-            var result = await units.WriteResultAsync(execution, new("managed-event.scheduled-reconciliation", []), async (unit, token) =>
-            {
-                try { return await lifecycle.ReconcileAsync(id, now, token).ConfigureAwait(false); }
-                catch (Exception error) when (error is not OperationCanceledException
-                    && !TransactionOutcomeUncertainException.Contains(error) && !DomainEventScopeCleanupException.Contains(error))
-                {
-                    execution.DemandRequest();
-                    unit.RequireRollback(error);
-                    actionFailure = error;
-                    return false;
-                }
-            }, ct).ConfigureAwait(false);
-            var failure = result is CommandWriteResult<bool>.CommitRolledBack rolledBack ? rolledBack.Cause : actionFailure;
+            var failure = await units.AttemptAsync(execution, new("managed-event.scheduled-reconciliation", []),
+                token => lifecycle.ReconcileAsync(id, now, token), ct).ConfigureAwait(false);
             if (failure is not null) failures.Add(failure);
         }
         return ScheduledTaskBusinessResult.Handled(execution, "Managed event reconciliation failed for some events.", failures);
