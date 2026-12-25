@@ -5,6 +5,7 @@ using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Application.Tests.Inventory;
 
+[Trait("Category", "Unit")]
 public sealed class ItemCatalogGroupingTests
 {
     [Fact]
@@ -76,14 +77,61 @@ public sealed class ItemCatalogGroupingTests
         Assert.Equal([2540029, 2540999], page.Items[4].GroupItemIds);
     }
 
+    [Fact]
+    public async Task Grouped_search_keeps_items_without_jobs_apart_from_same_name_items_with_jobs()
+    {
+        var rules = new Entries(
+            new(1, "白金徽章", "other", null, 1, 6),
+            new(2, "白金徽章", "other", null, 1, 6, Jobs: ["格斗家（男）"]),
+            new(3, "白金徽章", "other", null, 1, 6, Jobs: []));
+
+        var page = await new ItemCatalogDomainService(rules, []).SearchAsync(new(PageSize: 10, GroupByName: true), null, default);
+
+        Assert.Equal(2, page.Items.Count);
+        Assert.Equal([1, 3], page.Items[0].GroupItemIds);
+        Assert.Equal([2], page.Items[1].GroupItemIds);
+    }
+
+    [Fact]
+    public async Task Grouped_search_drops_refused_members_before_it_picks_representatives_and_pages()
+    {
+        var rules = new Entries(
+            new(1, "同名", "quest", null, null, null),
+            new(2, "同名", "quest", null, null, null),
+            new(3, "全部不可发", "quest", null, null, null),
+            new(4, "同名", "quest", null, null, null),
+            new(5, "另一个", "quest", null, null, null));
+        var catalog = new ItemCatalogDomainService(rules, [new Refusing(1, 3)]);
+
+        var first = await catalog.SearchAsync(new(PageSize: 1, GroupByName: true), Refusing.Key, default);
+        var second = await catalog.SearchAsync(new(PageSize: 1, Page: 2, GroupByName: true), Refusing.Key, default);
+
+        Assert.Equal([2, 4], Assert.Single(first.Items).GroupItemIds);
+        Assert.Equal(2, first.Items[0].ItemId);
+        Assert.True(first.HasMore);
+        Assert.Equal([5], Assert.Single(second.Items).GroupItemIds);
+        Assert.False(second.HasMore);
+    }
+
+    private sealed class Refusing(params int[] refused) : IItemCatalogSelectionRuleService
+    {
+        public const string Key = "test";
+        public string SelectionKey => Key;
+        public bool Allows(ItemCatalogDefinition definition) => !refused.Contains(definition.Entry.ItemId);
+    }
+
     private sealed class Entries(params ItemCatalogEntry[] entries) : IItemCatalogRuleService
     {
         public ValueTask<IReadOnlyList<ItemCatalogEntry>> CandidatesAsync(ItemCatalogFilter filter, CancellationToken ct) =>
             ValueTask.FromResult<IReadOnlyList<ItemCatalogEntry>>(entries);
-        public ValueTask<ItemCatalogDefinition> DefinitionAsync(int itemId, CancellationToken ct) =>
-            throw new NotSupportedException();
+        public ValueTask<ItemCatalogDefinition> DefinitionAsync(int itemId, CancellationToken ct)
+        {
+            var placement = new ItemPlacement(2, 1000, new(BusinessInventorySpace.Consumable, 0, 47));
+            return ValueTask.FromResult(new ItemCatalogDefinition(entries.Single(entry => entry.ItemId == itemId),
+                new(itemId, placement, 0, false, [], null, true), placement));
+        }
         public ValueTask<ItemCatalogDetails> DetailsAsync(ItemCatalogDefinition definition, CancellationToken ct) =>
-            throw new NotSupportedException();
+            ValueTask.FromResult(new ItemCatalogDetails(definition.Entry, "stackable", false, 0, null, 1000));
         public ValueTask<string?> ItemNameAsync(int itemId, CancellationToken ct) =>
             ValueTask.FromResult(entries.FirstOrDefault(entry => entry.ItemId == itemId)?.Name);
     }
