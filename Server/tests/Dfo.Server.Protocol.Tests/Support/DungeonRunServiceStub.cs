@@ -22,9 +22,6 @@ internal abstract class DungeonRunServiceStub : IDungeonRunDomainService
 
     public virtual DungeonRunState? Find(DungeonRunId runId) => null;
 
-    public virtual DungeonRunState? TryMoveByLostLandItem(CharacterId character, DungeonRunId run, long version,
-        MazeCell target, DungeonCellSeed? preparedCell) => throw new NotSupportedException();
-
     public virtual DungeonEntryChange PreparePartyEntry(
         IReadOnlyList<DungeonRunParticipant> participants,
         DungeonLayout layout,
@@ -79,7 +76,8 @@ internal abstract class DungeonRunServiceStub : IDungeonRunDomainService
         DungeonRunId expectedRunId,
         long expectedRoomVersion,
         MazeCell target,
-        DungeonCellSeed? preparedCell) =>
+        DungeonCellSeed? preparedCell,
+        DungeonMoveCause cause = DungeonMoveCause.Door) =>
         TryMove(characterId, expectedRunId, expectedRoomVersion, target);
 
     public virtual bool StageDynamicCell(DungeonRunId runId, long roomVersion, long cellRevision,

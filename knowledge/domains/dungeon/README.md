@@ -47,6 +47,7 @@ code_roots:
   - Server/src/Dfo.Server.Application/World/DungeonDifficultyRuleService.cs
   - Server/src/Dfo.Server.Application/World/DungeonStructureRuleService.cs
   - Server/src/Dfo.Server.Application/World/DungeonVisitDomainService.cs
+  - Server/src/Dfo.Server.Application/World/DungeonMoveRuleService.cs
   - Server/src/Dfo.Server.Application/World/TransactionalDungeonVisitDomainService.cs
   - Server/src/Dfo.Server.Application/World/DungeonCellFactory.cs
   - Server/src/Dfo.Server.Application/World/DungeonRunStore.cs
@@ -81,7 +82,7 @@ evidence:
   - eacd6d279731:Document/下一个地下城按钮待实现-20260922.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/OrdinaryDungeonRechallenge-Deployment-20261020.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/NextRoundDeployment-20261020.md
-updated: 2026-12-20
+updated: 2026-12-25
 ---
 
 # 地下城与副本域总览
@@ -143,6 +144,30 @@ PVF 档案中不存在统一的 `[dungeon type]` 枚举（仅少数特例家族�
 4. 同一 MAP 被多格复用时，Actor 序号基数混入 Cell 坐标以降低跨房号段碰撞。
 5. 清房判据：`DungeonCellActorState.BlocksClear` 基于敌对属性 `IsHostile`（涵盖普通怪与敌对 APC，排除友方/中立/未触发深渊模板）。普通房需清空全部阻塞敌人；Boss 房最后一个敌对 Boss（普通 Boss 类型 3 或 APC Boss 类型 8）死亡时自动清理剩余非 Boss 敌人（不发经验与掉落）。Boss 房不可向普通相邻房退出。
 6. 迷宫初生载具：`PvfDungeonDefinitionSource` 解析所有迷宫的 `[randomized object creation]`，按 `monster/monster.lst` 中模板的 `[monster object type] = [ridable object]` 识别无 `[object type]` 的中立载具组（支持同组多模板，如 164 树精繁殖地多尼尔 `69000`–`69003`、88 根特北门 AT-5T `61235`、4109 战舰甲板 `110021`）。仅当 `[select]` 等于组内对象总数时冻结进 `MazeDefinition.InitialObjectSpawns`（`Team=200, SpawnMode=0, Regenerate=false`），于该格首次进入时经 `NOTI 0x001D` 对象段下发；`[select]` 小于对象总数的随机抽取载具组（如 3032/3033）暂不下发并记 warning 日志；非载具及 `passive object` 组保持忽略（暗精灵遗迹等由专属内容源处理）。
+
+### 2.4 换房的决定位置（`DungeonMoveRuleService`）
+
+一次换房由三种来源触发（`DungeonMoveCause`：走门、遗忘之地道具、海上追击结果），依次经过两段，两段向同一条 `DungeonMoveRule` 取答案：
+
+- **准备**（`DungeonVisitDomainService`，锁外）：先挡下明显不成立的请求，再选图、算疲劳、建房。
+- **提交**（`EntryService.TryMove`，持局锁）：按最新状态重新判定，是唯一的权威结论；处于领域事务时，提交前再核对局、房间版本、玩法状态、队长与队员。拒绝不改变局内任何状态，日志记录原因。
+
+所有玩法共用的检查留在这两处：队长、局与房间版本、领奖或死亡占用、条件通关、传送与相邻、门连通、房间机关、预制房间，以及由 `[boss room entrance]` 数据声明、不属于某个玩法的限时条件。各玩法自己的决定只写在规则里：
+
+| 玩法 | 目标格 | 通行条件 | 玩法状态 |
+|---|---|---|---|
+| 普通及未列出的玩法 | 请求的格 | 相邻且门连通，或迷宫声明的传送 | 不变 |
+| 遗忘之地 | 请求的格；道具指定的格 | 走门只要求连通、不要求相邻；道具不看门，但目标须有地图；探索到时后拒绝 | 不变 |
+| 赫拉斯试炼 | `HerasTrialPlan.ResolveMove` 把出口换成机关目标 | 未清房或无对应机关时拒绝；机关目标不相连时直接送达 | 消耗机关并写入增益 |
+| 海上追击 | 请求的格；结果对应的成功格或失败格 | 开场房只接受结果，且队长已加载；隐藏首领传送要求当前房未清、目标未到访、队长已加载 | 写入开场结果，并按计划复活队员 |
+| 哥特派对（`GothicParty`） | 请求的格 | 当前房已清且只能前进 | 不变 |
+| 勇士酷跑（`YundyRun`） | — | 单轨，一律拒绝 | — |
+| 莫罗实验室（`MoroLaboratory`） | 请求的格 | 当前房已清且不是防守房 | 不变 |
+| 藏宝地（`SealedTreasure`）、圆桌、三国 | 请求的格 | 对应守关怪已击杀 | 不变 |
+| 超级战舰（`BattleshipGracia`）、克洛诺斯 | 请求的格 | 仅在准备段检查：超级战舰进首领房须先毁掉遮蔽装置，克洛诺斯须当前房已清 | 不变 |
+
+- 新增特殊换房只改 `DungeonMoveRuleService.cs`：写一条规则并在 `RuleFor` 登记（穷举 `DungeonRunKind`，漏写无法编译）；由走门以外的请求触发时，再加一个 `DungeonMoveCause`。
+- 规则各成员的调用时机写在 `DungeonMoveRule` 的注释里；时机决定多个条件同时不满足时报告哪一个原因，不得随意挪动。
 
 ---
 

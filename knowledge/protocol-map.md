@@ -366,6 +366,7 @@
 | `NOTI-0x01F7` | [NOTI-0x01F7.md](../protocol/game/server-to-client/NOTI-0x01F7.md) | [契约系统总览](domains/contracts/README.md), [黑钻特权专项规格](domains/contracts/black-diamond.md), [公会、结婚婚房与社交](domains/guild-social/README.md), [商城系统总览](domains/shop/README.md) |
 | `NOTI-0x01F9` | [NOTI-0x01F9.md](../protocol/game/server-to-client/NOTI-0x01F9.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `NOTI-0x01FA` | [NOTI-0x01FA.md](../protocol/game/server-to-client/NOTI-0x01FA.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
+| `0x01FB` | [0x01FB.md](../protocol/game/client-to-server/0x01FB.md) | [任务系统总览](domains/quest/README.md) |
 | `NOTI-0x01FB` | [NOTI-0x01FB.md](../protocol/game/server-to-client/NOTI-0x01FB.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `0x01FD` | [0x01FD.md](../protocol/game/client-to-server/0x01FD.md) | [角色、经验、技能与外观总览](domains/character/README.md), [技能树、SP/TP 账本、洗点与转职觉醒](domains/character/skills-and-progression.md) |
 | `0x01FE` | [0x01FE.md](../protocol/game/client-to-server/0x01FE.md) | [成就、称号簿与角色外围成长专题](domains/character/achievements-and-adventure.md) |
@@ -389,6 +390,7 @@
 | `0x020F` | [0x020F.md](../protocol/game/client-to-server/0x020F.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `NOTI-0x020F` | [NOTI-0x020F.md](../protocol/game/server-to-client/NOTI-0x020F.md) | [装备合成、卡片升级与衍生道具玩法](domains/inventory/synthesis-and-cards.md) |
 | `0x0210` | [0x0210.md](../protocol/game/client-to-server/0x0210.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
+| `0x0211` | [0x0211.md](../protocol/game/client-to-server/0x0211.md) | [扩展特殊地下城与专题玩法](domains/dungeon/extended-dungeons.md) |
 | `NOTI-0x0216` | [NOTI-0x0216.md](../protocol/game/server-to-client/NOTI-0x0216.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
 | `0x0218` | [0x0218.md](../protocol/game/client-to-server/0x0218.md) | [契约系统总览](domains/contracts/README.md), [商城系统总览](domains/shop/README.md) |
 | `NOTI-0x021B` | [NOTI-0x021B.md](../protocol/game/server-to-client/NOTI-0x021B.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
