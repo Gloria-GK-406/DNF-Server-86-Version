@@ -202,6 +202,47 @@ public sealed class DomainTransactionTests
         Assert.DoesNotContain(log, x => x.StartsWith("prepare:", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// A callee that aborts the caller's transaction has already done what the caller then asks for; the caller's
+    /// own cause must not be replaced by a complaint about that. Committing stays refused either way.
+    /// </summary>
+    [Fact]
+    public async Task Requiring_the_rollback_an_action_abort_confirmed_is_already_satisfied()
+    {
+        var tx = new DomainTransaction();
+        var participant = Enlist(tx, [], "durable", true);
+        await tx.AbortActionAsync(new IOException("letter refused"));
+        Assert.True(participant.RolledBack);
+        Assert.False(tx.IsRollbackOnly);
+
+        tx.RequireRollback();
+        Assert.True(tx.IsRollbackOnly);
+        Assert.Equal(DomainTransactionCompletion.ConfirmedRollback, tx.Completion);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await tx.CommitAsync(default));
+        Assert.False(participant.Applied);
+    }
+
+    [Theory]
+    [InlineData("committed")]
+    [InlineData("rolled-back")]
+    [InlineData("uncertain-abort")]
+    public async Task Requiring_a_rollback_after_any_other_settlement_is_refused(string settlement)
+    {
+        var tx = new DomainTransaction();
+        var participant = Enlist(tx, [], "durable", true);
+        switch (settlement)
+        {
+            case "committed": await tx.CommitAsync(default); break;
+            case "rolled-back": await tx.RollbackAsync(); break;
+            default:
+                participant.RollbackFailure = new IOException("rollback");
+                await Assert.ThrowsAsync<TransactionOutcomeUncertainException>(async () => await tx.AbortActionAsync(new IOException("letter refused")));
+                break;
+        }
+        Assert.Throws<InvalidOperationException>(tx.RequireRollback);
+        Assert.False(tx.IsRollbackOnly);
+    }
+
     private static RecordingParticipant Enlist(
         DomainTransaction transaction,
         List<string> log,

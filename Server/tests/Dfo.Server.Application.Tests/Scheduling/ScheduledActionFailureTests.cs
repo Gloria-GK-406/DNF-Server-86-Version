@@ -17,6 +17,7 @@ using Dfo.Server.Application.Events;
 using Dfo.Server.Application.Inventory;
 using Dfo.Server.Application.PrivateStore;
 using Dfo.Server.Application.Scheduling;
+using Dfo.Server.Application.Transactions;
 using Dfo.Server.Data.World;
 using Dfo.Server.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,8 +50,8 @@ public sealed class ScheduledActionFailureTests
         [Store] = ("Private store return failed.", 1, false, null),
     };
 
-    public static TheoryData<string, string> Isolated => Cross(Tasks.Keys, ["action", "commit"]);
-    public static TheoryData<string, string> Escaping => Cross(Tasks.Keys, ["cancelled", "uncertain", "uncertain-nested", "uncertain-commit"]);
+    public static TheoryData<string, string> Isolated => Cross(Tasks.Keys, ["action", "commit", "aborted"]);
+    public static TheoryData<string, string> Escaping => Cross(Tasks.Keys, ["cancelled", "uncertain", "uncertain-nested", "uncertain-commit", "uncertain-abort"]);
     public static TheoryData<string, string> EscapingCleanup => Cross(Tasks.Keys, ["cleanup", "cleanup-nested"]);
     public static TheoryData<string> SessionTasks => [.. Tasks.Where(x => x.Value.PerSession).Select(x => x.Key)];
 
@@ -240,6 +241,9 @@ public sealed class ScheduledActionFailureTests
             if (mode is "healthy" or "commit" or "uncertain-commit") return result;
             if (mode == "cancelled") await stopping.CancelAsync();
             if (LeavesDuringAction) inWorld.Remove(Session(1));
+            // As the mailbox does: the callee rolls the unit back itself before it reports the failure.
+            if (mode == "uncertain-abort") transaction.Enlist(Cause, () => new BrokenRollback());
+            if (mode is "aborted" or "uncertain-abort") await ((DomainTransaction)transaction).AbortActionAsync(Cause);
             throw Cause;
         }
 
@@ -273,6 +277,15 @@ public sealed class ScheduledActionFailureTests
                 return ValueTask.FromException(cause);
             }
             public ValueTask RollbackAsync(CancellationToken ct) => ValueTask.CompletedTask;
+        }
+
+        /// <summary>A participant that cannot confirm its rollback.</summary>
+        private sealed class BrokenRollback : ITransactionParticipant
+        {
+            public bool CommitCanFail => false;
+            public ValueTask PrepareAsync(CancellationToken ct) => ValueTask.CompletedTask;
+            public ValueTask CommitAsync(CancellationToken ct) => ValueTask.CompletedTask;
+            public ValueTask RollbackAsync(CancellationToken ct) => ValueTask.FromException(new IOException("rollback"));
         }
 
         /// <summary>A participant that fails the commit it declared could not fail, leaving the outcome unknown.</summary>

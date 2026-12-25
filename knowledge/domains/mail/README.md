@@ -179,7 +179,7 @@ updated: 2026-12-13
 ## 6. 并发事务、出站帧序与客户端邮箱忙碌边界
 
 ### 6.1 事务与并发防重
-- **外层事务强制加入**：`MailboxDomainService.RunAsync` 要求调用方已开启 `DomainTransaction`，绝不私自提交；协议命令层（`GameMailboxCommandHandler`）采用 `WriteSelfSettledResultAsync` 自结算模式，任何业务拒绝或异常均触发整单回滚。
+- **外层事务强制加入**：`MailboxDomainService.RunAsync` 要求调用方已开启 `DomainTransaction`，绝不私自提交；协议命令层（`GameMailboxCommandHandler`）采用 `WriteSelfSettledResultAsync` 自结算模式，任何业务拒绝或异常均触发整单回滚。普通工作单元里邮件失败时服务会先中止调用方事务再抛出原始异常；调用方照常 `RequireRollback(cause)` 即可，不要在捕获后继续写入。
 - **SQLite 写入资格前置**：所有写操作先执行 `AcquireWriteAsync`（空条件 `UPDATE` 提升事务为写锁），再读取余额、背包与附件状态，避免 deferred 事务读后升级引发并发竞态。
 - **幂等防重领**：金钱/代币券领取以条件更新（`claimed_flag = 0 → 1`）加受影响行数校验防重；物品领取由托管会话条件更新与事务提交校验保障，不依赖客户端 `seq` 作为资产幂等依据。
 
