@@ -119,7 +119,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-disjoint-contextValue-client-investigation.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/JP86-消耗品CD全链路分析与重构方案-20261128.md
   - E:/Project/DNF/Document/tasks/expert-jobs/DomainDesign.md
-updated: 2026-12-13
+updated: 2026-12-25
 ---
 
 # 背包与物品总览
@@ -184,6 +184,7 @@ updated: 2026-12-13
 ### 3. 容器准入与默认/易失绑定
 
 - **Flag 准入（`ItemAdmissionRule`）**：每个业务空间通过 `ItemContainerAdmission.For(space)` 暴露只读三掩码规则——`Allowed`（物品全部标志必须落入允许集）、`All`（必须具备全部指定标志）、`Any`（至少具备其一）。物品自身为 `None` 或 `default(ItemAdmissionRule)` 一律拒绝。例如塔快捷栏 `TowerQuickSlot` 为 `Allowed = Tower | Consumable | Material`、`All = Tower`、`Any = Consumable | Material`，确保塔物品不会流入普通背包。
+- **新发装备耐久**：GM 角色初始化等按模板发放的普通装备由 `BusinessItemContainer.AddAsync` 使用 PVF 根级 `[durability]`，未声明时为 0。地面拾取以掉落实例的耐久为准。已有装备的 0 耐久可能来自正常磨损，读取或移动时不自动补满。
 - **容器绑定**：`IsDefault` 标记默认绑定（每类型至多一个且不可移除），`IsPersistent` 独立描述存储生命周期。选角时显式注册空的内存类型 29 容器（`TowerQuickSlot`），进死亡塔替换为本局 6 格、退塔/断线换回空容器；`Main` 与 `SharedMaterial` 不切换。离线发放显式走 `GetPersistentStore` / `IItemGrantDomainService.GrantAllPersistentAsync`。
 
 ### 4. 物品期限与过期清理（`ItemLifetime`）

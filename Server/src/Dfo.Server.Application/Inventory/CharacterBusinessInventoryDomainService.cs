@@ -251,6 +251,7 @@ internal sealed class BusinessItemContainer(BusinessInventorySpace space, IItemC
         var snapshot = new ItemSnapshot
         {
             ItemId = itemId, Count = 1, Type = placement.Traits, IsPile = isPile, LegacyKind = placement.ItemKind,
+            Durability = placement.EquipmentDurability,
         };
         if (placement.WorldClass == ItemWorldClass.Creature)
         {
