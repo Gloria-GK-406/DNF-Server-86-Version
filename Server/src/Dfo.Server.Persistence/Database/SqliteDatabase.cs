@@ -257,7 +257,7 @@ internal sealed class SqliteDatabase : IDisposable, IAsyncDisposable
     /// <remarks>Use cases on the executor commit into the ledger's open batch, which reaches other
     /// connections only when the batch does; see <see cref="SqliteLedger"/>.</remarks>
     public ValueTask WaitCommittedAsync(CancellationToken cancellationToken) =>
-        this.resident?.Ledger.WhenVisible() is { IsCompleted: false } pending
+        this.resident?.Ledger.WhenVisible() is { IsCompletedSuccessfully: false } pending
             ? new ValueTask(pending.WaitAsync(cancellationToken))
             : ValueTask.CompletedTask;
 

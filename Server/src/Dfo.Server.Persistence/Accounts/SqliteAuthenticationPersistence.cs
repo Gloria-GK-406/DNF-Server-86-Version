@@ -1,4 +1,5 @@
 using Dfo.Server.Abstractions.Authentication;
+using Dfo.Server.Abstractions.Execution;
 using Dfo.Server.Data.Accounts;
 using Dfo.Server.Persistence.Database;
 
@@ -11,8 +12,15 @@ internal sealed class SqliteAuthenticationPersistence(SqliteDatabase database, T
     // replacement. Runtime login sessions are intentionally not stored in this database.
     public async ValueTask AcquireWriteIntentAsync(CancellationToken cancellationToken) =>
         _ = await database.ExecuteAsync("UPDATE accounts SET m_id=m_id WHERE 0;", _ => { }, cancellationToken);
-    public ValueTask<AccountRecord?> FindAsync(string loginId, CancellationToken cancellationToken) =>
-        new SqliteAccountTable(database).FindByLoginIdAsync(loginId, cancellationToken);
+    public async ValueTask<AccountRecord?> FindAsync(string loginId, CancellationToken cancellationToken)
+    {
+        // Registration and rehash can be acknowledged while their batch is still open.
+        // The login CMD already sees that batch and must never wait for its own commit.
+        if (!GameplayJob.IsOnExecutor)
+            await database.WaitCommittedAsync(cancellationToken).ConfigureAwait(false);
+        return await new SqliteAccountTable(database).FindByLoginIdAsync(loginId, cancellationToken).ConfigureAwait(false);
+    }
+
     public async ValueTask<AccountId?> TryCreateAsync(string loginId, string passwordRecord, CancellationToken cancellationToken) =>
         (await database.WriteReturningAsync(
             "INSERT INTO accounts(m_id,password_hash,created_at) VALUES(@login,@record,datetime(@now,'unixepoch')) ON CONFLICT(m_id) DO NOTHING RETURNING account_id;",

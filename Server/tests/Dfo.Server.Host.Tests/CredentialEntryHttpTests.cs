@@ -20,6 +20,37 @@ namespace Dfo.Server.Host.Tests;
 public sealed class CredentialEntryHttpTests
 {
     [Fact]
+    public async Task ConcurrentRegistrationsAreImmediatelyVisibleToGateAndPlayerLogin()
+    {
+        var launcher = LauncherHost.Create();
+        launcher.Settings["Database:ResidentConnections"] = "true";
+        await using var host = await GmTestHost.StartAsync(directory: launcher.Directory, configuration: launcher.Settings,
+            configureServices: services => services.AddSingleton<IPasswordCredentialRuleService>(
+                new Dfo.Server.Application.Authentication.PasswordCredentialService(100)));
+        await PlayerPortalTestSupport.SetPortalAsync(host);
+        using var http = launcher.Client();
+        const string password = PlayerPortalTestSupport.Password;
+        for (var round = 0; round < 10; round++)
+        {
+            await Task.WhenAll(Enumerable.Range(round * 10, 10).Select(async index =>
+            {
+                using var player = new PlayerPortalTestSupport.PlayerClient(host);
+                var csrf = await player.CsrfAsync();
+                var loginId = $"fresh-{index}";
+                var credentials = new { loginId, password };
+                using var registration = await http.PostAsJsonAsync(GateProbe.Register, credentials);
+                Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
+                var gate = http.PostAsJsonAsync(GateProbe.Login, credentials);
+                var portal = player.LoginAsync(loginId, password, csrf);
+                using var gateResponse = await gate;
+                using var portalResponse = await portal;
+                Assert.Equal(HttpStatusCode.OK, gateResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, portalResponse.StatusCode);
+            }));
+        }
+    }
+
+    [Fact]
     public async Task Password_hashing_runs_off_the_executor_and_credential_writes_run_as_http_and_gm_cmds()
     {
         var passwords = new GameplayCallLog();

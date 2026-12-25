@@ -261,6 +261,7 @@ internal sealed class SqliteLedger : IDisposable
             }
         }
         // Closing rolls back a batch that could not be committed, as a crash would have.
+        Interlocked.Exchange(ref this.visible, null)?.TrySetCanceled();
         this.batch = null;
         this.queryOnly = false;
         lock (this.logLock)
