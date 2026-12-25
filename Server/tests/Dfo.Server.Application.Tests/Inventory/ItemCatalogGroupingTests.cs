@@ -113,6 +113,30 @@ public sealed class ItemCatalogGroupingTests
         Assert.False(second.HasMore);
     }
 
+    [Fact]
+    public async Task Item_details_carry_the_judgement_a_grouped_search_rows_by()
+    {
+        ItemCatalogEntry[] entries =
+        [
+            new(1, "闪电之舞", "other", null, 1, 6, Jobs: ["格斗家（女）", "格斗家（男）"]),
+            new(2, "闪电之舞", "other", null, 1, 6, Jobs: ["格斗家（男）", "格斗家（女）"]),
+            new(3, "闪电之舞", "other", null, 1, 6, Jobs: ["格斗家（男）"]),
+            new(4, "闪电之舞", "other", null, 1, 6),
+            new(5, "闪电之舞", "other", null, 1, 6, Jobs: []),
+            new(6, "另一个", "other", null, 1, 6),
+        ];
+        var catalog = new ItemCatalogDomainService(new Entries(entries), []);
+
+        var page = await catalog.SearchAsync(new(PageSize: 10, GroupByName: true), null, default);
+        var keys = new Dictionary<int, string?>();
+        foreach (var entry in entries) keys.Add(entry.ItemId, (await catalog.ItemAsync(entry.ItemId, null, default)).GroupKey);
+
+        Assert.DoesNotContain(null, keys.Values);
+        Assert.Equal(4, page.Items.Count);
+        foreach (var row in page.Items)
+            Assert.Equal(row.GroupItemIds, keys.Where(pair => pair.Value == keys[row.ItemId]).Select(pair => pair.Key));
+    }
+
     private sealed class Refusing(params int[] refused) : IItemCatalogSelectionRuleService
     {
         public const string Key = "test";

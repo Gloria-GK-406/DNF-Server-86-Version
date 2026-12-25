@@ -108,16 +108,16 @@ export function PlayerPortalAdminView({ onExpired, onDenied }: Access) {
   };
   const ruleOf = (itemId: number) => settings?.itemPolicy.overrides.find(rule => rule.itemId === itemId);
   // The archive ships many equivalent variants under one display name (e.g. quest-clear coupons). The rule
-  // editor shows equivalent variants as one row while keeping distinct job-specific templates (such as
-  // gender-paired platinum emblems) separate.
+  // editor shows equivalent variants as one row. Which variants are equivalent is the catalog service's call,
+  // the same one its grouped search makes; an item whose details are missing stands alone.
   const ruleGroups = (() => {
     if (!settings) return [];
     const groups = new Map<string, { key: string; name: string; jobs: string[] | null; rules: PlayerItemRule[] }>();
     for (const rule of settings.itemPolicy.overrides) {
-      const item = itemDetails.details[rule.itemId]?.item;
+      const details = itemDetails.details[rule.itemId]; const item = details?.item;
       const name = item?.name ?? `#${rule.itemId}`;
       const jobs = item?.jobs?.length ? item.jobs : null;
-      const key = jobs ? `${name}\0${[...jobs].sort().join('\0')}` : name;
+      const key = details?.groupKey ?? `#${rule.itemId}`;
       const existing = groups.get(key);
       if (existing) existing.rules.push(rule);
       else groups.set(key, { key, name, jobs, rules: [rule] });

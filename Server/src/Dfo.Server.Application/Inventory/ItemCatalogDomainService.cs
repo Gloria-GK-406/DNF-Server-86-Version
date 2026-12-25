@@ -60,6 +60,10 @@ internal sealed class ItemCatalogDomainService(IItemCatalogRuleService rules,
         return new(rows, filter.Page, filter.PageSize, skip + rows.Length < order.Count);
     }
 
+    /// <summary>
+    /// The one judgement of which items are the same to an operator: a grouped search rows items by it, and an item's
+    /// details carry it so the rule editor groups the rules it already has without judging again.
+    /// </summary>
     private static string GroupKey(ItemCatalogEntry entry) =>
         entry.Jobs is { Count: > 0 }
             ? entry.Name + "\0" + string.Join("\0", entry.Jobs.Order(StringComparer.Ordinal))
@@ -83,7 +87,7 @@ internal sealed class ItemCatalogDomainService(IItemCatalogRuleService rules,
         var policy = Selection(selectionKey); var definition = await rules.DefinitionAsync(itemId, ct);
         if (policy is not null && !policy.Allows(definition) || allow is not null && !allow(definition))
             throw new ArgumentException("此物品不支持当前用途。");
-        return await rules.DetailsAsync(definition, ct);
+        return await rules.DetailsAsync(definition, ct) with { GroupKey = GroupKey(definition.Entry) };
     }
 
     public ValueTask<string?> ItemNameAsync(int itemId, CancellationToken ct) => rules.ItemNameAsync(itemId, ct);

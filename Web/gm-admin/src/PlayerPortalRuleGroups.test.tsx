@@ -51,19 +51,27 @@ const rows = () => [...document.querySelectorAll<HTMLElement>('.rule-row')];
 async function search() { fireEvent.change(screen.getByLabelText('物品搜索'), { target: { value: '完成券' } }); return screen.findByRole('button', { name: '允许物品 3' }); }
 
 describe('单物品规则的同名分组', () => {
-  it('从搜索添加、改上限、移除作用于同一组编号，其他规则不变', async () => {
+  // 添加、改上限、移除三个用例用同一组候选（3、4、5）和同一条旁观规则（9），核对作用的编号一致。
+  it('从搜索添加作用于整组编号，其他规则不变', async () => {
     await open([rule(9, false, 7)]);
     fireEvent.click(await search());
     await waitFor(() => expect(saved()).toHaveLength(1));
     expect(saved()[0]).toEqual([rule(3), rule(4), rule(5), rule(9, false, 7)]);
     expect(await screen.findByText('（同名 3 件）')).toBeTruthy();
+  });
+  it('改上限作用于搜索添加的同一组编号，其他规则不变', async () => {
+    await open([rule(3), rule(4), rule(5), rule(9, false, 7)]);
+    expect(await screen.findByText('（同名 3 件）')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('单次上限 3'), { target: { value: '25' } });
-    await waitFor(() => expect(saved()).toHaveLength(2));
-    expect(saved()[1]).toEqual([rule(3, true, 25), rule(4, true, 25), rule(5, true, 25), rule(9, false, 7)]);
-    await waitFor(() => expect((screen.getByRole('button', { name: '移除物品规则 3' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]).toEqual([rule(3, true, 25), rule(4, true, 25), rule(5, true, 25), rule(9, false, 7)]);
+  });
+  it('移除作用于搜索添加的同一组编号，其他规则不变', async () => {
+    await open([rule(3), rule(4), rule(5), rule(9, false, 7)]);
+    expect(await screen.findByText('（同名 3 件）')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '移除物品规则 3' }));
-    await waitFor(() => expect(saved()).toHaveLength(3));
-    expect(saved()[2]).toEqual([rule(9, false, 7)]);
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]).toEqual([rule(9, false, 7)]);
   });
   it('编辑已有规则只改已配置的成员，未配置的同名编号不加入', async () => {
     await open([rule(3), rule(5)]);
@@ -97,6 +105,17 @@ describe('单物品规则的同名分组', () => {
     fireEvent.click(screen.getByRole('button', { name: '移除物品规则 11' }));
     await waitFor(() => expect(saved()).toHaveLength(1));
     expect(saved()[0]).toEqual([rule(13), rule(14)]);
+  });
+  it('服务端新增同名区分条件时，页面不需要知道条件本身，添加与展示都跟随服务端的分组', async () => {
+    // 名称与职业完全相同，只有分组键不同，相当于服务端多了一种区分条件。
+    items = { 3: ticket, 4: ticket, 5: { ...ticket, groupKey: 'ticket-variant' } };
+    await open([rule(3, true, 9), rule(5, false)]);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    fireEvent.click(await search());
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]).toEqual([rule(3, true, 9), rule(4), rule(5, false)]);
+    expect(await screen.findByText('（同名 2 件）')).toBeTruthy();
+    expect(rows()).toHaveLength(2);
   });
   it('读不到详情的物品单独成行', async () => {
     await open([rule(3), rule(4), rule(777), rule(778)]);
