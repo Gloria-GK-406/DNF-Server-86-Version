@@ -11,6 +11,7 @@ using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.World;
 using Dfo.Server.Protocol.Game;
+using Dfo.Server.Protocol.Game.SequentialDungeonInfo;
 using Dfo.Server.Protocol.Game.StateSynchronization;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -18,15 +19,60 @@ namespace Dfo.Server.Protocol.Tests.Game;
 
 public sealed class UsageQuotaProjectionTests
 {
+    /// <summary>Every family reads its own part of the snapshot, so with all parts filled none can answer for another.</summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task Crystal_exchange_quota_has_no_separate_wire_message_from_quest_projection()
+    public async Task Each_family_projects_only_its_own_part_of_a_full_snapshot()
     {
-        var sessions = new Sessions();
-        var messages = await new UsageQuotaViewChangedHandler(new Snapshots(), sessions).ComposeAsync(
-            new(sessions.Current!.CharacterId, sessions.Current.ConnectionId),
-            new(sessions.Current.CharacterId, UsageQuotaFamily.GiantDragonCrystalExchange), default);
-        Assert.Empty(messages);
+        var day = new DateOnly(2026, 10, 10);
+        var permission = new CharacterDungeonProgressState[] { new(243, 3) };
+        var dimension = new DimensionQuotaSnapshot(day, 1, 2, 3);
+        var sessions = new Sessions(); var snapshots = new Snapshots();
+        snapshots.Value = snapshots.Value with
+        {
+            Entitlements = new([]), Mirror = new(6, 1, true), Dimension = dimension,
+            Despair = new(3, 11, [11008, 11009]), Altars = [new(11006, day, 0, 12, 12)],
+            Tournaments = [new(122, day, 0, 13, 13)], Heras = new(3900, day, 14, null, null),
+            GoldSilverHorn = new(4123, day, 1, 16), ReviveCoinClaimed = true, LostLand = new(day, 17, 0, 0),
+            MoroLaboratoryRemaining = 18, RoundTable = new([new(4125, 19)], 2, 4),
+            ThreeKingdoms = [new(4115, 20)], ThreeKingdomsProgress = new(5, 6), GothicParty = new(3706, 21),
+            EpicRoadRemaining = 22, BattleshipGracia = [(4108, 23)], AntonConquest = [new(28, 7, 8, permission)],
+        };
+        var expected = new Dictionary<UsageQuotaFamily, IServerNetworkMessage[]>
+        {
+            [UsageQuotaFamily.MirrorDungeon] = [new MirrorDungeonQuotaMessage(6)],
+            [UsageQuotaFamily.DimensionDungeon] = [new DimensionDungeonQuotaMessage(dimension)],
+            [UsageQuotaFamily.DespairTower] = [Remaining(11008, 11), Remaining(11009, 11)],
+            [UsageQuotaFamily.AltarDungeon] = [Remaining(11006, 12)],
+            [UsageQuotaFamily.TournamentDungeon] = [Remaining(122, 13)],
+            [UsageQuotaFamily.HerasDungeon] = [Remaining(3900, 14)],
+            [UsageQuotaFamily.GoldSilverHorn] = [new GoldSilverHornQuotaMessage(1), Remaining(4123, 15)],
+            [UsageQuotaFamily.ReviveCoin] = [new DailyReviveCoinStateMessage(true)],
+            [UsageQuotaFamily.LostLand] = [Remaining(4000, 17)],
+            [UsageQuotaFamily.MoroLaboratory] = [Remaining(MoroLaboratory.DungeonId, 18)],
+            [UsageQuotaFamily.RoundTable] = [Remaining(4125, 19), new SequentialDungeonInfoMessage(106, 2), new SequentialDungeonInfoMessage(109, 4)],
+            [UsageQuotaFamily.ThreeKingdoms] = [Remaining(4115, 20), new SequentialDungeonInfoMessage(108, 5, 6)],
+            [UsageQuotaFamily.GothicParty] = [Remaining(3706, 21)],
+            [UsageQuotaFamily.EpicRoad] = [new AccountDungeonRemainingEntries(6004, 22)],
+            [UsageQuotaFamily.BattleshipGracia] = [Remaining(4108, 23)],
+            [UsageQuotaFamily.AntonConquest] = [new DungeonPermissionStateMessage(permission), new SequentialDungeonInfoMessage(28, 7, 8)],
+            [UsageQuotaFamily.GiantDragonCrystalExchange] = [],
+            [UsageQuotaFamily.AncientGate] = [],
+            [UsageQuotaFamily.DailyBossTower] = [],
+            [UsageQuotaFamily.TreasureCity] = [],
+        };
+        foreach (var family in Enum.GetValues<UsageQuotaFamily>())
+        {
+            var messages = await new UsageQuotaViewChangedHandler(snapshots, sessions).ComposeAsync(
+                new(sessions.Current!.CharacterId, sessions.Current.ConnectionId),
+                new(sessions.Current.CharacterId, family), default);
+            // These two are whole item and premium snapshots, whose contents have their own tests.
+            if (family == UsageQuotaFamily.Consumable) Assert.IsType<ItemUsageCountMessage>(messages[0]);
+            else if (family == UsageQuotaFamily.Premium) Assert.IsType<PremiumServiceStateMessage>(Assert.Single(messages));
+            else Assert.Equal(expected[family], messages);
+        }
+
+        static DungeonRemainingEntriesMessage Remaining(int dungeonId, byte remaining) => new(dungeonId, remaining);
     }
 
     [Fact]
