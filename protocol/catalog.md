@@ -701,7 +701,7 @@ GM 活动按有效期和职业名单驱动 [NOTI `0x0406`](game/server-to-client
 
 ## 2026-11-26 公会创建（#62，A21 已建会并设置推荐频道）
 
-公会分支已接 [验名](game/client-to-server/0x009C.md)、[宣传](game/client-to-server/0x02E2.md)、[单人许可请求](game/client-to-server/0x02E4.md)、取消与 [创建提交](game/client-to-server/0x0044.md)，并发送 [许可通知](game/server-to-client/NOTI-0x02AE.md) 和 [创建通知](game/server-to-client/NOTI-0x0047.md)。A21 实测创建了中文公会，库中记录唯一会长并扣除一次创建费。隔离线路已验证补发的 [当前角色职级](game/server-to-client/NOTI-0x007F.md)。身份相关的换角与重登观测见 [A21 验收](../Document/tasks/guild-system/attempts/spec-002-create-guild-in-a21/a21-user-test.md)。
+公会分支已接 [验名](game/client-to-server/0x009C.md)、[宣传](game/client-to-server/0x02E2.md)、[单人许可请求](game/client-to-server/0x02E4.md)、[取消](game/client-to-server/0x02E6.md)与 [创建提交](game/client-to-server/0x0044.md)，并发送 [许可通知](game/server-to-client/NOTI-0x02AE.md) 和 [创建通知](game/server-to-client/NOTI-0x0047.md)。A21 实测创建了中文公会，库中记录唯一会长并扣除一次创建费。隔离线路已验证补发的 [当前角色职级](game/server-to-client/NOTI-0x007F.md)。身份相关的换角与重登观测见 [A21 验收](../Document/tasks/guild-system/attempts/spec-002-create-guild-in-a21/a21-user-test.md)。
 
 公会频道设置使用 [公会详情刷新](game/client-to-server/0x0153.md)、[查看者会长标志](game/server-to-client/NOTI-0x0046.md) 和 [保存当前频道](game/client-to-server/0x033B.md)。详情回包修正后用户实测通过，隔离库确认保存 CH10。
 
@@ -787,6 +787,7 @@ A21 原生离会通知固定显示「您已退出公会」。本项目向被踢�
 
 | Command | Type | 方向 | 状态 | 文档 |
 | ---: | ---: | --- | --- | --- |
+| `0x01` | `0x02E6` | C2S | 取消建会，服务端已登记，无实帧（Hypothesis） | [请求](game/client-to-server/0x02E6.md) |
 | `0x01` | `0x02EA` | C2S | 实机确认 GM 按钮发送空请求 | [请求](game/client-to-server/0x02EA.md) |
 | `0x01` CMD | `0x02EA` | S2C | 线路确认计数与 44 字节记录 | [响应](game/client-to-server/0x02EA.md) |
 | `0x01` | `0x0328` | C2S | 空请求，读取当前角色所属公会 | [请求](game/client-to-server/0x0328.md) |

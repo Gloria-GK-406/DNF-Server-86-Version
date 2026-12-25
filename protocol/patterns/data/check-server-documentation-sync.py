@@ -5,12 +5,17 @@ This is deliberately a *coverage* check, not a correctness oracle.  A decoder or
 encoder registration proves what this repository can currently consume or emit; it
 does not prove that its type, layout, response or gameplay effect is correct for A21.
 
-The ordinary mode reads the current C# source, the catalog and the protocol pages.  It
-fails when a registered C->S decoder or an encoder-backed S->C identity is absent from
-the catalog, when a page or catalog-local Markdown link is missing, or when an outbound
-registration cannot be mapped to a wire identity.  ``--self-test`` runs the same
-comparisons against a deliberately broken in-memory fixture so a permanently-green
-checker is not accepted.
+The ordinary mode reads the current C# source, the catalog and the protocol pages, and
+reports two kinds of failure separately:
+
+* recognition failures: a registration whose wire identity this script cannot read.  They
+  say nothing about the documentation; the registration is listed so it is never mistaken
+  for a covered one.
+* documentation gaps: a recognised identity that is absent from the catalog or has no
+  page, or a catalog-local Markdown link without a target.
+
+``--self-test`` runs the fixtures in ``test_check_server_documentation_sync.py``, which
+include deliberately broken ones so a permanently-green checker is not accepted.
 """
 
 from __future__ import annotations
@@ -19,8 +24,25 @@ import argparse
 import pathlib
 import re
 import sys
-import tempfile
+import unittest
 from dataclasses import dataclass
+
+from csharp_wire_source import (
+    EncoderSite,
+    OutboundResolver,
+    Unresolved,
+    blank_non_code,
+    encoder_sites,
+    game_wire_types,
+    generic_arguments,
+    index_types,
+    line_of,
+    resolve_argument,
+    resolve_constants,
+    scan_until,
+    short_name,
+    split_top,
+)
 
 
 @dataclass(frozen=True, order=True)
@@ -55,199 +77,100 @@ class Registration:
     source: str
 
 
-CONST_RE = re.compile(
-    r"(?:public|internal|private)\s+const\s+(?:byte|ushort|uint|int)\s+"
-    r"(?P<name>[A-Za-z_]\w*)\s*=\s*(?P<expr>[^;]+);"
-)
+# Category -> (is a recognition failure, heading).  Every failure carries one.
+CATEGORIES = {
+    "scan": (True, "source scan"),
+    "inbound": (True, "unresolved C2S decoder registrations"),
+    "outbound": (True, "unresolved S2C encoder registrations"),
+    "override": (True, "outbound override table"),
+    "catalog-inbound": (False, "C2S identities missing from the catalog"),
+    "catalog-outbound": (False, "S2C identities missing from the catalog"),
+    "page": (False, "missing protocol pages"),
+    "link": (False, "broken catalog links"),
+}
+
+
+@dataclass(frozen=True)
+class Failure:
+    category: str
+    text: str
 
 
 def load_sources(source_root: pathlib.Path) -> dict[pathlib.Path, str]:
     return {
-        path: path.read_text(encoding="utf-8")
-        for path in source_root.rglob("*.cs")
+        path: blank_non_code(path.read_text(encoding="utf-8"))
+        for path in sorted(source_root.rglob("*.cs"))
     }
-
-
-def resolve_constants(sources: dict[pathlib.Path, str]) -> dict[str, int]:
-    pending: dict[str, tuple[str, str]] = {}
-    aliases: dict[str, set[str]] = {}
-    values: dict[str, int] = {}
-    for text in sources.values():
-        for kind, owner in re.findall(r"\b(class|record)\s+([A-Za-z_]\w*)", text):
-            body = class_body(text, owner) if kind == "class" else record_body(text, owner)
-            if body is None:
-                continue
-            for match in CONST_RE.finditer(body):
-                name = match.group("name")
-                qualified = f"{owner}.{name}"
-                pending[qualified] = (owner, match.group("expr").strip())
-                aliases.setdefault(name, set()).add(qualified)
-
-    for _ in range(len(pending) + 1):
-        changed = False
-        for name, (owner, expr) in list(pending.items()):
-            value = values.get(f"{owner}.{expr}")
-            if value is None:
-                value = resolve_expr(expr, values)
-            if value is None:
-                continue
-            values[name] = value
-            del pending[name]
-            changed = True
-        # A short name is usable only when exactly one declaring type owns it.
-        for alias, declarations in aliases.items():
-            if len(declarations) == 1:
-                qualified = next(iter(declarations))
-                if qualified in values:
-                    values[alias] = values[qualified]
-        if not changed:
-            break
-    return values
-
-
-def resolve_expr(expr: str, constants: dict[str, int]) -> int | None:
-    expr = expr.strip()
-    expr = re.sub(r"^(?:checked\s*\()?\((?:byte|ushort|uint|int)\)\s*", "", expr)
-    expr = expr.rstrip(") ")
-    if re.fullmatch(r"0[xX][0-9A-Fa-f]+[uUlL]*", expr):
-        return int(expr.rstrip("uUlL"), 16)
-    if re.fullmatch(r"\d+[uUlL]*", expr):
-        return int(expr.rstrip("uUlL"), 10)
-    return constants.get(expr)
 
 
 def relative(path: pathlib.Path, root: pathlib.Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def game_cmd_types(catalog: str) -> dict[str, int]:
-    """Mirror GameWireKey for explicit hexadecimal members of the client catalog."""
-    enum = re.search(r"\benum\s+ClientMessageType\s*\{([^}]*)}", catalog, re.S)
-    if enum is None:
-        return {}
-    members = re.findall(r"^\s*([A-Za-z_]\w*)\s*=\s*(0[xX][\dA-Fa-f_]+)\s*,?", enum.group(1), re.M)
-    values = {name: int(literal.replace("_", ""), 16) for name, literal in members}
-    return {f"ClientMessageType.{name}": value & 0xFFFF for name, value in values.items() if value >> 16 == 1}
+DECODER_SITE_RE = re.compile(r"\.\s*AddGameCmd(?:Message|Family)Decoder\s*<")
 
 
 def inbound_registrations(
     sources: dict[pathlib.Path, str], source_root: pathlib.Path, constants: dict[str, int]
-) -> tuple[list[Registration], list[str]]:
-    pattern = re.compile(
-        r"AddGameCmdMessageDecoder<\s*(?P<decoder>[A-Za-z_][\w.]*)\s*>\s*"
-        r"\(\s*(?P<type>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+|0[xX][0-9A-Fa-f]+)",
-        re.S,
-    )
+) -> tuple[list[Registration], list[Failure]]:
+    """Resolve every decoder call site; a loop yields one registration per element."""
     rows: list[Registration] = []
-    failures: list[str] = []
+    failures: list[Failure] = []
     for path, text in sources.items():
-        for match in pattern.finditer(text):
-            value = resolve_expr(match.group("type"), constants)
-            if value is None:
-                failures.append(
-                    f"cannot resolve inbound type {match.group('type')} for {match.group('decoder')}"
-                )
+        name = relative(path, source_root)
+        for site in DECODER_SITE_RE.finditer(text):
+            where = f"{name}:{line_of(text, site.start())}"
+            generic = generic_arguments(text, site.end())
+            opening = re.compile(r"\s*\(").match(text, generic[1]) if generic else None
+            arguments = split_top(text[opening.end():scan_until(text, opening.end(), ")")]) if opening else []
+            if not arguments:
+                failures.append(Failure("inbound", f"unparsed C2S decoder registration at {where}"))
                 continue
-            rows.append(
-                Registration(
-                    Identity("C2S", "CMD", value),
-                    match.group("decoder").rsplit(".", 1)[-1],
-                    relative(path, source_root),
-                )
-            )
+            decoder = short_name(generic[0][0])
+            try:
+                values = resolve_argument(text, arguments[0], site.start(), constants)
+            except Unresolved as reason:
+                failures.append(Failure(
+                    "inbound", f"cannot resolve inbound type {arguments[0]} for {decoder} at {where}: {reason}"
+                ))
+                continue
+            rows.extend(Registration(Identity("C2S", "CMD", value), decoder, name) for value in values)
     return rows, failures
 
 
-def class_body(text: str, symbol: str) -> str | None:
-    match = re.search(rf"\bclass\s+{re.escape(symbol)}\b[^{{]*{{", text)
-    if not match:
-        return None
-    start = match.end() - 1
-    depth = 0
-    for index in range(start, len(text)):
-        if text[index] == "{":
-            depth += 1
-        elif text[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[start + 1 : index]
-    return None
-
-
-def record_body(text: str, symbol: str) -> str | None:
-    match = re.search(rf"\brecord\s+{re.escape(symbol)}\b.*?{{", text, re.S)
-    if not match:
-        return None
-    start = match.end() - 1
-    depth = 0
-    for index in range(start, len(text)):
-        if text[index] == "{":
-            depth += 1
-        elif text[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[start + 1 : index]
-    return None
-
-
-def registration_symbols(
+def registered_encoders(
     sources: dict[pathlib.Path, str], source_root: pathlib.Path
-) -> tuple[list[tuple[str, str, str, str]], list[str]]:
-    """Return (family, message symbol, encoder symbol, source) registrations."""
-    direct_re = re.compile(
-        r"AddGame(?P<family>Cmd|Noti)MessageEncoder<\s*"
-        r"(?P<message>[A-Za-z_][\w.]*)\s*,\s*(?P<encoder>[A-Za-z_][\w.]*)"
-        r"(?:\s*<\s*[A-Za-z_][\w.]*\s*>)?\s*>\s*\(\s*\)",
-        re.S,
+) -> tuple[list[EncoderSite], list[Failure]]:
+    failures: list[Failure] = []
+    sites = encoder_sites(
+        sources,
+        lambda path, line, text: failures.append(
+            Failure("outbound", f"{text} at {relative(path, source_root)}:{line}")
+        ),
     )
-    generic_re = re.compile(
-        r"\bAdd(?P<family>Cmd|Noti)<(?P<message>[A-Za-z_]\w*)>\(services\);"
-    )
-    rows: list[tuple[str, str, str, str]] = []
-    failures: list[str] = []
-    for path, text in sources.items():
-        src = relative(path, source_root)
-        for match in direct_re.finditer(text):
-            # The generic helper implementation registers TMessage itself and is not a
-            # concrete reachable message registration.
-            if match.group("message") == "TMessage":
-                continue
-            rows.append(
-                (
-                    match.group("family").upper(),
-                    match.group("message").rsplit(".", 1)[-1],
-                    match.group("encoder").rsplit(".", 1)[-1],
-                    src,
-                )
-            )
-        if "StateSynchronization" in src:
-            for match in generic_re.finditer(text):
-                rows.append(
-                    (
-                        match.group("family").upper(),
-                        match.group("message"),
-                        "<generic>",
-                        src,
-                    )
-                )
-    duplicates = sorted({row for row in rows if rows.count(row) > 1})
-    if duplicates:
-        failures.extend(f"duplicate outbound registration {row}" for row in duplicates)
-    return rows, failures
+    seen: set[tuple[str, str]] = set()
+    for site in sites:
+        key = (site.family, site.message)
+        if key in seen:
+            failures.append(Failure("scan", f"duplicate outbound registration {site.family} {site.message}"))
+        seen.add(key)
+    return sites, failures
+
+
+def override_rows(path: pathlib.Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    header, *lines = path.read_text(encoding="utf-8").splitlines() or [""]
+    return [
+        dict(zip(header.split("\t"), line.split("\t")))
+        for line in lines
+        if line and not line.startswith("#")
+    ]
 
 
 def load_overrides(path: pathlib.Path) -> dict[tuple[str, str], list[int]]:
     out: dict[tuple[str, str], list[int]] = {}
-    if not path.exists():
-        return out
-    lines = path.read_text(encoding="utf-8").splitlines()
-    if not lines:
-        return out
-    header = lines[0].split("\t")
-    for line in lines[1:]:
-        if not line or line.startswith("#"):
-            continue
-        row = dict(zip(header, line.split("\t")))
+    for row in override_rows(path):
         key = (row["family"].strip().upper(), row["symbol"].strip())
         out.setdefault(key, []).append(int(row["type"], 16))
     return out
@@ -257,78 +180,59 @@ def validate_overrides(
     path: pathlib.Path,
     source_root: pathlib.Path,
     registered: set[tuple[str, str]],
-) -> list[str]:
+) -> list[Failure]:
     failures: list[str] = []
-    lines = path.read_text(encoding="utf-8").splitlines()
-    header = lines[0].split("\t") if lines else []
     seen: set[tuple[str, str, int]] = set()
-    for line in lines[1:]:
-        if not line or line.startswith("#"):
-            continue
-        row = dict(zip(header, line.split("\t")))
+    for row in override_rows(path):
         key = (row["family"].strip().upper(), row["symbol"].strip())
         identity = (*key, int(row["type"], 16))
         if key not in registered:
             failures.append(f"outbound override has no matching registration: {key}")
-        source = source_root / row["source"]
-        if not source.exists():
+        if not (source_root / row["source"]).exists():
             failures.append(f"outbound override source does not exist: {row['source']}")
         if identity in seen:
             failures.append(f"duplicate outbound override: {identity}")
         seen.add(identity)
-    return failures
+    return [Failure("override", text) for text in failures]
 
 
 def outbound_registrations(
+    sites: list[EncoderSite],
     sources: dict[pathlib.Path, str],
     source_root: pathlib.Path,
     constants: dict[str, int],
     overrides: dict[tuple[str, str], list[int]],
-) -> tuple[list[Registration], list[str]]:
-    symbols, failures = registration_symbols(sources, source_root)
+) -> tuple[list[Registration], list[Failure]]:
+    """Read each encoder's wire types; the override table only fills what source cannot say."""
+    resolver = OutboundResolver(index_types(sources), constants)
     rows: list[Registration] = []
-    for family, message, encoder, registration_source in symbols:
-        key = (family, message)
-        values = overrides.get(key)
-        evidence_source = registration_source
-
-        if values is None and encoder in ("<generic>", "GameNotiStateSynchronizationEncoder"):
-            for path, text in sources.items():
-                body = record_body(text, message)
-                if body is None:
-                    continue
-                match = re.search(r"override\s+ushort\s+Type\s*=>\s*([^;]+);", body)
-                if match:
-                    value = resolve_expr(match.group(1), constants)
-                    if value is not None:
-                        values = [value]
-                        evidence_source = relative(path, source_root)
-                break
-
-        if values is None and encoder not in ("<generic>", "GameNotiStateSynchronizationEncoder"):
-            for path, text in sources.items():
-                body = class_body(text, encoder)
-                if body is None:
-                    continue
-                expressions = re.findall(r"\bOnePayload\s*\(\s*([^,\r\n]+)", body)
-                found = [resolve_expr(expr, constants) for expr in expressions]
-                values = sorted({value for value in found if value is not None}) or None
-                evidence_source = relative(path, source_root)
-                break
-
-        if values is None:
-            failures.append(
-                f"outbound registration {family} {message}/{encoder} has no resolvable wire type; "
-                "add a source-backed row to server-wire-overrides.tsv"
-            )
-            continue
-        for value in values:
-            rows.append(
-                Registration(
-                    Identity("S2C", family, value), message, evidence_source
-                )
-            )
+    failures: list[Failure] = []
+    for site in sites:
+        source = relative(site.source, source_root)
+        label = f"{site.family} {site.message}/{site.encoder} at {source}:{site.line}"
+        declared = overrides.get((site.family, site.message))
+        try:
+            values, declaration = resolver.wire_types(site.message, site.encoder)
+        except Unresolved as reason:
+            if declared is None:
+                failures.append(Failure("outbound", f"cannot resolve outbound type for {label}: {reason}"))
+                continue
+            values = declared
+        else:
+            source = relative(declaration.source, source_root)
+            if declared is not None and set(declared) != set(values):
+                failures.append(Failure(
+                    "override",
+                    f"outbound override for {label} says {type_list(declared)}, source says {type_list(values)}",
+                ))
+        rows.extend(
+            Registration(Identity("S2C", site.family, value), site.message, source) for value in values
+        )
     return rows, failures
+
+
+def type_list(values: list[int]) -> str:
+    return ", ".join(f"0x{value:04X}" for value in sorted(set(values)))
 
 
 CATALOG_ROW_RE = re.compile(
@@ -354,21 +258,26 @@ def compare(
     outbound: list[Registration],
     catalog: set[Identity],
     protocol_root: pathlib.Path,
-) -> list[str]:
-    failures: list[str] = []
+) -> list[Failure]:
+    failures: list[Failure] = []
     expected_in = {row.identity for row in inbound}
     expected_out = {row.identity for row in outbound}
     for identity in sorted(expected_in - catalog):
-        failures.append(f"catalog missing registered inbound {identity.family} {identity.type_text}")
+        failures.append(Failure(
+            "catalog-inbound", f"catalog missing registered inbound {identity.family} {identity.type_text}"
+        ))
     for identity in sorted(expected_out - catalog):
-        failures.append(f"catalog missing encoder-backed outbound {identity.family} {identity.type_text}")
+        failures.append(Failure(
+            "catalog-outbound",
+            f"catalog missing encoder-backed outbound {identity.family} {identity.type_text}",
+        ))
     for identity in sorted(expected_in | expected_out):
-        path = protocol_root / identity.doc
-        if not path.exists():
-            failures.append(
+        if not (protocol_root / identity.doc).exists():
+            failures.append(Failure(
+                "page",
                 f"protocol page missing for {identity.direction} {identity.family} "
-                f"{identity.type_text}: {identity.doc}"
-            )
+                f"{identity.type_text}: {identity.doc}",
+            ))
     return failures
 
 
@@ -376,68 +285,27 @@ def source_scan_failures(
     source_root: pathlib.Path,
     sources: dict[pathlib.Path, str],
     inbound: list[Registration],
-    outbound_symbols: list[tuple[str, str, str, str]],
-) -> list[str]:
+    encoders: list[EncoderSite],
+) -> list[Failure]:
     """Reject a coverage check whose source registration scan has gone blind."""
-    failures: list[str] = []
     if not source_root.is_dir() or not sources:
-        return [f"server protocol source root is missing or empty: {source_root}"]
+        return [Failure("scan", f"server protocol source root is missing or empty: {source_root}")]
+    failures = [
+        f"unbalanced braces after removing comments and literals: {relative(path, source_root)}"
+        for path, text in sources.items()
+        if text.count("{") != text.count("}")
+    ]
     if not inbound:
         failures.append("no C2S decoder registrations extracted from server source")
     for family in ("CMD", "NOTI"):
-        if not any(row[0] == family for row in outbound_symbols):
+        if not any(site.family == family for site in encoders):
             failures.append(f"no S2C {family} encoder registrations extracted from server source")
-
-    inbound_site = re.compile(r"\.\s*AddGameCmdMessageDecoder\s*<")
-    direct_site = re.compile(
-        r"\.\s*AddGame(?P<family>Cmd|Noti)MessageEncoder\s*<\s*(?!TMessage\b)"
-    )
-    generic_site = re.compile(
-        r"\bAdd(?P<family>Cmd|Noti)\s*<\s*(?!TMessage\b)[A-Za-z_]\w*\s*>"
-    )
-    for path, source in sources.items():
-        name = relative(path, source_root)
-        observed = len(inbound_site.findall(source))
-        extracted = sum(row.source == name for row in inbound)
-        if observed != extracted:
-            failures.append(
-                f"unparsed C2S decoder registration in {name}: "
-                f"{observed} call sites, {extracted} extracted"
-            )
-        for family in ("CMD", "NOTI"):
-            observed_direct = sum(
-                match.group("family").upper() == family
-                for match in direct_site.finditer(source)
-            )
-            extracted_direct = sum(
-                row[0] == family and row[2] != "<generic>" and row[3] == name
-                for row in outbound_symbols
-            )
-            if observed_direct != extracted_direct:
-                failures.append(
-                    f"unparsed S2C {family} encoder registration in {name}: "
-                    f"{observed_direct} call sites, {extracted_direct} extracted"
-                )
-            if "StateSynchronization" in name:
-                observed_generic = sum(
-                    match.group("family").upper() == family
-                    for match in generic_site.finditer(source)
-                )
-                extracted_generic = sum(
-                    row[0] == family and row[2] == "<generic>" and row[3] == name
-                    for row in outbound_symbols
-                )
-                if observed_generic != extracted_generic:
-                    failures.append(
-                        f"unparsed S2C {family} generic registration in {name}: "
-                        f"{observed_generic} call sites, {extracted_generic} extracted"
-                    )
-    return failures
+    return [Failure("scan", text) for text in failures]
 
 
-def catalog_link_failures(catalog_path: pathlib.Path, text: str) -> list[str]:
+def catalog_link_failures(catalog_path: pathlib.Path, text: str) -> list[Failure]:
     """Return missing repository-local Markdown targets referenced by the catalog."""
-    failures: list[str] = []
+    failures: set[str] = set()
     for match in re.finditer(r"\[[^\]]*\]\((?P<target>[^)]+)\)", text):
         target = match.group("target").strip().strip("<>")
         if not target or target.startswith("#") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target):
@@ -445,10 +313,9 @@ def catalog_link_failures(catalog_path: pathlib.Path, text: str) -> list[str]:
         path_text = target.split("#", 1)[0].split("?", 1)[0]
         if not path_text:
             continue
-        resolved = (catalog_path.parent / path_text).resolve()
-        if not resolved.exists():
-            failures.append(f"catalog link target does not exist: {target}")
-    return sorted(set(failures))
+        if not (catalog_path.parent / path_text).resolve().exists():
+            failures.add(f"catalog link target does not exist: {target}")
+    return [Failure("link", text) for text in sorted(failures)]
 
 
 SERVER_COVERAGE_BEGIN = "<!-- rks:server-coverage:begin -->"
@@ -522,167 +389,32 @@ def write_catalog_coverage(
 
 
 def self_test() -> int:
-    with tempfile.TemporaryDirectory() as temp:
-        source_root = pathlib.Path(temp) / "Server" / "src" / "Dfo.Server.Protocol"
-        source_root.mkdir(parents=True)
-        source = source_root / "ProtocolModule.cs"
-        source.write_text(
-            "public static class GameProtocol { public const ushort SampleType = 0x0084; }\n"
-            "services.AddGameCmdMessageDecoder<SampleDecoder>(GameProtocol.SampleType);\n"
-            "services.AddGameCmdMessageEncoder<SampleCmd, SampleCmdEncoder>();\n"
-            "services.AddGameNotiMessageEncoder<SampleNoti, SampleNotiEncoder>();\n",
-            encoding="utf-8",
-        )
-        sources = load_sources(source_root)
-        inbound, inbound_errors = inbound_registrations(
-            sources, source_root, resolve_constants(sources)
-        )
-        symbols, symbol_errors = registration_symbols(sources, source_root)
-        if inbound_errors or symbol_errors or len(inbound) != 1:
-            print("self-test failed: valid source registration was not extracted")
-            return 1
-        if source_scan_failures(source_root, sources, inbound, symbols):
-            print("self-test failed: valid source registration was rejected")
-            return 1
-        activity_sources = {
-            source: (
-                "services.AddGameCmdMessageDecoder<Game.Events.EventDecoder>(ClientMessageType.GameSampleEvent);\n"
-                "services.AddGameCmdMessageEncoder<Game.Events.EventResponse, Game.Events.EventEncoder>();\n"
-                "services.AddGameNotiMessageEncoder<Game.Events.EventState, GameNotiStateSynchronizationEncoder<Game.Events.EventState>>();\n"
-                "public class EventEncoder { object Encode() => OnePayload(0x0441, null); }\n"
-                "public sealed record EventState { internal override ushort Type => 0x042D; }\n"
-            )
-        }
-        activity_types = game_cmd_types(
-            "public enum ClientMessageType {\n"
-            "GameSampleEvent = 0x0001_0441,\n"
-            "ChannelSample = 0x0000_0441,\n"
-            "}\npublic enum ServerMessageType { GameSampleEvent = 0x0001_7777 }"
-        )
-        if activity_types != {"ClientMessageType.GameSampleEvent": 0x0441}:
-            print("self-test failed: game CMD catalog members were not isolated")
-            return 1
-        activity_inbound, activity_errors = inbound_registrations(activity_sources, source_root, activity_types)
-        activity_symbols, symbol_errors = registration_symbols(activity_sources, source_root)
-        activity_outbound, outbound_errors = outbound_registrations(activity_sources, source_root, {}, {})
-        if (activity_errors or symbol_errors or outbound_errors
-                or source_scan_failures(source_root, activity_sources, activity_inbound, activity_symbols)
-                or {row.identity for row in activity_inbound + activity_outbound} != {
-                    Identity("C2S", "CMD", 0x0441), Identity("S2C", "CMD", 0x0441), Identity("S2C", "NOTI", 0x042D)}):
-            print("self-test failed: qualified activity types or nested state encoder were not resolved")
-            return 1
-        missing = compare(inbound, [], set(), pathlib.Path(temp) / "protocol")
-        if not any("catalog missing registered inbound CMD 0x0084" in item for item in missing):
-            print("self-test failed: extracted registration missing from catalog was not detected")
-            return 1
-        outbound = [
-            Registration(Identity("S2C", "NOTI", 0x0013), "SampleNoti", "ProtocolModule.cs")
-        ]
-        missing = compare(
-            inbound, outbound, {Identity("C2S", "CMD", 0x0084)},
-            pathlib.Path(temp) / "protocol",
-        )
-        if not any("catalog missing encoder-backed outbound NOTI 0x0013" in item for item in missing):
-            print("self-test failed: outbound registration missing from catalog was not detected")
-            return 1
-        qualified = {source: sources[source].replace("GameProtocol", "CreaturePayloadCodec")}
-        qualified_inbound, qualified_errors = inbound_registrations(
-            qualified, source_root, resolve_constants(qualified)
-        )
-        if qualified_errors or qualified_inbound != inbound:
-            print("self-test failed: slice-qualified constant registration was not extracted")
-            return 1
-        colliding = {
-            source_root / "GameProtocol.cs":
-                "public static class GameProtocol { public const ushort ExperienceNotificationType = 0x0025; }",
-            source_root / "CreaturePayloadCodec.cs":
-                "public static class CreaturePayloadCodec { public const ushort ExperienceNotificationType = 0x0066; }",
-            source_root / "InventoryMessage.cs":
-                "public sealed record InventoryMessage { public const ushort WireType = 0x000E; }",
-            source: (
-                "services.AddGameNotiMessageEncoder<PlayerExperience, PlayerExperienceEncoder>();\n"
-                "services.AddGameNotiMessageEncoder<CreatureExperience, CreatureExperienceEncoder>();\n"
-                "public class PlayerExperienceEncoder { object Encode() => OnePayload(GameProtocol.ExperienceNotificationType, null); }\n"
-                "public class CreatureExperienceEncoder { object Encode() => OnePayload(CreaturePayloadCodec.ExperienceNotificationType, null); }\n"
-            ),
-        }
-        for ordered in (colliding, dict(reversed(list(colliding.items())))):
-            constants = resolve_constants(ordered)
-            rows, errors = outbound_registrations(ordered, source_root, constants, {})
-            if errors or {row.symbol: row.identity.type_value for row in rows} != {
-                "PlayerExperience": 0x0025, "CreatureExperience": 0x0066,
-            }:
-                print("self-test failed: same-name constants in distinct types changed encoder identities")
-                return 1
-            if resolve_expr("ExperienceNotificationType", constants) is not None:
-                print("self-test failed: an ambiguous unqualified constant was silently accepted")
-                return 1
-            if resolve_expr("MissingType.ExperienceNotificationType", constants) is not None:
-                print("self-test failed: an unknown qualifier fell back to another type's constant")
-                return 1
-            if resolve_expr("InventoryMessage.WireType", constants) != 0x000E:
-                print("self-test failed: a record's qualified constant was not resolved")
-                return 1
-            if resolve_expr("message.WireType", constants) is not None:
-                print("self-test failed: a runtime property was mistaken for an unrelated constant")
-                return 1
-        helper_source = source_root / "Extensions.cs"
-        qualified[helper_source] = "public static void AddGameCmdMessageDecoder<TDecoder>(this IServiceCollection services) {}"
-        helper_inbound, helper_errors = inbound_registrations(
-            qualified, source_root, resolve_constants(qualified)
-        )
-        if helper_errors or helper_inbound != inbound:
-            print("self-test failed: generic extension declaration was treated as a registration")
-            return 1
-        unresolved = {source: sources[source].replace("GameProtocol.SampleType", "CreaturePayloadCodec.UnknownType")}
-        _, unresolved_errors = inbound_registrations(unresolved, source_root, resolve_constants(unresolved))
-        if not unresolved_errors:
-            print("self-test failed: unresolved qualified constant was silently accepted")
-            return 1
-        drifted = {source: sources[source].replace("GameProtocol.SampleType", "ResolveType()")}
-        drifted_inbound, _ = inbound_registrations(
-            drifted, source_root, resolve_constants(drifted)
-        )
-        drifted_symbols, _ = registration_symbols(drifted, source_root)
-        if not source_scan_failures(source_root, drifted, drifted_inbound, drifted_symbols):
-            print("self-test failed: unparsed inbound registration was not detected")
-            return 1
-        drifted = {
-            source: sources[source].replace(
-                "AddGameNotiMessageEncoder<SampleNoti, SampleNotiEncoder>();",
-                "AddGameNotiMessageEncoder<SampleNoti, SampleNotiEncoder>(new object());",
-            )
-        }
-        drifted_inbound, _ = inbound_registrations(
-            drifted, source_root, resolve_constants(drifted)
-        )
-        drifted_symbols, _ = registration_symbols(drifted, source_root)
-        if not source_scan_failures(source_root, drifted, drifted_inbound, drifted_symbols):
-            print("self-test failed: unparsed outbound registration was not detected")
-            return 1
-        if not source_scan_failures(source_root / "missing", {}, [], []):
-            print("self-test failed: missing source root was not detected")
-            return 1
-    malformed = catalog_identities("| `0x00` NOTI | `0x0013` | X | Y | Z | bad.md |\n")
-    if malformed != {Identity("S2C", "NOTI", 0x0013)}:
-        print("self-test failed: CMD/NOTI catalog identity parsing is not stable")
-        return 1
-    print("=== server documentation sync self-test ===")
-    print("  extracted inbound missing from catalog: CMD 0x0084 (detected)")
-    print("  outbound missing from catalog: NOTI 0x0013 (detected)")
-    print("  unparsed registrations and missing source root: detected")
-    print("  same-type family parsing     : passed")
-    print("  type-qualified constant collisions and runtime properties: passed")
-    print("failures: 0")
-    return 0
+    directory = str(pathlib.Path(__file__).parent)
+    suite = unittest.defaultTestLoader.discover(
+        directory, pattern="test_check_server_documentation_sync.py", top_level_dir=directory
+    )
+    return 0 if unittest.TextTestRunner().run(suite).wasSuccessful() else 1
 
 
-def main() -> int:
+def print_failures(failures: list[Failure]) -> None:
+    for recognition, title in ((True, "recognition failures"), (False, "documentation gaps")):
+        categories = [name for name, (kind, _) in CATEGORIES.items() if kind == recognition]
+        print(f"{title}: {sum(failure.category in categories for failure in failures)}")
+        for category in categories:
+            matching = [failure.text for failure in failures if failure.category == category]
+            if matching:
+                print(f"  {CATEGORIES[category][1]}: {len(matching)}")
+                for text in matching:
+                    print("    " + text)
+    print(f"failures: {len(failures)}")
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo-root", type=pathlib.Path)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--write-catalog", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
     if args.repo_root is None:
@@ -691,29 +423,20 @@ def main() -> int:
     repo_root = args.repo_root.resolve()
     source_root = repo_root / "Server" / "src" / "Dfo.Server.Protocol"
     protocol_root = repo_root / "protocol"
+    overrides_path = protocol_root / "patterns" / "data" / "server-wire-overrides.tsv"
     sources = load_sources(source_root)
-    constants = resolve_constants(sources)
     message_catalog = source_root.parent / "Dfo.Server.Data" / "Networking" / "NetworkMessages.cs"
-    constants.update(game_cmd_types(message_catalog.read_text(encoding="utf-8")))
+    constants = resolve_constants(sources)
+    constants.update(game_wire_types(blank_non_code(message_catalog.read_text(encoding="utf-8"))))
     inbound, failures = inbound_registrations(sources, source_root, constants)
-    outbound_symbols, symbol_failures = registration_symbols(sources, source_root)
-    failures.extend(symbol_failures)
-    failures.extend(source_scan_failures(source_root, sources, inbound, outbound_symbols))
-    overrides = load_overrides(pathlib.Path(__file__).with_name("server-wire-overrides.tsv"))
-    outbound, outbound_failures = outbound_registrations(
-        sources, source_root, constants, overrides
-    )
+    encoders, encoder_failures = registered_encoders(sources, source_root)
+    failures.extend(encoder_failures)
+    failures.extend(source_scan_failures(source_root, sources, inbound, encoders))
+    overrides = load_overrides(overrides_path)
+    outbound, outbound_failures = outbound_registrations(encoders, sources, source_root, constants, overrides)
     failures.extend(outbound_failures)
-    registered_symbols = {
-        (family, message)
-        for family, message, _encoder, _source in registration_symbols(sources, source_root)[0]
-    }
     failures.extend(
-        validate_overrides(
-            pathlib.Path(__file__).with_name("server-wire-overrides.tsv"),
-            source_root,
-            registered_symbols,
-        )
+        validate_overrides(overrides_path, source_root, {(site.family, site.message) for site in encoders})
     )
     catalog_path = protocol_root / "catalog.md"
     if args.write_catalog and not failures:
@@ -735,9 +458,7 @@ def main() -> int:
     )
     print(f"  catalog identities parsed     : {len(catalog)}")
     print(f"  explicit outbound overrides   : {sum(len(v) for v in overrides.values())} rows")
-    print(f"failures: {len(failures)}")
-    for failure in failures:
-        print("  " + failure)
+    print_failures(failures)
     return 1 if failures else 0
 
 
