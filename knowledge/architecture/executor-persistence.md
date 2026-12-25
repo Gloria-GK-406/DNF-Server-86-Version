@@ -20,7 +20,7 @@ evidence:
   - Server/tests/Dfo.Server.Persistence.Tests/Database/SqliteOwnerCacheTests.cs
   - Server/tests/Dfo.Server.Persistence.Tests/Database/SqliteResidentRowsTests.cs
   - Server/tests/Dfo.Server.Persistence.Tests/Database/SqliteResidentConnectionsTests.cs
-updated: 2026-12-17
+updated: 2026-12-25
 ---
 
 # 执行器数据库路径、读缓存与持久性规范
@@ -93,7 +93,7 @@ updated: 2026-12-17
 - 批事务持有写锁，执行器外的写只能在批次之间进行；不得让批次长时间不提交。
 - 缓存只认账本连接上的变更，执行器外的写靠 `data_version` 整体作废兜底；外来写频繁时命中率会下降，需看计数。
 - 库结构不得使用延迟外键（`DEFERRABLE INITIALLY DEFERRED` 或 `PRAGMA defer_foreign_keys`）。用例是批事务里的保存点，`RELEASE` 不检查延迟外键，一个用例留下的违例要到批提交才报错，整批失败并 `FailFast`。确需延迟外键时，释放保存点前要用 `sqlite3_db_status(SQLITE_DBSTATUS_DEFERRED_FKS)` 检查，有未解决的违例就只退回该用例，按提交失败处理。当前库结构的外键全是立即检查。
-- SQLite 在 `SQLITE_FULL`、`SQLITE_IOERR`、`SQLITE_NOMEM` 等错误后可能自行回滚整个批事务，批内已应答的用例随之丢失。账本连接上任何语句失败后，都应确认批事务仍在（`sqlite3_get_autocommit` 为 0），不在就立即 `FailFast`，不能让后续用例继续跑。**当前缺口**（#108）：账本只在写用例结算时因 `ROLLBACK TO` 失败间接停进程；只读用例和执行器上的非事务读没有保存点，失败后不检查。Microsoft.Data.Sqlite 的 `SqliteTransaction` 用回滚钩子记下外部回滚，挂着该事务的后续命令预计会抛异常而不是在自动提交模式下落库，但在下一次批提交失败触发 `FailFast` 之前，用到账本的作业会接连失败。这些行为都还没有测试确认。
+- SQLite 在 `SQLITE_FULL`、`SQLITE_IOERR`、`SQLITE_NOMEM` 等错误后可能自行回滚整批，已应答的用例随之丢失。不能凭错误码或托管事务对象判断批事务是否仍在。账本在参与者归还或释放命令、执行器非事务读结束，以及准备、结算和账本内部语句报错时检查原生连接。账本仍持有批事务而 `sqlite3_get_autocommit` 非零时立即 `Environment.FailFast`，不等保存点撤销或批提交。事务仍在时保留原有错误处理。
 
 ## 未采用的方向
 
@@ -112,7 +112,7 @@ updated: 2026-12-17
 ## 落点与验收方式
 
 - **代码参考**：见本页 `code_roots`。
-- **自动测试**：账本（批内可见、用例回滚只撤自己、屏障先落盘、只读用例不能写、作业结束时未结算用例回滚、释放时写出批次、派发器等待提交）；读缓存（跨作业命中、本属主写立即可见而他人写不影响、库结构触发器改写可见、删除可见、无属主表整表失效、回滚作废、物品按位置属主失效、外来写作废）；常驻行与常驻连接各自的测试。
+- **自动测试**：账本（批内可见、用例回滚只撤自己、屏障先落盘、只读用例不能写、作业结束时未结算用例回滚、释放时写出批次、派发器等待提交）。`SqliteLedgerTests` 用子进程覆盖写用例、只读用例和非事务读的整批回滚，核对停机时点与库中结果。真实 `INSERT OR ROLLBACK` 会撤回整批，限页触发的 `SQLITE_FULL` 则可能保留事务，测试按原生状态判断预期。读缓存（跨作业命中、本属主写立即可见而他人写不影响、库结构触发器改写可见、删除可见、无属主表整表失效、回滚作废、物品按位置属主失效、外来写作废）；常驻行与常驻连接各自的测试。
 - **性能验证**：按[性能测量规范](performance-measurement.md)跑 1280 档混合场景。
 
 ## 关联文档

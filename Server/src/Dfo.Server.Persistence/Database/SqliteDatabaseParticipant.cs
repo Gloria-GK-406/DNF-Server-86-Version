@@ -114,6 +114,8 @@ internal sealed class SqliteDatabaseParticipant(string connectionString, bool re
         this.pending ??= link.BeginTransaction(deferred: true);
         var command = link.CreateCommand();
         command.Transaction = this.pending;
+        // Unlike leased commands, these are disposed directly by the facet.
+        if (this.ledger is { } shared) command.Disposed += (_, _) => shared.CheckBatch();
         return command;
     }
 
@@ -155,6 +157,7 @@ internal sealed class SqliteDatabaseParticipant(string connectionString, bool re
 
     internal void Release(string text, SqliteCommand command)
     {
+        this.ledger?.CheckBatch();
         if (this.resident is { } kept && ReferenceEquals(command.Connection, kept.Link)) kept.Return(text, command);
         else command.Dispose();
     }
@@ -237,7 +240,11 @@ internal sealed class SqliteDatabaseParticipant(string connectionString, bool re
             }
         }
         catch (SqliteException cause)
-        { LastFailure = new(this, cause, TransactionFailurePhase.Prepare, TransactionFailureKind.KnownStorage); throw; }
+        {
+            this.ledger?.CheckBatch(cause);
+            LastFailure = new(this, cause, TransactionFailurePhase.Prepare, TransactionFailureKind.KnownStorage);
+            throw;
+        }
 
         this.prepared = true;
     }
@@ -321,7 +328,11 @@ internal sealed class SqliteDatabaseParticipant(string connectionString, bool re
             }
             try { shared.Complete(this.ticket, commit, durable: commit && transaction?.IsDurableRequired == true); }
             catch (SqliteException cause) when (commit)
-            { LastFailure = new(this, cause, TransactionFailurePhase.FallibleCommit, TransactionFailureKind.KnownStorage); throw; }
+            {
+                shared.CheckBatch(cause);
+                LastFailure = new(this, cause, TransactionFailurePhase.FallibleCommit, TransactionFailureKind.KnownStorage);
+                throw;
+            }
             committed = commit;
         }
         catch (Exception failure)

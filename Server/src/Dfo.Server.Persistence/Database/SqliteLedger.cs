@@ -208,6 +208,14 @@ internal sealed class SqliteLedger : IDisposable
         }
     }
 
+    // SQLite can roll back the whole transaction, even for an error in a single statement.
+    // The provider still holds a transaction object. Only the native connection knows for sure.
+    internal void CheckBatch(Exception? cause = null)
+    {
+        if (this.batch is not null && SQLitePCL.raw.sqlite3_get_autocommit(this.Connection.Link.Handle!) != 0)
+            Environment.FailFast("SQLite rolled back the ledger batch of acknowledged use cases.", cause);
+    }
+
     /// <summary>Reads outside any use case, seeing the open batch.</summary>
     public async ValueTask<TResult> ReadAsync<TResult>(
         string? statement,
@@ -230,6 +238,7 @@ internal sealed class SqliteLedger : IDisposable
         }
         finally
         {
+            this.CheckBatch();
             this.Complete(ticket, commit: false, durable: false);
         }
     }
@@ -492,6 +501,7 @@ internal sealed class SqliteLedger : IDisposable
         var command = link.Rent(DataVersion, this.batch);
         long version;
         try { version = (long)command.ExecuteScalar()!; }
+        catch (SqliteException error) { this.CheckBatch(error); throw; }
         finally { link.Return(DataVersion, command); }
         if (version != this.dataVersion && this.dataVersion != 0)
         {
@@ -506,6 +516,7 @@ internal sealed class SqliteLedger : IDisposable
         var link = this.connection ?? throw new ObjectDisposedException(nameof(SqliteLedger));
         var command = link.Rent(text, this.batch);
         try { command.ExecuteNonQuery(); }
+        catch (SqliteException error) { this.CheckBatch(error); throw; }
         finally { link.Return(text, command); }
     }
 
