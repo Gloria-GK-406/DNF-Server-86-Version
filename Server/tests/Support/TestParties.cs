@@ -52,7 +52,8 @@ internal static class TestParties
         IGiantDragonRuleService? giantDragons = null,
         IDungeonSecretShopContentSource? secretShops = null,
         Dfo.Server.Application.Activities.CharacterActivityStore? activities = null,
-        Dfo.Server.Application.Parties.IPartyMembershipSource? membership = null)
+        Dfo.Server.Application.Parties.IPartyMembershipSource? membership = null,
+        Microsoft.Extensions.Logging.ILogger<DungeonRunStore.EntryService>? entryLogger = null)
     {
         parties ??= Create();
         transactions ??= Dfo.Server.Testing.TestRequired.TransactionScope();
@@ -67,7 +68,7 @@ internal static class TestParties
             sealedTreasureRules ?? new SealedTreasureRuleService(Dfo.Server.Testing.TestRequired.Absent<Dfo.Server.Abstractions.Content.IDungeonDefinitionSource>()),
             participation ?? Dfo.Server.Testing.TestRequired.Absent<Dfo.Server.Abstractions.World.IDungeonParticipationDomainService>(),
             giantDragons ?? Dfo.Server.Testing.TestRequired.Absent<Dfo.Server.Abstractions.World.IGiantDragonRuleService>(),
-            secretShops, activities, membership);
+            secretShops, activities, membership, entryLogger);
         PartiesOfRuns.AddOrUpdate(runs, parties);
         return runs;
     }

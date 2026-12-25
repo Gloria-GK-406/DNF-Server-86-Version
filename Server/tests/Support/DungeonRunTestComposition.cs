@@ -12,6 +12,7 @@ using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.World;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dfo.Server.Abstractions.World
@@ -124,7 +125,8 @@ namespace Dfo.Server.Testing
             ISealedTreasureRuleService sealedTreasureRules, IDungeonParticipationDomainService participation,
             IGiantDragonRuleService giantDragons, IDungeonSecretShopContentSource? secretShops,
             Dfo.Server.Application.Activities.CharacterActivityStore activities,
-            Dfo.Server.Application.Parties.IPartyMembershipSource? membership = null)
+            Dfo.Server.Application.Parties.IPartyMembershipSource? membership = null,
+            ILogger<DungeonRunStore.EntryService>? entryLogger = null)
         {
             // A party stand-in that is no real party service, and wraps none, tells no moves.
             var store = new DungeonRunStore(parties,
@@ -135,8 +137,8 @@ namespace Dfo.Server.Testing
             {
                 [typeof(IDungeonRunQueryDomainService)] = store,
                 [typeof(IDungeonRunEntryDomainService)] = new DungeonRunStore.EntryService(store,
-                    NullLogger<DungeonRunStore.EntryService>.Instance, transactions, parties, participation, weakness, creatures,
-                    clock, mechanismRules, sealedTreasureRules, deadlines, new DropMaterializationRuleService(DropMaterializationProtocolCapabilities.Limits)),
+                    entryLogger ?? NullLogger<DungeonRunStore.EntryService>.Instance, transactions, parties, participation, weakness, creatures,
+                    clock, mechanismRules, new DungeonMoveRuleService(sealedTreasureRules), deadlines, new DropMaterializationRuleService(DropMaterializationProtocolCapabilities.Limits)),
                 [typeof(IDungeonRunCombatDomainService)] = new DungeonRunStore.CombatService(store,
                     NullLogger<DungeonRunStore.CombatService>.Instance, transactions, clock, mechanismRules, sealedTreasureRules,
                     deadlines, giantDragons, new LostLandFeverRuleService(), TestRequired.DisabledEpicPieceShop),

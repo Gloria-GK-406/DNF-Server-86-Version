@@ -27,7 +27,8 @@ internal sealed class DungeonVisitDomainService(
     ICharacterFatigueDomainService fatigue, IDungeonAdmissionDomainService admission,
     IIllusionTowerDomainService tower, ILuckyDungeonEntryBenefits luckyCharacters, DungeonFatigueCosts fatigueCosts, TimeProvider clock,
     ILogger<DungeonVisitDomainService> logger, AncientGateEntryDomainService ancientGate,
-    ICaptureObjectMissionDomainService captureMission, DungeonPlacementDomainService placements) : IDungeonVisitDomainService
+    ICaptureObjectMissionDomainService captureMission, DungeonPlacementDomainService placements,
+    DungeonMoveRuleService moveRules) : IDungeonVisitDomainService
 {
     private readonly ILogger<DungeonVisitDomainService> logger = logger;
     public bool DefersSelectionState(byte characterLevel, bool tutorialCompleted = false) =>
@@ -169,11 +170,11 @@ internal sealed class DungeonVisitDomainService(
 
     public ValueTask<DungeonMoveAttempt> TryMoveAsync(
         CharacterId characterId, DungeonRunState current, MazeCell target, CancellationToken cancellationToken) =>
-        TryMoveCoreAsync(characterId, current, target, false, cancellationToken);
+        TryMoveCoreAsync(characterId, current, target, DungeonMoveCause.Door, cancellationToken);
 
     public async ValueTask<DungeonRoomVisit?> MoveByLostLandItemAsync(CharacterId characterId,
         DungeonRunState current, MazeCell target, CancellationToken token) =>
-        (await TryMoveCoreAsync(characterId, current, target, true, token).ConfigureAwait(false)).Visit;
+        (await TryMoveCoreAsync(characterId, current, target, DungeonMoveCause.LostLandItem, token).ConfigureAwait(false)).Visit;
 
     public ValueTask<DungeonMoveAttempt> FinishSeaChaseAsync(CharacterId characterId,
         DungeonRunState current, uint participantCount, CancellationToken token)
@@ -190,12 +191,11 @@ internal sealed class DungeonVisitDomainService(
                 outcome.Succeeded == succeeded ? null : DungeonMoveFailure.StateRejected));
 
         return TryMoveCoreAsync(characterId, latest, succeeded ? plan.SuccessCell : plan.FailureCell,
-            itemWarp: false, token, seaChaseResult: true);
+            DungeonMoveCause.SeaChaseResult, token);
     }
 
     private async ValueTask<DungeonMoveAttempt> TryMoveCoreAsync(CharacterId characterId,
-        DungeonRunState current, MazeCell target, bool itemWarp, CancellationToken cancellationToken,
-        bool seaChaseResult = false)
+        DungeonRunState current, MazeCell target, DungeonMoveCause cause, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(current);
 
@@ -220,8 +220,6 @@ internal sealed class DungeonVisitDomainService(
             return Refused(DungeonMoveFailure.StaleRun);
         }
 
-        if (!BattleshipGraciaRuleService.AllowsRoomEntry(latest, target))
-            return Refused(DungeonMoveFailure.StateRejected);
         // [boss room entrance condition] [time condition] gates boss room entry until every hunt
         // target is destroyed (A21 also blocks 17060/36285 with 10274 barricades until NOTI 0x0138).
         if (latest.Layout.BossRoomEntrance is { HasTimeCondition: true, SkipsBossRoomCheck: false }
@@ -229,38 +227,27 @@ internal sealed class DungeonVisitDomainService(
             && latest.ModeState is not DungeonRunModeState.TimedEntrance { Completed: true })
             return Refused(DungeonMoveFailure.StateRejected);
 
+        // The run's kind answers again under the run lock, so the commit is handed the cell as it was requested.
         var requested = target;
-        var trialWarp = false;
-        if (!itemWarp && latest.Layout.Mode is DungeonRunMode.HerasTrial trial)
-        {
-            if (trial.Plan.ResolveMove(latest, target) is not { } destination)
-                return Refused(DungeonMoveFailure.StateRejected);
-            trialWarp = !latest.Layout.CanTraverse(latest.CurrentCell, destination);
-            target = destination;
-        }
+        var rule = moveRules.RuleFor(latest.Layout.Mode);
+        var move = new DungeonMove(latest, requested, cause, clock.GetUtcNow());
+        var route = rule.Route(move);
+        if (route.Refusal is not null)
+            return Refused(DungeonMoveFailure.StateRejected);
+        target = route.Destination;
         var firstEntry = !latest.VisitedCells.Contains(target);
         if (!latest.Layout.Cells.ContainsKey(target))
             return Refused(DungeonMoveFailure.CellNotFound);
-        if (itemWarp && latest.Layout.Mode is not DungeonRunMode.LostLand) return Refused(DungeonMoveFailure.StateRejected);
-        if (latest.Layout.Mode is DungeonRunMode.Kronos && !latest.IsCleared)
+        if (rule.RefusesPreparation(move with { Target = target }))
             return Refused(DungeonMoveFailure.StateRejected);
-        if (!itemWarp && !trialWarp && !latest.Layout.CanTraverse(latest.CurrentCell, target))
+        if (route.Passage is not DungeonPassage.Carried && !latest.Layout.CanTraverse(latest.CurrentCell, target))
             return Refused(DungeonMoveFailure.Disconnected);
-        // A21 can request the near room before reporting either outcome.
-        if (latest.Layout.IsSeaChaseOpening(latest.CurrentCell)
-            && (!seaChaseResult || !latest.ReadyParticipants.Contains(characterId)))
-            return Refused(DungeonMoveFailure.StateRejected);
-        // A21 seaChaseBossRoom (39722) warps (7,0)->(0,1) while the single boss is still alive when APC 6402 survives.
-        if (latest.Layout.IsSeaChaseHiddenBossWarp(latest.CurrentCell, target)
-            && (latest.IsCleared || latest.ClearedAt is not null
-                || !firstEntry || !latest.ReadyParticipants.Contains(characterId)))
-            return Refused(DungeonMoveFailure.StateRejected);
 
         DungeonCellSeed? preparedCell = null;
         IReadOnlyList<DungeonFatiguePayment> payments = [];
         if (firstEntry)
         {
-            var selected = await layouts.SelectMapAsync(latest.Layout, itemWarp || trialWarp ? null : latest.CurrentCell, target, cancellationToken)
+            var selected = await layouts.SelectMapAsync(latest.Layout, route.Passage is DungeonPassage.Carried ? null : latest.CurrentCell, target, cancellationToken)
                 .ConfigureAwait(false);
             if (selected.MapId is not { } mapId) return Refused(DungeonMoveFailure.NoCompatibleMap);
             if (logger.IsEnabled(LogLevel.Debug))
@@ -281,11 +268,7 @@ internal sealed class DungeonVisitDomainService(
             preparedCell = preparedCell with { FatigueBurnedBy = BurningMembers(payments) };
         }
 
-        var entered = itemWarp
-            ? runs.TryMoveByLostLandItem(characterId, latest.RunId, latest.RoomVersion, target, preparedCell)
-            : seaChaseResult
-                ? runs.TryMoveBySeaChaseResult(characterId, latest.RunId, latest.RoomVersion, target, preparedCell)
-                : runs.TryMove(characterId, latest.RunId, latest.RoomVersion, requested, preparedCell);
+        var entered = runs.TryMove(characterId, latest.RunId, latest.RoomVersion, requested, preparedCell, cause);
         if (entered is null) return Refused(DungeonMoveFailure.StateRejected);
         if (logger.IsEnabled(LogLevel.Debug))
             logger.LogDebug("Dungeon move accepted character={CharacterId} run={RunId} dungeon={DungeonId} room={RoomId} version={RoomVersion} firstEntry={FirstEntry} actors={ActorCount} objects={ObjectCount}",

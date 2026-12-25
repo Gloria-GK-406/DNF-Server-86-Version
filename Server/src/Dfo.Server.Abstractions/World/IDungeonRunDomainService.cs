@@ -523,15 +523,22 @@ public interface IDungeonRunQueryDomainService
     DungeonRunState? Find(DungeonRunId runId);
 }
 
+/// <summary>What asked a run to change rooms. Each run kind decides which causes it answers.</summary>
+public enum DungeonMoveCause : byte
+{
+    /// <summary>The leader walked through a door, or whatever the client reports as one.</summary>
+    Door,
+
+    /// <summary>A Lost Land item names the room it carries the party to.</summary>
+    LostLandItem,
+
+    /// <summary>The Sea Chase opening reported its outcome.</summary>
+    SeaChaseResult,
+}
+
 /// <summary>Starts a party's run, follows its members through loading, and moves the run between rooms.</summary>
 public interface IDungeonRunEntryDomainService : IDungeonRunQueryDomainService
 {
-    DungeonRunState? TryMoveBySeaChaseResult(CharacterId character, DungeonRunId run, long version,
-        MazeCell target, DungeonCellSeed? preparedCell) => throw new NotSupportedException();
-
-    DungeonRunState? TryMoveByLostLandItem(CharacterId character, DungeonRunId run, long version,
-        MazeCell target, DungeonCellSeed? preparedCell);
-
     DungeonLayout WithGiantDragonCards(IReadOnlyList<DungeonRunParticipant> participants, DungeonLayout layout) => layout;
 
     ImmutableDictionary<CharacterId, int> StageGiantDragonCardExpiry(IReadOnlyList<CharacterId> participants) =>
@@ -579,7 +586,8 @@ public interface IDungeonRunEntryDomainService : IDungeonRunQueryDomainService
         DungeonRunId expectedRunId,
         long expectedRoomVersion,
         MazeCell target,
-        DungeonCellSeed? preparedCell);
+        DungeonCellSeed? preparedCell,
+        DungeonMoveCause cause = DungeonMoveCause.Door);
 }
 
 /// <summary>Claims and commits what happens to a room's actors and objects: deaths, kill effects, destructions and summoned cells.</summary>

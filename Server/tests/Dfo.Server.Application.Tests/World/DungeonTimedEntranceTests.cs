@@ -200,7 +200,8 @@ public sealed class DungeonTimedEntranceTests
                 NullLogger<DungeonVisitDomainService>.Instance,
                 DungeonVisitTestFactory.CreateAncientGateEntry(structures, TestRequired.TransactionScope()),
                 TestRequired.Absent<ICaptureObjectMissionDomainService>(),
-                new DungeonPlacementDomainService([], clock));
+                new DungeonPlacementDomainService([], clock),
+                DungeonVisitTestFactory.MoveRules);
 
             var blocked = await visit.TryMoveAsync(Leader, runs.Find(Leader)!, BossCell, default);
             Assert.Null(blocked.Visit);
