@@ -11,8 +11,7 @@ namespace Dfo.Server.Application.Inventory;
 internal sealed class LimitedCubeDomainService(
     ISelectedSessionDomainService sessions,
     IBusinessInventorySlotDomainService slots,
-    IItemPlacementRuleService placements,
-    IItemSlotRuleService slotRules,
+    TitleReplacementDomainService replacements,
     IItemLifecycleDomainService lifecycle,
     IMaterialConsumptionDomainService materials,
     IAccountMaterialRuleService accounts,
@@ -47,9 +46,8 @@ internal sealed class LimitedCubeDomainService(
             || target.ItemId != expectedTargetItemId)
             return new(LimitedCubeRejection.ItemUnavailable);
         var now = clock.GetUtcNow();
-        if (cube.Snapshot.EquipmentLockId != 0 || cube.Snapshot.SortLockFlag != 0
-            || target.Snapshot.EquipmentLockId != 0 || target.Snapshot.SortLockFlag != 0
-            || cube.Snapshot.Lifetime.IsExpired(now) || target.Snapshot.Lifetime.IsExpired(now))
+        if (!TitleReplacementDomainService.MayTakePart(cube.Snapshot, now)
+            || !TitleReplacementDomainService.MayTakePart(target.Snapshot, now))
             return new(LimitedCubeRejection.ItemUnavailable);
 
         var definition = await cubeRules.DefinitionAsync(cube.ItemId, cancellationToken).ConfigureAwait(false);
@@ -59,35 +57,26 @@ internal sealed class LimitedCubeDomainService(
         if (result is null) return new(LimitedCubeRejection.UnsupportedContent);
         // Resolve the outcome before any debit: a declared result without a placement definition must
         // refuse without consuming the cube or its materials.
-        var placement = await placements.PlacementForAsync(result.ItemId, cancellationToken).ConfigureAwait(false);
-        var destination = await placements.PlacementForAsync(result.ItemId, targetSlot.Space, cancellationToken)
+        var placement = await replacements.PlacementInSlotAsync(result.ItemId, targetSlot, cancellationToken)
             .ConfigureAwait(false);
-        if (placement is null || destination is null || !slotRules.CanOccupySlot(targetSlot, destination))
-            return new(LimitedCubeRejection.UnsupportedContent);
-        var inPlaceEquipment = !target.IsPile
-            && target.Snapshot.Type == ItemTraits.Equipment
-            && placement.WorldClass == ItemWorldClass.Equipment
-            && placement.Traits == target.Snapshot.Type
-            && placement.ItemKind == target.Snapshot.LegacyKind
-            && result.Count == 1;
-        var replaced = target.Snapshot with
-        {
-            ItemId = result.ItemId,
-            Count = result.Count,
-            ItemUid = inPlaceEquipment ? target.Snapshot.ItemUid : null,
-            IsPile = placement.WorldClass == ItemWorldClass.Interchangeable,
-            Type = placement.Traits,
-            LegacyKind = placement.ItemKind,
-            InstanceValue = placement.WorldClass == ItemWorldClass.Equipment ? target.Snapshot.InstanceValue : 0,
-            AvatarDetail = null,
-            CreatureDetail = null,
-        };
-        ItemSnapshot prepared;
-        try { prepared = await lifecycle.PrepareNewAsync(replaced, cancellationToken).ConfigureAwait(false); }
-        catch (Exception error) when (error is InvalidDataException or InvalidOperationException or ArgumentException)
-        {
-            return new(LimitedCubeRejection.UnsupportedContent);
-        }
+        if (placement is null) return new(LimitedCubeRejection.UnsupportedContent);
+        // An equipment target such as a title stays the same piece; anything else is rebuilt as a new item.
+        var inPlace = result.Count == 1 && TitleReplacementDomainService.KeepsPiece(target.Snapshot, placement);
+        var prepared = await replacements.PrepareAsync(inPlace
+            ? TitleReplacementDomainService.Replace(target.Snapshot, result.ItemId)
+            : target.Snapshot with
+            {
+                ItemId = result.ItemId,
+                Count = result.Count,
+                ItemUid = null,
+                IsPile = placement.WorldClass == ItemWorldClass.Interchangeable,
+                Type = placement.Traits,
+                LegacyKind = placement.ItemKind,
+                InstanceValue = placement.WorldClass == ItemWorldClass.Equipment ? target.Snapshot.InstanceValue : 0,
+                AvatarDetail = null,
+                CreatureDetail = null,
+            }, cancellationToken).ConfigureAwait(false);
+        if (prepared is null) return new(LimitedCubeRejection.UnsupportedContent);
 
         var costs = new List<MaterialCost> { new(cubeSlot, cube.ItemId, 1) };
         var carriedCosts = new List<RecipeAmount>();
@@ -127,7 +116,7 @@ internal sealed class LimitedCubeDomainService(
         if (!debit.Success) return new(LimitedCubeRejection.MaterialUnavailable);
 
         ItemSnapshot finalTarget;
-        if (inPlaceEquipment)
+        if (inPlace)
         {
             var updated = await targetBound.Container.UpdateAsync(target, _ => prepared, cancellationToken)
                 .ConfigureAwait(false);

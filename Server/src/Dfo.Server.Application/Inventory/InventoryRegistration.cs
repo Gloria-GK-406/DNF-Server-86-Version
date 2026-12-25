@@ -148,6 +148,7 @@ internal static class InventoryRegistration
         services.TryAddSingleton<IEquipmentEffectRuneDomainService, EquipmentEffectRuneDomainService>();
         services.TryAddSingleton<ILimitedCubeRuleService, LimitedCubeRuleService>();
         services.TryAddSingleton<ILimitedCubeDomainService, LimitedCubeDomainService>();
+        services.TryAddSingleton<TitleReplacementDomainService>();
         services.TryAddSingleton<ITitleChangeRuleService, TitleChangeRuleService>();
         services.TryAddSingleton<ITitleChangeDomainService, TitleChangeDomainService>();
         services.TryAddSingleton<GuardianGemRuleService>();
