@@ -56,21 +56,8 @@ internal sealed class OnlineExpiredItemCleanupJob(ISelectedSessionSnapshotQuery 
         {
             ct.ThrowIfCancellationRequested();
             if (!sessions.IsInWorld(session)) continue;
-            Exception? actionFailure = null;
-            var result = await units.WriteResultAsync(execution, new("inventory.expiration.online", [ScheduledSessionRecipient.Capture(session, users)]), async (unit, token) =>
-            {
-                try { return await cleanup.CleanupAsync(session, token).ConfigureAwait(false); }
-                catch (Exception error) when (error is not OperationCanceledException
-                    && !Dfo.Server.Abstractions.Transactions.TransactionOutcomeUncertainException.Contains(error)
-                    && !Dfo.Server.Application.DomainEvents.DomainEventScopeCleanupException.Contains(error))
-                {
-                    execution.DemandRequest();
-                    unit.RequireRollback(error);
-                    actionFailure = error;
-                    return false;
-                }
-            }, ct).ConfigureAwait(false);
-            var error = result is CommandWriteResult<bool>.CommitRolledBack rolledBack ? rolledBack.Cause : actionFailure;
+            var error = await units.AttemptAsync(execution, new("inventory.expiration.online", [ScheduledSessionRecipient.Capture(session, users)]),
+                token => cleanup.CleanupAsync(session, token), ct).ConfigureAwait(false);
             if (error is not null && sessions.IsInWorld(session))
             {
                 logger.LogWarning( "Online expired-item cleanup failed account={AccountId} character={CharacterId}", session.AccountId, session.CharacterId);

@@ -1,7 +1,6 @@
 using Dfo.Server.Abstractions.Accounts;
 using Dfo.Server.Abstractions.PrivateStore;
 using Dfo.Server.Abstractions.Scheduling;
-using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Application.Commands;
 using Dfo.Server.Application.Scheduling;
 using Dfo.Server.Application.Sessions.Lifecycle;
@@ -61,19 +60,8 @@ internal sealed class PrivateStoreReturnTask(IPrivateStoreDomainService stores, 
     public async ValueTask<ScheduledTaskBusinessResult> RunAsync(CommandExecutionContext execution, ScheduledTaskContext scheduled,
         CancellationToken ct)
     {
-        Exception? actionFailure = null;
-        var result = await units.WriteResultAsync(execution, new("private-store.return", []), async (unit, token) =>
-        {
-            try { return await stores.ReturnAbandonedAsync(32, token).ConfigureAwait(false); }
-            catch (Exception error) when (error is not OperationCanceledException && !TransactionOutcomeUncertainException.Contains(error))
-            {
-                execution.DemandRequest();
-                unit.RequireRollback(error);
-                actionFailure = error;
-                return 0;
-            }
-        }, ct).ConfigureAwait(false);
-        var failure = result is CommandWriteResult<int>.CommitRolledBack rolledBack ? rolledBack.Cause : actionFailure;
+        var failure = await units.AttemptAsync(execution, new("private-store.return", []),
+            token => stores.ReturnAbandonedAsync(32, token), ct).ConfigureAwait(false);
         return ScheduledTaskBusinessResult.Handled(execution, "Private store return failed.", failure is null ? [] : [failure]);
     }
 }

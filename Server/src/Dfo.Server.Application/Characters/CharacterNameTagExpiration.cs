@@ -22,21 +22,8 @@ internal sealed class CharacterNameTagExpirationJob(ISelectedSessionSnapshotQuer
         foreach (var session in online.Snapshot())
         {
             if (!sessions.IsInWorld(session)) continue;
-            Exception? actionFailure = null;
-            var result = await units.WriteResultAsync(execution, new("character.name-tag.expiration", [ScheduledSessionRecipient.Capture(session, users)]), async (unit, token) =>
-            {
-                try { return await tags.ExpireAsync(session, token).ConfigureAwait(false); }
-                catch (Exception error) when (error is not OperationCanceledException
-                    && !Dfo.Server.Abstractions.Transactions.TransactionOutcomeUncertainException.Contains(error)
-                    && !Dfo.Server.Application.DomainEvents.DomainEventScopeCleanupException.Contains(error))
-                {
-                    execution.DemandRequest();
-                    unit.RequireRollback(error);
-                    actionFailure = error;
-                    return false;
-                }
-            }, ct).ConfigureAwait(false);
-            var error = result is CommandWriteResult<bool>.CommitRolledBack rolledBack ? rolledBack.Cause : actionFailure;
+            var error = await units.AttemptAsync(execution, new("character.name-tag.expiration", [ScheduledSessionRecipient.Capture(session, users)]),
+                token => tags.ExpireAsync(session, token), ct).ConfigureAwait(false);
             if (error is not null && sessions.IsInWorld(session))
             {
                 failures.Add(error);

@@ -1,7 +1,6 @@
 using Dfo.Server.Abstractions.Auction;
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Scheduling;
-using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Application.Commands;
 using Dfo.Server.Application.Scheduling;
 using Microsoft.Extensions.Configuration;
@@ -53,20 +52,8 @@ internal sealed class AuctionExpiryTask(IAuctionHouseDomainService house, IComma
         var failures = new List<Exception>();
         foreach (var listing in due)
         {
-            Exception? actionFailure = null;
-            var result = await units.WriteResultAsync(execution, new("auction.expiry-settle", []), async (unit, token) =>
-            {
-                try { return await house.SettleExpiredAsync(listing, now, token).ConfigureAwait(false); }
-                catch (Exception error) when (error is not OperationCanceledException
-                    && !TransactionOutcomeUncertainException.Contains(error))
-                {
-                    execution.DemandRequest();
-                    unit.RequireRollback(error);
-                    actionFailure = error;
-                    return false;
-                }
-            }, ct).ConfigureAwait(false);
-            var failure = result is CommandWriteResult<bool>.CommitRolledBack rolledBack ? rolledBack.Cause : actionFailure;
+            var failure = await units.AttemptAsync(execution, new("auction.expiry-settle", []),
+                token => house.SettleExpiredAsync(listing, now, token), ct).ConfigureAwait(false);
             if (failure is not null) failures.Add(failure);
         }
         return ScheduledTaskBusinessResult.Handled(execution, "Auction expiry failed for some listings.", failures);
