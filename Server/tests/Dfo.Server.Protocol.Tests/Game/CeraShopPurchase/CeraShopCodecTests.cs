@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Data.Networking;
+using Dfo.Server.Data.Inventory;
 using Dfo.Server.Protocol.Game.CeraShopPurchase;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,29 @@ namespace Dfo.Server.Protocol.Tests.Game.CeraShopPurchase;
 
 public sealed class CeraShopCodecTests
 {
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Every_rejection_has_an_explicit_A21_expectation()
+    {
+        Dictionary<CeraShopRejection, byte> codes = new()
+        {
+            [CeraShopRejection.NoSession] = 1, [CeraShopRejection.InvalidRequest] = 1,
+            [CeraShopRejection.InvalidChoice] = 1, [CeraShopRejection.StateChanged] = 1,
+            [CeraShopRejection.StorageFailure] = 1, [CeraShopRejection.NoRoom] = 4,
+            [CeraShopRejection.InsufficientGold] = 10, [CeraShopRejection.InsufficientFunds] = 11,
+            [CeraShopRejection.PurchaseLevel] = 13, [CeraShopRejection.UnsupportedProduct] = 20,
+            [CeraShopRejection.UnknownProduct] = 21, [CeraShopRejection.InsufficientAvatarCoupons] = 108,
+            [CeraShopRejection.GiftDisallowed] = 109, [CeraShopRejection.PurchaseRestricted] = 113,
+            [CeraShopRejection.CouponUnavailable] = 162,
+        };
+        Assert.Equal(Enum.GetValues<CeraShopRejection>().Length - 1, codes.Count);
+        foreach (var (reason, code) in codes)
+            Assert.Equal(code, GameCeraShopPurchaseCommandHandler.ErrorCode(reason));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GameCeraShopPurchaseCommandHandler.ErrorCode(CeraShopRejection.None));
+        Assert.Equal(new byte[] { 0, 109 }, CeraShopPurchaseResponseEncoder.EncodeBody(new(null, 109)));
+        Assert.Throws<InvalidDataException>(() => CeraShopPurchaseResponseEncoder.EncodeBody(new(null, 99)));
+    }
+
     [Fact]
     public void Variable_options_and_each_products_coupon_tail_are_decoded_with_one_cursor()
     {
@@ -74,6 +98,12 @@ public sealed class CeraShopCodecTests
     [InlineData(1)]
     [InlineData(4)]
     [InlineData(11)]
+    [InlineData(10)]
+    [InlineData(13)]
+    [InlineData(20)]
+    [InlineData(21)]
+    [InlineData(113)]
+    [InlineData(162)]
     [InlineData(108)]
     public void A21_failure_reader_consumes_success_error_flag_and_five_integers(byte error)
     {

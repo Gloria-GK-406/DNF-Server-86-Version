@@ -114,7 +114,7 @@ internal sealed class CeraShopDomainService(ISelectedSessionDomainService sessio
         if (!quote.Expansions.IsEmpty)
         {
             var changes = await expansion.PlanPurchaseAsync(session, quote.Expansions, cancellationToken).ConfigureAwait(false);
-            if (changes is null) return CeraShopPurchaseResult.Refused(CeraShopRejection.StateChanged, "Expansion stage is unavailable.");
+            if (changes is null) return CeraShopPurchaseResult.Refused(CeraShopRejection.PurchaseRestricted, "Expansion stage is unavailable.");
             capacityChanges = changes;
         }
         var bags = new Dictionary<BusinessInventorySpace, IBusinessItemContainer>();
@@ -338,7 +338,7 @@ internal sealed class CeraShopDomainService(ISelectedSessionDomainService sessio
         {
             footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
             gold = await characters.Get(session.CharacterId).TrySpendGoldAsync(plan.GoldCost, ct).ConfigureAwait(false)
-                ?? throw new CeraShopPurchaseRejectedException(CeraShopRejection.InsufficientFunds, "Gold changed before settlement.");
+                ?? throw new CeraShopPurchaseRejectedException(CeraShopRejection.InsufficientGold, "Gold changed before settlement.");
         }
         if (restrictionEffects.Count > 0)
         {

@@ -32,6 +32,10 @@ A21 抽测 11 张。[0x0019](game/client-to-server/0x0019.md) 收到金币配方
 
 **ClientStatic / ContentStatic / CurrentImplementation，玩家已通关，协议细节未逐项验证**。遗忘之森精灵击杀复用 [NOTI 0x01EA](game/server-to-client/NOTI-0x01EA.md) 与 0x01E8、0x01E9。时空裂隙装置不计击杀。[NOTI 0x022D](game/server-to-client/NOTI-0x022D.md) 已证控偶计量读写，三个副本的触发均未证，未接线。
 
+## 商城购买拒绝（#179，2026-12-25）
+
+**ClientStatic / Confirmed**。核对 [0040 回包分支与简中资源](game/server-to-client/CMD-0x0040.md#商城拒绝码1792026-12-25)。**CurrentImplementation**。[购买和赠礼](game/client-to-server/0x0040.md)区分等级、限购、禁赠、余额与优惠券原因。109 为两字节特例，显示待实机。
+
 ## 劳动节称号变更（#151，2026-12-24）
 
 **ClientStatic / ContentStatic / CurrentImplementation / ClientVerified（总体实机反馈）**。核对 PVF `0.4.2` 与 A21 反汇编确认两条独立路径：
