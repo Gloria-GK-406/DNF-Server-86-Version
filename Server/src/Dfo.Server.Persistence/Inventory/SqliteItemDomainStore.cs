@@ -25,8 +25,8 @@ internal sealed class SqliteItemDomainStore : IItemDomainStore, IGuildWarehouseC
     private SqliteItemDomainStoreSession Bind(IDomainTransaction transaction)
     {
         var scope = ItemLifecycleScope.In(transaction);
-        return SqliteItemDomainStoreSession.In(transaction.Enlist(StoreIdentity,
-            () => new SqliteDatabaseParticipant(connectionString, transaction.IsReadOnly, transaction)), scope, contentsEvents);
+        return SqliteItemDomainStoreSession.In(
+            SqliteDatabase.Enlist(connectionString, transaction), scope, contentsEvents);
     }
 }
 

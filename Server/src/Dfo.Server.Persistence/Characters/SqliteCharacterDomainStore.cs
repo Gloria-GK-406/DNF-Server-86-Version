@@ -40,9 +40,7 @@ internal sealed class SqliteCharacterDomainStore : ICharacterDomainStore
     {
         ArgumentNullException.ThrowIfNull(transaction);
         var scope = ItemLifecycleScope.In(transaction);
-        var database = transaction.Enlist(
-            this.StoreIdentity,
-            () => new SqliteDatabaseParticipant(this.connectionString, transaction: transaction));
+        var database = SqliteDatabase.Enlist(this.connectionString, transaction);
         return database.Facet(FacetKey, owner => new SqliteCharacterDomainStoreSession(owner, scope));
     }
 }

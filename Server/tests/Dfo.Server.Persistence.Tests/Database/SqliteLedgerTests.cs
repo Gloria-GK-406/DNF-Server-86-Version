@@ -1,5 +1,8 @@
 using Dfo.Server.Application.Transactions;
+using Dfo.Server.Persistence.Characters;
+using Dfo.Server.Persistence.Creatures;
 using Dfo.Server.Persistence.Database;
+using Dfo.Server.Persistence.Quests;
 using Dfo.Server.Persistence.Schema;
 using Microsoft.Data.Sqlite;
 using Dfo.Server.Testing;
@@ -100,19 +103,48 @@ public sealed class SqliteLedgerTests : IAsyncDisposable
         });
     }
 
-    [Fact]
-    public async Task AReadOnlyUseCaseCannotWriteThroughTheLedgerAndTheNextUseCaseCan()
+    [Theory]
+    [InlineData("quest", false)]
+    [InlineData("quest", true)]
+    [InlineData("character", false)]
+    [InlineData("character", true)]
+    [InlineData("combo", false)]
+    [InlineData("combo", true)]
+    [InlineData("creature", false)]
+    [InlineData("creature", true)]
+    public async Task FirstStorePreservesReadOnlyAndTheNextUseCaseCanWrite(string first, bool keepConnections)
     {
         var scope = TestRequired.TransactionScope();
-        await using var database = new SqliteDatabase(this.path, scope, keepConnections: true);
+        await using var database = new SqliteDatabase(this.path, scope, keepConnections: keepConnections);
 
         await TestGameplay.RunAsync(async () =>
         {
             await using (var lease = scope.Begin(readOnly: true))
             {
                 var transaction = scope.Current!;
-                var participant = transaction.Enlist(database.ConnectionString,
-                    () => new SqliteDatabaseParticipant(database.ConnectionString, readOnly: true, transaction));
+                switch (first)
+                {
+                    case "quest":
+                        new SqliteQuestDomainStore(this.path).SessionIn(transaction);
+                        break;
+                    case "character":
+                        new SqliteCharacterDomainStore(this.path).SessionIn(transaction);
+                        break;
+                    case "combo":
+                        new SqliteDarkKnightComboDomainStore(this.path, new SqliteCharacterComboPageTable(database))
+                            .SessionIn(transaction);
+                        break;
+                    case "creature":
+                        new SqliteCreatureDomainStore(this.path, TestRequired.NoContentsEvents).SessionIn(transaction);
+                        break;
+                    default:
+                        throw new ArgumentOutOfRangeException(nameof(first));
+                }
+
+                var participant = transaction.Enlist<SqliteDatabaseParticipant>(database.ConnectionString,
+                    () => throw new InvalidOperationException("The first store did not enlist the database."));
+                Assert.True(participant.SupportsReadOnly);
+                Assert.Equal(10L, await LevelAsync(database));
                 await using var command = await participant.CommandAsync(CancellationToken.None);
                 command.CommandText = "UPDATE characters SET level=99 WHERE character_id=1";
                 var refused = await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
