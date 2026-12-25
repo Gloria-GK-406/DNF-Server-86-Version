@@ -206,6 +206,46 @@ public sealed class LimitedCubeDomainTests
         Assert.Equal(0, shop.SharedCount(3037));
     }
 
+    [SkippableTheory]
+    [InlineData(10008558)]
+    [InlineData(10008557)]
+    public async Task A_pile_target_is_rebuilt_as_a_new_item_with_the_drawn_count(int resultId)
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH unavailable.");
+        const int cubeId = 10008649, targetId = 10008558;
+        const string coreUid = "SELECT core_uid FROM item_slots WHERE owner_scope='character' AND list_type=0 AND slot_index=65";
+        var definition = new CubeDefinition(cubeId, [targetId], [new CubeCost(3037, 10)], [new CubeResult(resultId, 3, 1)]);
+        using var shop = new ShopFixture(
+            services => services.AddSingleton<DefinitionSource>(new FixedDefinition(definition)), useArchive: true);
+        await shop.SeedCore(121, StackableItemCore.Create(3, cubeId, 2));
+        // The fixture's placement declares every ordinary pile as kind 2.
+        await shop.SeedCore(65, StackableItemCore.Create(2, targetId, 1) with
+            { SealFlag = 1, TradeRestriction = 2, Attribute = 0x20 });
+        await shop.SeedShared(3037, 10);
+        var before = await ReadMainSlotFromStorage(shop, 65);
+        var uid = shop.Scalar(coreUid);
+        shop.Sql("CREATE TRIGGER reject_rebuild BEFORE INSERT ON item_slots WHEN NEW.list_type=0 AND NEW.slot_index=65 "
+            + "BEGIN SELECT RAISE(ABORT, 'forced rebuild failure'); END;");
+
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(async () => await EffectRequestTransport.Send(shop,
+            new LimitedCubeRequest(new GameMessageMetadata(1, 0x0152, 0, 1), 65, targetId, 121)));
+        Assert.Equal(before, await ReadMainSlotFromStorage(shop, 65));
+        Assert.Equal(uid, shop.Scalar(coreUid));
+        Assert.Equal(2, shop.Count(cubeId));
+        Assert.Equal(10, shop.SharedCount(3037));
+
+        shop.Sql("DROP TRIGGER reject_rebuild");
+        await EffectRequestTransport.Send(shop, new LimitedCubeRequest(
+            new GameMessageMetadata(1, 0x0152, 0, 2), 65, targetId, 121));
+        var response = Assert.Single(shop.Sender.Messages.OfType<LimitedCubeResponse>());
+        Assert.Equal((true, resultId, (short)3, false),
+            (response.Success, response.ResultItemId, response.ResultValue, response.ResultIsEquipment));
+        Assert.Equal(before! with { ItemId = resultId, Count = 3 }, await ReadMainSlotFromStorage(shop, 65));
+        Assert.NotEqual(uid, shop.Scalar(coreUid));
+        Assert.Equal(1, shop.Count(cubeId));
+        Assert.Equal(0, shop.SharedCount(3037));
+    }
+
     private sealed class MissingPlacement(Dfo.Server.Abstractions.Content.IItemPlacementDefinitionSource inner)
         : Dfo.Server.Abstractions.Content.IItemPlacementDefinitionSource
     {

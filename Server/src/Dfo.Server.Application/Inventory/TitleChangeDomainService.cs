@@ -1,4 +1,3 @@
-using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Sessions;
@@ -10,9 +9,7 @@ namespace Dfo.Server.Application.Inventory;
 internal sealed class TitleChangeDomainService(
     ISelectedSessionDomainService sessions,
     IBusinessInventorySlotDomainService slots,
-    IItemPlacementRuleService placements,
-    IItemSlotRuleService slotRules,
-    IItemLifecycleDomainService lifecycle,
+    TitleReplacementDomainService replacements,
     IMaterialConsumptionDomainService materials,
     ITitleChangeRuleService titleChangeRules,
     TimeProvider clock) : ITitleChangeDomainService
@@ -39,9 +36,8 @@ internal sealed class TitleChangeDomainService(
             return new(TitleChangeRejection.ItemUnavailable);
 
         var now = clock.GetUtcNow();
-        if (source.Snapshot.EquipmentLockId != 0 || source.Snapshot.SortLockFlag != 0
-            || target.Snapshot.EquipmentLockId != 0 || target.Snapshot.SortLockFlag != 0
-            || source.Snapshot.Lifetime.IsExpired(now) || target.Snapshot.Lifetime.IsExpired(now))
+        if (!TitleReplacementDomainService.MayTakePart(source.Snapshot, now)
+            || !TitleReplacementDomainService.MayTakePart(target.Snapshot, now))
             return new(TitleChangeRejection.ItemUnavailable);
 
         var definition = await titleChangeRules.DefinitionAsync(source.ItemId, cancellationToken).ConfigureAwait(false);
@@ -54,31 +50,13 @@ internal sealed class TitleChangeDomainService(
             return new(TitleChangeRejection.UnsupportedContent);
 
         // Pre-validate placement and lifecycle before any debit so unsupported content never consumes the source item.
-        var placement = await placements.PlacementForAsync(outcome.ResultItemId, cancellationToken).ConfigureAwait(false);
-        var destination = await placements.PlacementForAsync(outcome.ResultItemId, targetSlot.Space, cancellationToken)
+        var placement = await replacements.PlacementInSlotAsync(outcome.ResultItemId, targetSlot, cancellationToken)
             .ConfigureAwait(false);
-        if (placement is not { WorldClass: ItemWorldClass.Equipment } || destination is null
-            || !slotRules.CanOccupySlot(targetSlot, destination)
-            || placement.Traits != target.Snapshot.Type
-            || placement.ItemKind != target.Snapshot.LegacyKind)
+        if (placement is null || !TitleReplacementDomainService.KeepsPiece(target.Snapshot, placement))
             return new(TitleChangeRejection.UnsupportedContent);
-
-        var replaced = target.Snapshot with
-        {
-            ItemId = outcome.ResultItemId,
-            Count = 1,
-            IsPile = false,
-            Type = placement.Traits,
-            LegacyKind = placement.ItemKind,
-            AvatarDetail = null,
-            CreatureDetail = null,
-        };
-        ItemSnapshot prepared;
-        try { prepared = await lifecycle.PrepareNewAsync(replaced, cancellationToken).ConfigureAwait(false); }
-        catch (Exception error) when (error is InvalidDataException or InvalidOperationException or ArgumentException)
-        {
-            return new(TitleChangeRejection.UnsupportedContent);
-        }
+        var prepared = await replacements.PrepareAsync(
+            TitleReplacementDomainService.Replace(target.Snapshot, outcome.ResultItemId), cancellationToken).ConfigureAwait(false);
+        if (prepared is null) return new(TitleChangeRejection.UnsupportedContent);
 
         // Every refusal happens before this debit. From here a failure throws, so the command's work unit
         // rolls back the debit and the in-place title transition together.
