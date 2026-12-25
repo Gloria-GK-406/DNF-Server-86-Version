@@ -16,6 +16,8 @@ public sealed record RecipePlan(ImmutableArray<RecipeAmount> Required, Immutable
 
     /// <summary>The PVF declares materials on the product and no separate drawing debit.</summary>
     public bool MaterialsOnly { get; init; }
+    public bool SingleAttempt { get; init; }
+    public int DisjointerLevel { get; init; }
 }
 /// <param name="SuccessPerTenThousand"><c>[success rate]</c>, read as parts per ten thousand (user decision 2026-11-07).</param>
 /// <param name="FailOutputs"><c>[fail output]</c>: what a failed attempt yields instead of the products.</param>

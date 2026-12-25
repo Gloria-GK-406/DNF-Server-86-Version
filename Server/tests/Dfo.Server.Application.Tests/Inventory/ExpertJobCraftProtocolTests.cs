@@ -22,6 +22,19 @@ public sealed class ExpertJobCraftProtocolTests
     private const int Material = 2000;
     private const int Product = 1000;
 
+    [Fact]
+    public async Task Production_never_extrapolates_success_beyond_the_last_level_difference()
+    {
+        using var fixture = new ShopFixture();
+        var rules = fixture.Services.GetRequiredService<ExpertJobProductionRuleService>();
+        var definition = (await new CraftContent(ExpertJobType.Alchemist, 193).FindAsync(ExpertJobType.Alchemist, default))!;
+        var production = definition.Production!;
+        var recipe = production.Recipes[Recipe] with { RequiredLevel = 2, RequiredSkillLevel = 2 };
+        var result = rules.ResolveCraft(definition, production, 0, recipe, 1, 123);
+        Assert.Equal(ExpertJobProductionRejection.LevelTooLow, result.Rejection);
+        Assert.Null(result.Plan);
+    }
+
     [SkippableFact]
     public async Task Lowest_doll_extractor_rejects_unpurified_equipment_without_changing_inventory()
     {

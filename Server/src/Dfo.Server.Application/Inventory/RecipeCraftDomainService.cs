@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using Dfo.Server.Abstractions.ExpertJobs;
+using Dfo.Server.Data.ExpertJobs;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.DomainEvents;
@@ -54,7 +56,8 @@ internal sealed class RecipeChanceRollSource : IRecipeChanceRollSource
 internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService inventory,
     IRecipeCraftRuleService rules, IPackageOpeningRuleService rewards,
     ICharacterBusinessInventoryDomainService bags, IBusinessInventorySlotDomainService slots, IOpeningEffectPlanRuleService plans,
-    IEquipmentDomainService equipments, IRecipeChanceRollSource rolls, IEventService events) : IRecipeCraftDomainService
+    IEquipmentDomainService equipments, IRecipeChanceRollSource rolls, IEventService events,
+    IExpertJobQueryDomainService jobs) : IRecipeCraftDomainService
 {
     public async ValueTask<RecipeCraftReceipt> RefreshAsync(RecipeCraftReceipt receipt, CancellationToken ct)
     {
@@ -78,6 +81,16 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var source = await inventory.SourceAsync(session, drawing, now, ct).ConfigureAwait(false);
         var useRule = await plans.SourceRuleAsync(source.ItemId, ct).ConfigureAwait(false);
         var plan = await rules.GetResultAsync(source.ItemId, ct).ConfigureAwait(false);
+        if (plan.SingleAttempt && quantity != 1)
+            throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Equipment drawings craft one piece at a time.");
+        if (plan.DisjointerLevel > 0)
+        {
+            var job = await jobs.ReadAsync(session.CharacterId, ct).ConfigureAwait(false);
+            if (job.Type != ExpertJobType.Disjointer
+                || await jobs.DescribeAsync(job, ct).ConfigureAwait(false) is not { } progress
+                || progress.Level < plan.DisjointerLevel)
+                throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Disassembler level is too low.");
+        }
         if (!plan.MaterialsOnly && useRule.IsConsumedOnUse && source.Count < quantity)
             throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "Insufficient drawing count.");
         if (plan.Chance is not null)
@@ -110,9 +123,11 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var standing = new List<OpeningHeldItem>();
         if (drawing is not null) standing.Add(drawing);
         foreach (var space in new[] { BusinessInventorySpace.QuickSlot, BusinessInventorySpace.Consumable,
-            BusinessInventorySpace.Material, BusinessInventorySpace.ExpertMaterial, BusinessInventorySpace.SharedMaterial })
+            BusinessInventorySpace.Material, BusinessInventorySpace.Quest, BusinessInventorySpace.ExpertMaterial,
+            BusinessInventorySpace.SharedMaterial })
         {
-            var bag = bags.GetStore(session.CharacterId, BusinessInventoryStoreKind.Item).FindContainer(space);
+            if (space == BusinessInventorySpace.Quest && plan.MaterialsOnly) continue;
+            var bag = bags.GetStore(session.CharacterId, BusinessInventoryOwnership.StoreOf(space)).FindContainer(space);
             if (bag is null) continue;
             standing.AddRange((await bag.GetAllAsync(ct).ConfigureAwait(false))
                 .Where(x => new BusinessSlot(space, x.SlotIndex) != drawing?.Slot)

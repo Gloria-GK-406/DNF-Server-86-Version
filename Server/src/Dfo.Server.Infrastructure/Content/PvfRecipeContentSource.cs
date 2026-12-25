@@ -72,17 +72,31 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
             || archive.ResolveString(type.Values[0].Value) != "[recipe]"
             || type.Values[1].Kind != PvfTokenKind.Int32 || type.Values[1].Value is not (0 or 1)) return null;
         // Professional and conditional recipes require their own semantics; never silently grant success.
-        if (sections.Any(s => (s.Name == Fields.IntDataField.Name || s.Name == Fields.FailureItemField.Name || s.Name == Fields.FailItemField.Name)
+        if (sections.Any(s => s.Name == Fields.FailureItemField.Name || s.Name == Fields.FailItemField.Name
+            || s.Name is "[expertjob only]" or "[minimum itemmaking level]"
             || s.Name == Fields.NeedSkillField.Name && s.Values.Count != 0)) return null;
+        var encoded = sections.Where(s => s.Name == Fields.IntDataField.Name).ToArray();
+        var ordinary = sections.All(s => s.Name is not (FailOutputField or MaintainAbilityField
+            or "[success rate]" or "[use 2nd upgrade table]" or "[custom upgrade type]" or "[action type]"));
+        if (encoded.Length != 0)
+        {
+            if (!ordinary || encoded.Length != 1 || sections.Any(s => s.Name is "[input item]" or "[output item]" or "[item category]"))
+                return null;
+            return Decode(encoded[0].Values);
+        }
         var input = Rows(Fields.InputItemField.Name); var output = Rows(Fields.OutputItemField.Name);
         if (input.IsDefaultOrEmpty || output.IsDefaultOrEmpty) return null;
         var rate = sections.Where(s => s.Name == Fields.SuccessRateField.Name).ToArray();
         // Every A21 drawing that declares it gives 1; the client's wording for it is "crafted with a drawing".
         var broadcast = sections.Any(s => s.Name == BroadcastTypeField
             && s.Values is [{ Kind: PvfTokenKind.Int32, Value: not 0 }]);
-        // [recipe] 1 is only understood in its probabilistic requiem shape: [success rate], [fail output] and
-        // [maintain ability] normal together. Any other [recipe] 1 drawing keeps being refused.
-        if (type.Values[1].Value == 0) return rate.Length == 0 ? new(input, output) { Broadcast = broadcast } : null;
+        if (ordinary)
+        {
+            if (type.Values[1].Value == 0) return new(input, output) { Broadcast = broadcast };
+            if (sections.Any(s => s.Name == "[item category]")) return null;
+            return Ordinary(input, output);
+        }
+        if (type.Values[1].Value != 1) return null;
         var fail = Rows(FailOutputField);
         var maintain = sections.Where(s => s.Name == MaintainAbilityField).ToArray();
         if (rate is not [{ Values: [{ Kind: PvfTokenKind.Int32 } chance] }] || chance.Value is < 0 or > 10000
@@ -90,6 +104,36 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
             || maintain is not [{ Values: [{ IsString: true } mode] }] || archive.ResolveString(mode.Value) != "normal")
             return null;
         return new(input, output) { Chance = new(chance.Value, fail, MaintainAbility: true), Broadcast = broadcast };
+        RecipePlan? Ordinary(ImmutableArray<RecipeAmount> costs, ImmutableArray<RecipeAmount> products)
+        {
+            // Equipment inputs can transfer or adjust attributes. They need a separate settlement.
+            if (costs.Any(x => !paths.ContainsKey(x.ItemId)) || products is not [{ Count: > 0 }]
+                || products[0].Count != 1 && !paths.ContainsKey(products[0].ItemId)) return null;
+            return new(costs, products)
+            {
+                // 9405 explicitly requires a level-nine disassembler in its A21 description.
+                DisjointerLevel = id == 9405 ? 9 : 0,
+                SingleAttempt = !paths.ContainsKey(products[0].ItemId),
+            };
+        }
+
+        RecipePlan? Decode(IReadOnlyList<PvfToken> values)
+        {
+            // A21: N positive material pairs, one product pair, then zero skill rows.
+            // A nonzero tail (e.g. 10002594) is conditional, never a plain drawing.
+            if (values.Count is < 7 or > 133 || values.Any(t => t.Kind != PvfTokenKind.Int32)
+                || values[0].Value is < 1 or > 64 || values.Count != 2 * values[0].Value + 5
+                || values[^4].Value != 1 || values[^3].Value <= 0 || values[^2].Value <= 0 || values[^1].Value != 0)
+                return null;
+            var costs = ImmutableArray.CreateBuilder<RecipeAmount>(values[0].Value);
+            for (var i = 1; i < values.Count - 4; i += 2)
+            {
+                if (values[i].Value <= 0 || values[i + 1].Value <= 0) return null;
+                costs.Add(new(values[i].Value, values[i + 1].Value));
+            }
+            return Ordinary(costs.MoveToImmutable(), [new(values[^3].Value, values[^2].Value)]);
+        }
+
         ImmutableArray<RecipeAmount> Rows(string tag)
         {
             var rows = sections.Where(s => s.Name == tag).ToArray();

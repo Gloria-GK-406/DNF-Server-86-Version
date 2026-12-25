@@ -91,6 +91,7 @@ updated: 2026-12-13
 ### 2. 副职业生产、提取与摊位结算
 
 - **配方学习与生产（`CMD 0x00EE`，`ExpertJobProductionOperations`）**：
+  - 普通副职业生产表要求设计图 `[need skill]` 的技能 ID 属于该职业，第二项与职业目录配方等级一致。生产时查实际职业、技能和已学配方，按等级差匹配 `[compound rate]`，超过最高档拒绝。卡片配方单独按附魔资格表判定。详见 [#175 样本](../../../Document/tasks/bug-043-175/Activity.md)。
   - 炼金、控偶与附魔师宝珠制作共享生产骨架，附魔宝珠保留卡片槽位分支（A21 请求 8 字节：配方 ID、数量、卡片槽）。
   - 持久化表 `character_expert_job_recipes` 仅保存已学配方 ID；配方材料、成功率、职业经验与跨级自动解锁均由 `ExpertJobProductionRuleService` 从 PVF 规则派生。
 - **装备提取（`CMD 0x01A0`）**：

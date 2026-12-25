@@ -29,8 +29,9 @@ internal sealed class ExpertJobProductionRuleService(EquipmentDisjointRuleServic
         ExpertJobProductionDefinition production, uint experience, ExpertJobRecipeDefinition recipe, ushort attempts, int randomSeed)
     {
         var difference = recipe.RequiredLevel - definition.LevelAt(experience);
-        var rate = production.CompoundRates.FirstOrDefault(candidate => candidate.MaximumLevelDifference >= difference)
-            ?? production.CompoundRates.LastOrDefault();
+        // [need skill] rank agrees with the profession's recipe level. Never extrapolate
+        // the last probability beyond its declared maximum difference.
+        var rate = production.CompoundRates.FirstOrDefault(candidate => candidate.MaximumLevelDifference >= difference);
         if (rate is null && difference > 0)
             return (ExpertJobProductionRejection.LevelTooLow, null);
 
