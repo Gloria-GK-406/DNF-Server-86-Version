@@ -1,5 +1,9 @@
 # 协议清单
 
+## 特殊单人副本（#181）
+
+**ClientStatic / ContentStatic / CurrentImplementation，未实测**。遗忘之森精灵击杀复用 [NOTI 0x01EA](game/server-to-client/NOTI-0x01EA.md) 与 0x01E8、0x01E9。时空裂隙装置不计击杀。[NOTI 0x022D](game/server-to-client/NOTI-0x022D.md) 已证控偶计量读写，三个副本的触发均未证，未接线。
+
 ## 劳动节称号变更（#151，2026-12-24）
 
 **ClientStatic / ContentStatic / CurrentImplementation / ClientVerified（总体实机反馈）**。核对 PVF `0.4.2` 与 A21 反汇编确认两条独立路径：

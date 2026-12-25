@@ -15,6 +15,37 @@ namespace Dfo.Server.Infrastructure.Tests.Content;
 public sealed class PvfDungeonDefinitionSourceTests
 {
     [SkippableFact]
+    public async Task Special_mechanisms_are_scoped_to_the_declared_dungeons()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var source = new PvfDungeonDefinitionSource(provider, Microsoft.Extensions.Logging.Abstractions.NullLogger<PvfDungeonDefinitionSource>.Instance);
+        var time = (await source.GetAsync(2007, default))!;
+        Assert.NotEmpty(time.Mazes);
+        Assert.All(time.Mazes, maze =>
+        {
+            Assert.True(maze.InvincibleMonsterCodes.SetEquals([69213, 61791, 61794, 61796, 61799]));
+            Assert.Empty(maze.BuffByMonsterCode);
+        });
+        var forest = Assert.Single((await source.GetAsync(2009, default))!.Mazes);
+        Assert.Equal(4, forest.BuffByMonsterCode.Count);
+        Assert.Equal(25, forest.BuffByMonsterCode[56606]);
+        Assert.Equal(26, forest.BuffByMonsterCode[56607]);
+        Assert.Equal(27, forest.BuffByMonsterCode[56610]);
+        Assert.Equal(28, forest.BuffByMonsterCode[56609]);
+        Assert.Empty(forest.InvincibleMonsterCodes);
+        foreach (var id in new[] { 1, 2011, 8003, 8005 })
+        {
+            var other = (await source.GetAsync(id, default))!;
+            Assert.All(other.Mazes, maze =>
+            {
+                Assert.Empty(maze.InvincibleMonsterCodes);
+                Assert.Empty(maze.BuffByMonsterCode);
+            });
+        }
+    }
+
+    [SkippableFact]
     public async Task Spicies_is_fatigue_free_and_existing_repeated_practice_declarations_remain_loadable()
     {
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);

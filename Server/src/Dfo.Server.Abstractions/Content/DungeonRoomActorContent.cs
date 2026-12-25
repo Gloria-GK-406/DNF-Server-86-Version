@@ -16,6 +16,8 @@ public readonly record struct DungeonRoomActor(
 {
     public DungeonActorSpawnDeclaration? Declaration { get; init; }
 
+    public bool IsInvincible { get; init; }
+
     /// <summary>Whether this actor is an enemy; APCs obtain this from the map's faction word.</summary>
     public bool IsHostile { get; init; } = ActorType <= 3;
 

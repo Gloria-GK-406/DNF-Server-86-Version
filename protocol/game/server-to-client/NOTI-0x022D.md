@@ -27,7 +27,7 @@ BodyLength = 4
 
 | Offset | Size | Enc | 可能含义 | 置信度 | 证据 |
 |---:|---:|---|---|---|---|
-| 0 | 4 | `u32` | 特殊副本计量槽（gauge）当前值 | Confirmed | 上游 Network/Builders/Dungeon/SpecialDungeonNotificationBuilder.cs:13 WriteInt32(value)；调用链 Network/Handlers/Dungeon/SpecialDungeonNotificationSender.cs:37,93 传 SpecialDungeonEffectKind.GaugeChanged 的 Value（Game/Dungeon/SpecialDungeonMechanismApplicationService.cs:447-449），取自 `[ebp - 4]` |
+| 0 | 4 | `u32` | 控偶对战 HUD 计量值（其他用途未证） | Confirmed | A21 RVA 0x00D61D2F ReadU32，经 0x00C71CD0 写 0x0362B7E8，控偶 HUD 0x00C72CE6 读取，取自 `[ebp - 4]` |
 
 `可能含义` 为 `unknown` 表示**字段边界已确定但含义无证据**——这类未知靠实机改值做差分即可解决，与上面的「结构未知」不是一回事。
 
@@ -53,3 +53,11 @@ BodyLength = 4
 **ClientStatic / ContentStatic**。控偶 HUD 在 `0x00C72BBC` 据该值显示准备态技能持续时间，`0x00C72CE6` 计算条宽。技能入口 `0x00C74865` 检查计量为正，未充能使用 DSTR `0xAD7E`，提示先取得地图 Buff。`0x00C74D12` 清零。dev 有控偶资源，活动门和模式 7 见 [NOTI `0x01DC`](NOTI-0x01DC.md)。
 
 **ServerS4A21 / CurrentImplementation**。dev 有时空裂隙 2007、夺金 2011 的任务入口及配置。参照端将同号用于两图计量，本次 A21 已证的目标为控偶对战，两图仍须独立核对。本地已获取的主线 `2c83ccebc` 未见控偶技能或计量通路。同号[幸运冒险家 CMD](../client-to-server/0x022D.md) 独立。
+
+## 特殊单人副本核对（#181）
+
+**ClientStatic / Confirmed**。复核 A21 `dnf-dump-20261115-051712-706-49028`，基址 `0x00400000`。处理器 `0x00D61D20` 仅读一个小端 u32，经 `0x00D61D38` 调 setter 后直接返回，无副本号、对象号或操作码。全镜像查全局量 VA `0x03A2B7E8` 的绝对地址，除上述读写及 `0x00C74951` 外，`0x008254C2` 是相对 call 的字节碰撞。未发现三个副本的直接读取点，不能排除间接访问。
+
+**ContentStatic / Confirmed**。`etc/gamemode/specialdungeonmodule.etc` 的 `[sand gauge]` 为 100 10 30，`[buff weight]` 为 20 450、24 450。夺金上限 1000、受击扣 100、隐藏图阈值 1、击打雕像生成数量 3、提示间隔 10000 ms。配置没有指定协议。
+
+**ServerS4A21 / Hypothesis**。参照端在加载和计量变化时发送本通知，按普通击杀 10、精英 30、满 100 抽增益并重置。A21 尚无对应触发或阈值分支证据，不能据此断言初值、溢出、重复增益、金球价值或奖励。当前三个副本均不发本通知。取样见[实测步骤](../../../Document/tasks/special-solo-181/acceptance.md)。

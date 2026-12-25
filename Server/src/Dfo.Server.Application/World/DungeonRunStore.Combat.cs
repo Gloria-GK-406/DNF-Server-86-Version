@@ -146,8 +146,12 @@ internal sealed partial class DungeonRunStore
                 if (capacity.Discarded > 0)
                     this.logger.LogWarning("Death drops of actor {Sequence} code {Code} truncated: generated={Generated} kept={Kept}",
                         claim.Actor.Sequence, killedActor?.Actor.Code, capacity.Generated, capacity.Kept);
+                int? addedBuff = null;
                 if (killedActor is { IsMonster: true })
                 {
+                    if (aggregate.Layout.BuffByMonsterCode.TryGetValue(killedActor.Actor.Code, out var buff)
+                        && !aggregate.KilledMonsterCodes.Any(code => aggregate.Layout.BuffByMonsterCode.GetValueOrDefault(code) == buff))
+                        addedBuff = buff;
                     aggregate.RecordKill(new DungeonKillRecord(
                         claim.Actor,
                         killedActor.Actor.Code,
@@ -216,6 +220,7 @@ internal sealed partial class DungeonRunStore
                         .OrderBy(participant => participant.Slot)
                         .Select(participant => participant.CharacterId)])
                 {
+                    AddedMonsterBuff = addedBuff,
                     AutoKilledActorSequences = autoKilled,
                     EpicPieceShopAppeared = epicPieceShopAppeared,
                     LostLandFeverPercent = aggregate.LostLandFever != previousFever

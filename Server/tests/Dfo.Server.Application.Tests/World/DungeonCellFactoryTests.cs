@@ -72,11 +72,7 @@ public sealed partial class DungeonCellFactoryTests
             var source = new LevelRoomSource(new(61670, declaredLevel, 0, offset));
             var rooms = new DungeonRoomRuleService(source, source, source, source, mechanisms: new Dfo.Server.Application.World.DungeonRoomMechanismRuleService());
             var loot = new RecordingLoot();
-            var factory = new DungeonCellFactory(rooms, new NoPlacement(), loot,
-                new MonsterBoundary(), new RecordingQuestLoot(), new NoQuestBonus(), new NoHellRewards(), new NoLostLandDrops(), new FixedDrawMultipliers(), new DropMaterializationRuleService(DropMaterializationProtocolCapabilities.Limits), Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonCellFactory>.Instance,
-            TestGameplayBenefits.Query<DungeonCellCreationContext>(new LuckySharedDropBenefits(TestGameplayBenefits.LuckyRules)),
-            TestRequired.Absent<IGiantDragonRuleService>(), new AncientGateRuleService(), ProtocolAlgorithmFixture.Default<IAntonConquestRuleService>(), new([], TimeProvider.System),
-            TestRequired.Absent<IIndependentDropRuleService>());
+            var factory = CreateFactory(rooms, loot);
             DungeonRunParticipant[] members = [new(new(1), new(10), 0, true)];
             var runs = TestParties.Runs();
             var runId = DungeonRunId.New();
@@ -124,6 +120,49 @@ public sealed partial class DungeonCellFactoryTests
             .DescribeAsync(new(DungeonRunId.New(), layout, cell, 123, 0, DateTimeOffset.UnixEpoch, []), default);
         Assert.Equal((byte)26, Assert.Single(contents.Actors).Actor.Level);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Category", "Unit")]
+    public async Task Time_crack_devices_cannot_block_a_door_or_claim_loot(bool protectedRoom)
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            MazeCell cell = new(0, 0);
+            MazeCell next = new(1, 0);
+            var layout = new DungeonLayout(protectedRoom ? 2007 : 1, 0, 2, 1, cell, next, 17087, 1,
+                new Dictionary<MazeCell, DungeonCellDefinition>
+                { [cell] = DungeonCellDefinition.Fixed(17087), [next] = DungeonCellDefinition.Fixed(17088) });
+            if (protectedRoom) layout = layout with { InvincibleMonsterCodes = [69213] };
+            var source = new LevelRoomSource(new(69213, 1, 0));
+            var rooms = new DungeonRoomRuleService(source, source, source, source, new DungeonRoomMechanismRuleService());
+            var runs = TestParties.Runs();
+            var id = DungeonRunId.New();
+            DungeonRunParticipant[] members = [new(new(1), new(10), 0, true)];
+            TestParties.EnsureEntryParty(runs, members);
+            var loot = new RecordingLoot();
+            var seed = await CreateFactory(rooms, loot).CreateAsync(new(id, layout, cell, 17087, 0,
+                DateTimeOffset.UnixEpoch, members), default);
+            var actor = Assert.Single(seed.Actors);
+            Assert.Equal(protectedRoom, actor.Actor.IsInvincible);
+            Assert.Equal(protectedRoom, loot.Context is null);
+            Assert.NotEqual(protectedRoom, actor.IsMonster);
+            var run = runs.PreparePartyEntry(members, layout, 0, seed, id, DateTimeOffset.UnixEpoch).Run;
+            Assert.Equal(protectedRoom, run.CurrentCellState.IsCleared);
+            Assert.Equal(protectedRoom, runs.TryClaimActorDeath(new(10), actor.Sequence) is null);
+            if (protectedRoom)
+                Assert.NotNull(runs.TryMove(new(10), id, run.RoomVersion, next, DungeonCellSeed.CompleteEmpty(next, 17088)));
+            Assert.Empty(run.Kills);
+        });
+    }
+
+    private static DungeonCellFactory CreateFactory(DungeonRoomRuleService rooms, RecordingLoot loot) =>
+        new(rooms, new NoPlacement(), loot,
+            new MonsterBoundary(), new RecordingQuestLoot(), new NoQuestBonus(), new NoHellRewards(), new NoLostLandDrops(), new FixedDrawMultipliers(), new DropMaterializationRuleService(DropMaterializationProtocolCapabilities.Limits), Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonCellFactory>.Instance,
+            TestGameplayBenefits.Query<DungeonCellCreationContext>(new LuckySharedDropBenefits(TestGameplayBenefits.LuckyRules)),
+            TestRequired.Absent<IGiantDragonRuleService>(), new AncientGateRuleService(), ProtocolAlgorithmFixture.Default<IAntonConquestRuleService>(), new([], TimeProvider.System),
+            TestRequired.Absent<IIndependentDropRuleService>());
 
     private sealed class LevelRoomSource(DungeonRoomActor actor) : IDungeonRoomActorSource,
         IDungeonRoomDropSource, IObjectDropRuleService, IDungeonRoomObjectSource

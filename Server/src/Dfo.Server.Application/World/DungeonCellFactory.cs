@@ -90,7 +90,8 @@ internal sealed class DungeonCellFactory(
             var described = declaredActors[index];
             var sequence = checked((ushort)(contents.FirstActorSequence + index));
             // Hell actors do not participate in ordinary boss XP/automatic room suppression.
-            var isDummy = described.Actor.Declaration?.IsDummy == true && !described.RequiredCombatant;
+            var isDummy = described.Actor.IsInvincible
+                || (described.Actor.Declaration?.IsDummy == true && !described.RequiredCombatant);
             var isMonster = !isDummy && !described.IsHellTemplate
                 && experienceRules.IsMonster(described.Actor.ActorType);
             IReadOnlyList<RolledDrop> pending = [];

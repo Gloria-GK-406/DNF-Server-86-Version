@@ -219,6 +219,8 @@ public sealed record DungeonLayout(
     public int? LinkedNextDungeonId { get; init; }
     /// <summary>Whether this run clears on its conditions alone rather than on its boss room.</summary>
     public bool ClearsOnConditions => this.ClearConditions.Any(condition => condition.IsCounted);
+    public ImmutableHashSet<int> InvincibleMonsterCodes { get; init; } = [];
+    public ImmutableDictionary<int, int> BuffByMonsterCode { get; init; } = ImmutableDictionary<int, int>.Empty;
     /// <summary>Rule-declared combatants whose script dummy flag must not make a room skippable.</summary>
     public ImmutableHashSet<int> RequiredCombatantCodes { get; init; } = [];
     /// <summary>Combatants accepted in order. Actors absent from the sequence use the normal kill rules.</summary>

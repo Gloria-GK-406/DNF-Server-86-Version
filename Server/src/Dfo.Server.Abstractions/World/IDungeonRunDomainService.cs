@@ -93,6 +93,10 @@ public sealed record DungeonRunState(
     /// <summary>Counts derived from <see cref="Kills"/> without becoming a second source.</summary>
     public DungeonKillExperienceSummary KillExperience { get; init; } = new();
 
+    public ImmutableArray<int> MonsterBuffs => Layout.BuffByMonsterCode.Count == 0 ? []
+        : [.. Kills.Select(kill => Layout.BuffByMonsterCode.GetValueOrDefault(kill.MonsterCode))
+            .Where(id => id > 0).Distinct()];
+
     public DungeonKillSummary KillSummary => DungeonKillSummary.From(this.Kills);
 
     /// <summary>The current in-run party size used by run-scoped reward rules.</summary>
@@ -356,6 +360,7 @@ public sealed record DungeonActorDeathChange(
 {
     /// <summary>Other monsters removed with a boss death, without kill rewards or drops.</summary>
     public IReadOnlyList<ushort> AutoKilledActorSequences { get; init; } = [];
+    public int? AddedMonsterBuff { get; init; }
     public bool EpicPieceShopAppeared { get; init; }
     public byte? LostLandFeverPercent { get; init; }
     /// <summary>Set on the commit that completes a <c>[time condition]</c> boss room entrance.</summary>

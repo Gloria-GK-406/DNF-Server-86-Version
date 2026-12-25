@@ -164,6 +164,8 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
                 ClearConditions = maze.ClearConditions, IgnoresDefaultClear = definition.IgnoresDefaultClear,
                 BossRoomEntrance = definition.BossRoomEntrance, RandomObjects = maze.InitialObjectSpawns,
                 LinkedNextDungeonId = purpose.Kind == DungeonRunPurposeKind.Ordinary ? ChooseLinkedNext(definition.LinkedDungeon, seed) : null,
+                InvincibleMonsterCodes = maze.InvincibleMonsterCodes,
+                BuffByMonsterCode = maze.BuffByMonsterCode,
                 Mode = maze.SeaChase is { } chase ? new DungeonRunMode.SeaChase(chase) : DungeonRunMode.Ordinary });
     }
 
