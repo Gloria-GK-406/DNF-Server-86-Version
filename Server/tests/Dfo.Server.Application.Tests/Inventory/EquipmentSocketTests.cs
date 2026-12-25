@@ -300,7 +300,8 @@ public sealed class EquipmentSocketTests
         {
             s.AddSingleton<IItemPlacementDefinitionSource>(sp => new PvfItemPlacementDefinitionSource(sp.GetRequiredService<PvfArchiveProvider>()));
             s.AddSingleton<IAvatarDisjointDefinitionSource>(sp => new PvfAvatarDisjointDefinitionSource(
-                sp.GetRequiredService<PvfArchiveProvider>(), sp.GetRequiredService<ICeraShopDefinitionSource>()));
+                sp.GetRequiredService<PvfArchiveProvider>(), sp.GetRequiredService<ICeraShopDefinitionSource>(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<PvfAvatarDisjointDefinitionSource>.Instance));
         }, useArchive: true);
         TestGameplay.Run(f.Services, () => f.Services.GetRequiredService<ICharacterContainerDomainService>().Register(f.Session.CharacterId,
             new PersistentItemContainer(ContainerId.ForCharacter(f.Session.CharacterId, InventoryContainerType.Avatar), new(InventoryContainerType.Avatar, 0),
@@ -320,9 +321,10 @@ public sealed class EquipmentSocketTests
         Assert.Contains(10095021, compoundIds);
         Assert.Contains(10095082, compoundIds);
 
-        var disjoint = f.Services.GetRequiredService<IAvatarDisjointDefinitionSource>().RewardPools()!;
-        Assert.Contains(10095021, disjoint.Platinum);
-        Assert.Contains(10095082, disjoint.Platinum);
+        var disjoint = f.Services.GetRequiredService<IAvatarDisjointDefinitionSource>().RewardPools(3)
+            .SelectMany(pool => pool.Entries).Select(entry => entry.ItemId).ToHashSet();
+        Assert.Contains(10095021, disjoint);
+        Assert.Contains(10095082, disjoint);
 
         var placements = f.Services.GetRequiredService<IItemPlacementDefinitionSource>();
         var sockets = f.Services.GetRequiredService<IItemSocketDefinitionSource>();

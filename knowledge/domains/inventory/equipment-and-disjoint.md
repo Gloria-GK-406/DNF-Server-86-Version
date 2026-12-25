@@ -12,6 +12,7 @@ protocols:
   - 0x0051
   - 0x0063
   - 0x00C9
+  - 0x00CA
   - 0x00CC
   - 0x00CE
   - 0x00EB
@@ -45,6 +46,8 @@ code_roots:
   - Server/src/Dfo.Server.Application/Inventory/EquipmentCompoundDomainService.cs
   - Server/src/Dfo.Server.Application/Inventory/AvatarCompoundDomainService.cs
   - Server/src/Dfo.Server.Application/Inventory/AvatarDisjointDomainService.cs
+  - Server/src/Dfo.Server.Application/Inventory/AvatarDisjointRuleService.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfAvatarDisjointDefinitionSource.cs
   - Server/src/Dfo.Server.Application/Inventory/EmblemOperationDomainService.cs
   - Server/src/Dfo.Server.Application/ExpertJobs
   - Server/src/Dfo.Server.Protocol/Game/DisjointItem
@@ -74,7 +77,7 @@ evidence:
   - eacd6d279731:Document/Verification/2026-09-20-portable-disjoint.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-disjoint-contextValue-client-investigation.md
   - E:/Project/DNF/Document/tasks/expert-jobs/DomainDesign.md
-updated: 2026-12-19
+updated: 2026-12-25
 ---
 
 # 装备穿戴、分解与养成操作
@@ -171,6 +174,20 @@ updated: 2026-12-19
 - **副职业物品加工（`Application/ExpertJobs/`）**：角色经 `IExpertJobDomainService.Get(characterId)` 取得 `ICharacterExpertJob` 及四职业窄服务（`IDisjointerDomainService` / `IEnchanterDomainService` / `IAlchemistDomainService` / `IDollControllerDomainService`）。生产、装备提取、卡片转宝珠与双人摊位（分解/附魔）均校验真实物品槽与摊主精确会话，双方资产、设备耐久与副职业经验在同一 SQLite 领域事务提交。
 
 ---
+
+### 8. 装扮分解（[0x00CA](../../../protocol/game/client-to-server/0x00CA.md)）
+
+仅接受未镶嵌的合格永久装扮。按 `etc/avatardisjointinfo.etc` 的 `[avatar grade point]` 将品级换成积分，再从 `[result info file list]` 选取 `[min max value]` 闭区间包含该积分的唯一表。未镶嵌时不加徽章积分。每个 `[result info]` 独立执行，首整数为抽数，其后每四个整数依次为物品 ID、相对权重、单次数量和特殊标志。每抽有放回，命中概率为该行权重除以本池权重和。同 ID 累加数量后发放。特殊标志沿用上游命名，其效果和表级 `[weight value]` 用途未证实，均不参与计算。
+
+开发 PVF（SHA-256 `CEDE9FB09D57CD616235A96233E86DF3B7653A469F109CDE513535C3F28FE61A`）各行数量均为 1。以下为本服规则推算，尚未实机验收。
+
+| 装扮 | 积分与表号 | 各池产物 |
+|---|---|---|
+| 普通 101550539 | 10 → 0 | 4 华丽 |
+| 上级 101550512 | 20 → 1 | 4 华丽，另抽 2 次，每抽灿烂 2669/19696，其余华丽 |
+| 稀有 101550535 | 80 → 3 | 2 华丽、2 灿烂，另抽 2 次，每抽白金 53376/116226，其余灿烂 |
+
+内容源首次加载后缓存，换 PVF 需重启。缺表、积分匹配不唯一、奖项格式或徽章类型无效时记录 warning 并停用装扮分解，拒绝时不扣装扮。自动验证见 `AvatarDisjointRuleTests` 与 `AvatarDisjointTests`。历史实机记录仅证明原流程。
 
 ## 数据模型与持久化
 

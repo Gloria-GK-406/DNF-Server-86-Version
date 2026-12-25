@@ -12,9 +12,9 @@ namespace Dfo.Server.Application.Tests.Inventory;
 public sealed class AvatarDisjointTests
 {
     [SkippableTheory]
-    [InlineData(101550539, 2)]
-    [InlineData(101550512, 3)]
-    [InlineData(101550535, 3)]
+    [InlineData(101550539, 4)]
+    [InlineData(101550512, 6)]
+    [InlineData(101550535, 6)]
     public async Task Native_request_consumes_avatar_and_delivers_the_configured_emblem_count(int itemId, int count)
     {
         using var shop = AvatarCompoundTests.Fixture();
@@ -182,13 +182,13 @@ public sealed class AvatarDisjointTests
     public async Task Every_pvf_candidate_can_be_delivered_to_the_emblem_band()
     {
         using var shop = AvatarCompoundTests.Fixture();
-        var pools = shop.Services.GetRequiredService<IAvatarDisjointDefinitionSource>().RewardPools();
-        Assert.NotNull(pools);
+        var source = shop.Services.GetRequiredService<IAvatarDisjointDefinitionSource>();
         var placements = shop.Services.GetRequiredService<IItemPlacementRuleService>();
-        foreach (var pool in new[] { pools.Splendid, pools.Brilliant, pools.Platinum })
+        foreach (var grade in new[] { 1, 2, 3 })
         {
-            Assert.NotEmpty(pool);
-            foreach (var id in pool)
+            var pools = source.RewardPools(grade);
+            Assert.NotEmpty(pools);
+            foreach (var id in pools.SelectMany(pool => pool.Entries).Select(entry => entry.ItemId).Distinct())
             {
                 var placement = await placements.PlacementForAsync(id, default);
                 Assert.NotNull(placement);
@@ -209,7 +209,7 @@ public sealed class AvatarDisjointTests
         public ValueTask<AvatarDisjointTemplate?> GetAvatarAsync(int itemId, CancellationToken ct) =>
             ValueTask.FromResult<AvatarDisjointTemplate?>(itemId == OrdinaryAvatar ? new(1, false, !eligible) : null);
 
-        public AvatarDisjointRewardPools RewardPools() => new([Emblem], [], []);
+        public IReadOnlyList<AvatarDisjointPool> RewardPools(int grade) => [new(2, [new(Emblem, 1, 1, false)])];
     }
 
     private static Task SeedAvatar(ShopFixture shop, int itemId, InventoryContainerType container = InventoryContainerType.Avatar,
