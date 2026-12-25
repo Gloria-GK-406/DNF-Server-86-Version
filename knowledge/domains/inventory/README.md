@@ -11,6 +11,7 @@ protocols:
   - 0x0017
   - 0x001A
   - 0x002C
+  - 0x002F
   - 0x0050
   - 0x0051
   - 0x0063
@@ -61,6 +62,7 @@ code_roots:
   - Server/src/Dfo.Server.Protocol/Game/Warehouse
   - Server/src/Dfo.Server.Protocol/Game/GuildWarehouse
   - Server/src/Dfo.Server.Protocol/Game/DeleteItem
+  - Server/src/Dfo.Server.Protocol/Game/DropItem
   - Server/src/Dfo.Server.Protocol/Game/UseStackable
   - Server/src/Dfo.Server.Protocol/Game/RepairItem
   - Server/src/Dfo.Server.Protocol/Game/DisjointItem
@@ -87,6 +89,7 @@ code_roots:
   - Server/src/Dfo.Server.Protocol/Game/ExpertJobs
   - Server/src/Dfo.Server.Protocol/Game/StateSynchronization
 evidence:
+  - protocol/game/client-to-server/0x002F.md
   - eacd6d279731:Docs/ItemWorldModel.md
   - eacd6d279731:Docs/InventoryCoordinateDissonances.md
   - eacd6d279731:Docs/CharacterEntryFacesInventory.md
@@ -119,7 +122,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-disjoint-contextValue-client-investigation.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/JP86-消耗品CD全链路分析与重构方案-20261128.md
   - E:/Project/DNF/Document/tasks/expert-jobs/DomainDesign.md
-updated: 2026-12-13
+updated: 2026-12-25
 ---
 
 # 背包与物品总览
@@ -259,6 +262,7 @@ updated: 2026-12-13
 
 | 协议号 | 方向 | 业务用途 | 协议资料 |
 |---|---|---|---|
+| `0x002F` | C2S | 地下城拖放只回拒绝，保留物品，不创建地面物。待 A21 复验 | [0x002F.md](../../../protocol/game/client-to-server/0x002F.md) |
 | `0x0012` | C2S | 物品丢弃、跨栏位/仓库存取、晶之契约扣料 | [0x0012.md](../../../protocol/game/client-to-server/0x0012.md) |
 | `0x0013` | C2S | 同容器/跨容器移动、拆分、合并、装备穿戴与卸下 | [0x0013.md](../../../protocol/game/client-to-server/0x0013.md) |
 | `0x0014` | C2S | 背包/装扮/宠物/仓库分区自动整理 | [0x0014.md](../../../protocol/game/client-to-server/0x0014.md) |
