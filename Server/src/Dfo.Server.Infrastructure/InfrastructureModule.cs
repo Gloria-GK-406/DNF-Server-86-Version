@@ -123,6 +123,7 @@ public sealed class InfrastructureModule : IServerModule
         services.TryAddSingleton<Dfo.Server.Abstractions.World.IMirrorDungeonDefinitionSource, PvfMirrorDungeonDefinitionSource>();
         services.TryAddSingleton<IMailItemDefinitionSource, PvfMailItemDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Auction.IAuctionItemDefinitionSource, PvfAuctionItemDefinitionSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Auction.IAuctionRestockItemSource, PvfAuctionRestockItemSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Content.ILimitedCubeDefinitionSource, PvfLimitedCubeDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Content.IEquipmentEffectRuneDefinitionSource, PvfEquipmentEffectRuneDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Content.ITitleChangeDefinitionSource, PvfTitleChangeDefinitionSource>();
@@ -251,6 +252,7 @@ public sealed class InfrastructureModule : IServerModule
     private static void AddContentWarmups(IServiceCollection services) => services
         .AddContentWarmup<IEquipmentGrowthDefinitionSource>()
         .AddContentWarmup<Dfo.Server.Abstractions.Auction.IAuctionItemDefinitionSource>()
+        .AddContentWarmup<Dfo.Server.Abstractions.Auction.IAuctionRestockItemSource>()
         .AddContentWarmup<IEquipmentEmancipateDefinitionSource>()
         .AddContentWarmup<Dfo.Server.Abstractions.Achievements.IAchievementDefinitionSource>()
         .AddContentWarmup<Dfo.Server.Abstractions.Achievements.ITitleBookDefinitionSource>()
