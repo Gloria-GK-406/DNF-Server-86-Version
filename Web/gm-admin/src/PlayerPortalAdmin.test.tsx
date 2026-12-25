@@ -26,11 +26,11 @@ beforeEach(() => {
     if (path === 'player-portal/sessions/kick-all') return { kicked: 2 };
     if (path === 'mail/items/3' || path === 'mail/items/4')
       return { item: { itemId: Number(path.split('/').pop()), name: '辅助装备任务完成券', category: 'quest', equipmentType: null, level: null, rarity: null },
-        kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000 };
+        kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000, groupKey: 'ticket' };
     if (path === 'mail/items/10095021' || path === 'mail/items/10095082') {
       const id = Number(path.split('/').pop());
       return { item: { itemId: id, name: '白金徽章 [强拳]', category: 'other', equipmentType: null, level: 1, rarity: 6, jobs: [id === 10095021 ? '格斗家（男）' : '格斗家（女）'] },
-        kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000 };
+        kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000, groupKey: `emblem-${id}` };
     }
     return undefined;
   });
