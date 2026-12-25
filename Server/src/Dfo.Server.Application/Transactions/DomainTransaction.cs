@@ -38,9 +38,15 @@ internal sealed class DomainTransaction(
         if (this.settled || this.IsReadOnly) throw new InvalidOperationException("Only an open writable transaction can require durability.");
         this.IsDurableRequired = true;
     }
+    /// <remarks>
+    /// A callee may have aborted this transaction itself before reporting its failure (<see cref="AbortActionAsync"/>, as
+    /// the mailbox does). Once that rollback is confirmed the request is met; refusing it would replace the caller's
+    /// real cause. An observed action is adjudicated by its own work unit, which still counts this as a late write.
+    /// </remarks>
     public void RequireRollback()
     {
-        if (settled) throw SettledGuard("The transaction is already settled.");
+        var alreadyMet = actionObservation is null && ActionAbort is { Completion: DomainTransactionCompletion.ConfirmedRollback };
+        if (settled && !alreadyMet) throw SettledGuard("The transaction is already settled.");
         IsRollbackOnly = true;
     }
 

@@ -113,7 +113,7 @@ Dfo.Server.Host（Content Root = 可执行程序目录，与 shell 工作目录�
 - **无自动事务**：每段事务必须通过具名 `CommandWorkUnitDeclaration`（`WriteAsync` / `ReadOnlyAsync`）显式划分，并声明真实保护参与者（精确会话/物理连接）。禁止嵌套 dispatch。
 - **单可失败提交者**：事务参与者按 identity 去重，执行 `全部 Prepare → 唯一 CommitCanFail Commit → 其余 Commit`；一次事务只允许注册一个 `CommitCanFail` 参与者。
 - **SQLite 一库一参与者**：identity 为连接字符串，物品、角色、任务、暗骑页是同一 SQLite 参与者的四个 `ISqliteStoreFacet`，同一事务内可互读未提交写。执行器上的写用例是账本批事务里的保存点，按批提交；落盘时机、`RequireDurable()` 屏障与读缓存见[执行器数据库路径规范](executor-persistence.md)。
-- **结果语义**：`Committed`、`ConfirmedRollback`、`Uncertain` 三态分明，不得由 `IsSettled` 推断成功。提交后编码失败、scope 释放失败、未请求取消或结果不明时，默认保护已声明参与者并关闭精确来源连接，不追加失败 ACK。
+- **结果语义**：`Committed`、`ConfirmedRollback`、`Uncertain` 三态分明，不得由 `IsSettled` 推断成功。提交后编码失败、scope 释放失败、未请求取消或结果不明时，默认保护已声明参与者并关闭精确来源连接，不追加失败 ACK。被调用方已自行中止事务且确认回滚时（如邮件服务），调用方再 `RequireRollback(cause)` 视为已满足并保留原始原因；中止后没有要求回滚就返回仍会失败。邮箱命令经 `InvokeSelfSettlingAsync` 观察的动作除外，由其工作单元裁定。
 
 ### 会话生命周期协调
 
