@@ -95,11 +95,27 @@ protocol/
 python protocol/patterns/data/check-server-documentation-sync.py --repo-root .
 ```
 
-检查器会对账已注册 C→S decoder、encoder-backed S→C CMD/NOTI、catalog 登记、协议页和 catalog
-本地链接。差集归零只代表**实现覆盖已被文档看见**；成熟度仍须由 A21 客户端逆向、线级样本与
-真实客户端行为共同裁决。显式动态发送映射位于
-[`server-wire-overrides.tsv`](patterns/data/server-wire-overrides.tsv)，它是静态分析补充输入，
-同样不是协议真相。
+检查器对账已注册的 C→S decoder、有 encoder 的 S→C CMD/NOTI、catalog 登记、协议页和 catalog
+本地链接，并把结果分成两类：
+
+- **recognition failures（识别失败）**：登记存在，但脚本从源码推不出它的编号。每条都带源码位置和
+  原因。它不说明文档缺了什么，处理方式是改进识别或补一行覆盖表。
+- **documentation gaps（目录缺口）**：编号已经确定，catalog 没有对应行，或协议页、链接目标不存在。
+  同一个 type 在 C→S、S→C CMD 与 NOTI 中各算一条，互不抵消。
+
+编号按源码中的封闭取值读取：入站解析 catalog 成员、常量、方法内 `const` 与 `foreach` 列表；出站从
+encoder 返回的 `OnePayload` 追到常量或消息的 `MessageType`／`Type`，条件与 `switch` 的每个分支都计入。
+由构造参数或运行时计算决定的编号不猜，照常报为识别失败。
+
+[`server-wire-overrides.tsv`](patterns/data/server-wire-overrides.tsv) 只为源码推不出编号的发送登记补充
+映射。源码能推出编号时以源码为准，两者不一致会报错。它是静态分析的补充输入，同样不是协议真相。
+
+差集归零只代表**实现覆盖已被文档看见**；成熟度仍须由 A21 客户端逆向、线级样本与真实客户端行为
+共同裁决。修改检查器后运行它的正反例测试：
+
+```powershell
+python -m unittest discover -s protocol/patterns/data
+```
 
 ## 证据等级
 
