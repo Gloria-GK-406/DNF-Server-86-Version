@@ -14,6 +14,44 @@ namespace Dfo.Server.Application.Tests.Inventory;
 public sealed class RecipeCraftTests
 {
     [Fact]
+    public async Task Equipment_drawing_can_consume_a_quest_stack()
+    {
+        using var f = Fixture(new Recipes { Plan = new([new(3244, 25)], [new(1286, 1)]) { SingleAttempt = true } });
+        await f.Seed(101, 1287, 1);
+        await f.Seed(177, 3244, 25, 4);
+        await Craft(f);
+        Assert.Equal(0, f.Count(3244));
+        Assert.Equal(1, f.Count(1286));
+    }
+
+    [SkippableFact]
+    public async Task Encoded_drawing_debits_the_selected_stack_and_grants_the_declared_multiple()
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH is not available.");
+        using var f = new ShopFixture(s => s.AddSingleton<IItemPlacementDefinitionSource>(sp =>
+            new PvfItemPlacementDefinitionSource(sp.GetRequiredService<PvfArchiveProvider>())), useArchive: true);
+        await f.Seed(101, 2749497, 1);
+        await f.Seed(140, 2749496, 4, 3);
+        await Craft(f);
+        Assert.Equal(0, f.Count(2749497));
+        Assert.Equal(0, f.Count(2749496));
+        Assert.Equal(3, f.Count(2749502));
+    }
+
+    [Fact]
+    public async Task Profession_and_single_attempt_checks_precede_material_consumption()
+    {
+        using var f = Fixture(new Recipes { Plan = new([new(3244, 25)], [new(1286, 1)])
+            { DisjointerLevel = 9, SingleAttempt = true } });
+        await Seed(f, 2);
+        Assert.Equal(OpeningRejection.InvalidRequest, (await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f, 2))).Reason);
+        Assert.Equal(OpeningRejection.ItemUnusable, (await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f))).Reason);
+        Assert.Equal(2, f.Count(1287));
+        Assert.Equal(50, f.Count(3244));
+        Assert.Equal(0, f.Count(1286));
+    }
+
+    [Fact]
     public async Task Shared_material_output_stays_unsupported_and_cannot_consume_recipe_costs()
     {
         var content = new OpeningContent();

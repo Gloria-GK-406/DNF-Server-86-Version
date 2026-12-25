@@ -2978,3 +2978,7 @@ CurrentImplementation + 自动测试，待实机。
 ### 抽签、转盘与福引（#94，棋盘候选待 A21 实机）
 
 **ClientStatic / CurrentImplementation（本地候选）**。托管活动 129 开放后，通过 [`0x0254`](game/client-to-server/0x0254.md) 投影账号棋盘，[`0x0255`](game/client-to-server/0x0255.md) 翻格并结算角色邮件，[`0x0256`](game/client-to-server/0x0256.md) 刷新棋盘和次数。**ClientStatic** 另证幸运签用 [`CMD 0x002C`](game/client-to-server/0x002C.md#幸运签窗口上行94) 和 [`NOTI 0x0435`](game/server-to-client/NOTI-0x0435.md#a21-幸运签结果94)，公会地下城转盘走 [`CMD 0x04CB`](game/client-to-server/0x04CB.md#a21-公会地下城转盘94)。[三方证据、规则与实机步骤](../Document/tasks/a21-activity-94/README.md)
+
+### 2026-12-25 设计图 #175
+
+ContentStatic / CurrentImplementation。[0x0019](game/client-to-server/0x0019.md) 补充零尾编码和无继承的显式设计图。职业配方继续走 [0x00EE](game/client-to-server/0x00EE.md)。[覆盖与实测步骤](../Document/tasks/bug-043-175/Activity.md)，新增形状待 A21 验证。
