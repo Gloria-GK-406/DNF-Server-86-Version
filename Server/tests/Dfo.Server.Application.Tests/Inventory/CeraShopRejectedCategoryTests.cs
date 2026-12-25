@@ -97,7 +97,7 @@ public sealed class CeraShopRejectedCategoryTests
         using var shop = Rich();
         var ticket = await CartEntryAsync(shop, 103660);
         var rules = shop.Host.Services.GetRequiredService<ICeraShopRuleService>();
-        Assert.Equal(CeraShopRejection.UnsupportedProduct, (await rules.QuoteAsync(
+        Assert.Equal(CeraShopRejection.GiftDisallowed, (await rules.QuoteAsync(
             new(0, 1, 0, [ticket]) { GiftRecipientName = "gift3"u8.ToArray() }, 85, shop.Host.Clock.GetUtcNow(), 1, default)).Rejection);
         shop.Host.Sql("CREATE TRIGGER fail_slots BEFORE UPDATE OF extra_character_slots ON accounts BEGIN SELECT RAISE(ABORT,'forced'); END;");
         await Assert.ThrowsAsync<SqliteException>(() => shop.Buy(ticket));
@@ -171,7 +171,7 @@ public sealed class CeraShopRejectedCategoryTests
         var rules = shop.Host.Services.GetRequiredService<ICeraShopRuleService>();
         var now = shop.Host.Clock.GetUtcNow();
         Assert.Equal(CeraShopRejection.None, (await rules.QuoteAsync(new(0, 0, 0, [entry]), 85, now, 1, default)).Rejection);
-        Assert.Equal(CeraShopRejection.UnsupportedProduct, (await rules.QuoteAsync(
+        Assert.Equal(CeraShopRejection.GiftDisallowed, (await rules.QuoteAsync(
             new(0, 1, 0, [entry]) { GiftRecipientName = "gift3"u8.ToArray() }, 85, now, 1, default)).Rejection);
 
         SeedGiftRecipient(shop);
@@ -302,7 +302,7 @@ public sealed class CeraShopRejectedCategoryTests
         Assert.Equal(CeraShopRejection.None, (await rules.QuoteAsync(new(0, 0, 0, [ticket]), 85, now, 1, default)).Rejection);
 
         Assert.Equal(CeraShopRejection.PurchaseRestricted, (await shop.Buy(ticket, ticket)).Rejection);
-        Assert.Equal(CeraShopRejection.UnsupportedProduct, (await rules.QuoteAsync(
+        Assert.Equal(CeraShopRejection.GiftDisallowed, (await rules.QuoteAsync(
             new(0, 1, 0, [ticket]) { GiftRecipientName = "gift3"u8.ToArray() }, 85, now, 1, default)).Rejection);
         shop.Host.Sql("UPDATE accounts SET cera=5799");
         Assert.Equal(CeraShopRejection.InsufficientFunds, (await shop.Buy(ticket)).Rejection);
@@ -347,7 +347,7 @@ public sealed class CeraShopRejectedCategoryTests
         if (variant == "product period")
             content.Products[103945] = content.Products[103945] with { Price = new(0, 0, 1888, 30, []) };
         var quote = await Quote(content, variant == "direct" ? 900003 : 103945, gift: variant == "gift");
-        Assert.Equal(CeraShopRejection.UnsupportedProduct, quote.Rejection);
+        Assert.Equal(variant == "gift" ? CeraShopRejection.GiftDisallowed : CeraShopRejection.UnsupportedProduct, quote.Rejection);
         Assert.Null(quote.Quote);
     }
 

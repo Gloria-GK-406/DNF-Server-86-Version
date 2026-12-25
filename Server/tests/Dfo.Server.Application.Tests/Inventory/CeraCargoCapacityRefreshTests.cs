@@ -7,6 +7,26 @@ namespace Dfo.Server.Application.Tests.Inventory;
 public sealed class CeraCargoCapacityRefreshTests
 {
     [PvfTheory]
+    [InlineData(100534)]
+    [InlineData(101098)]
+    public async Task Locked_account_or_full_main_refuses_without_charging_or_delivery(int product)
+    {
+        using var shop = new CeraShopFixture(useArchive: true);
+        if (product == 101098)
+            shop.Host.Sql("INSERT INTO character_container_state(character_id,list_type,list_param16) VALUES(1,0,24)");
+        var before = shop.Cera;
+        await shop.Handle(CeraShopTestContent.Input(CeraShopTestContent.Entry(product)));
+        var refusal = Assert.IsType<CeraShopPurchaseResponse>(Assert.Single(shop.Host.Sender.Messages));
+        Assert.Null(refusal.ProductId);
+        Assert.Equal(113, refusal.ErrorCode);
+        Assert.Equal(before, shop.Cera);
+        Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM items"));
+        Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM account_cargo_state"));
+        if (product == 101098)
+            Assert.Equal(24, shop.Host.Scalar("SELECT list_param16 FROM character_container_state WHERE character_id=1 AND list_type=0"));
+    }
+
+    [PvfTheory]
     [InlineData(100534, 12, 16, 0x0132)]
     [InlineData(100063, 2, 24, 0x0198)]
     public async Task Cash_upgrade_refreshes_capacity_before_purchase_success_and_never_repeats_on_refusal(
@@ -37,6 +57,7 @@ public sealed class CeraCargoCapacityRefreshTests
         await shop.Handle(input);
         var refusal = Assert.IsType<CeraShopPurchaseResponse>(Assert.Single(shop.Host.Sender.Messages));
         Assert.Null(refusal.ProductId);
+        Assert.Equal(113, refusal.ErrorCode);
         Assert.Equal(paidBalance, shop.Cera);
     }
 }

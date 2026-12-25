@@ -206,7 +206,7 @@ public sealed class CeraShopPurchaseGroupTests
             await transaction.CommitAsync(default);
             return result;
         });
-        Assert.Equal(CeraShopRejection.UnsupportedProduct, giftAttempt.Rejection);
+        Assert.Equal(CeraShopRejection.GiftDisallowed, giftAttempt.Rejection);
         Assert.Equal(100000, shop.Cera);
 
         // Duplicate cart in one request is refused with no side effects.

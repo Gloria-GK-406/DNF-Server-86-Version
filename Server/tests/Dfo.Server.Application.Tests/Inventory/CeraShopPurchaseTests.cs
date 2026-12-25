@@ -89,8 +89,8 @@ public sealed class CeraShopPurchaseTests
     [InlineData("missing", 120002, 100000, 1)]
     [InlineData("shop1", 120002, 100000, 1)]
     [InlineData("shop2", 120002, 100000, 1)]
-    [InlineData("gift3", 105016, 100000, 1)]
-    [InlineData("gift3", 120000, 100000, 1)]
+    [InlineData("gift3", 105016, 100000, 109)]
+    [InlineData("gift3", 120000, 100000, 109)]
     [InlineData("gift3", 120002, 1979, 11)]
     public async Task Gift_purchase_rejections_leave_no_charge_or_mail(string recipient, int product, int balance, byte error)
     {
@@ -216,7 +216,7 @@ public sealed class CeraShopPurchaseTests
         Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH is not available.");
         using var shop = new CeraShopFixture(useArchive: true);
         var entry = CeraShopTestContent.Entry(103061);
-        Assert.Equal(CeraShopRejection.InsufficientFunds, (await shop.Buy(entry)).Rejection);
+        Assert.Equal(CeraShopRejection.InsufficientGold, (await shop.Buy(entry)).Rejection);
         Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM account_premiums"));
         shop.Host.Sql("UPDATE character_stats SET carried_gold=2000000");
         var receipt = (await shop.Buy(entry)).Receipt;
@@ -572,8 +572,9 @@ public sealed class CeraShopPurchaseTests
         using var shop = CouponShop();
         await shop.Host.Seed(65, 3, 1);
         var entry = Redeem(120000, 1, 1);
-        foreach (var invalid in new[] { entry with { Variant = 3 }, entry with { CouponItemId = 3 },
-            entry with { CouponSlot = 65 }, entry with { ProductId = 110000 } })
+        foreach (var invalid in new[] { entry with { CouponItemId = 3 }, entry with { CouponSlot = 65 } })
+            Assert.Equal(CeraShopRejection.CouponUnavailable, (await shop.Buy(invalid)).Rejection);
+        foreach (var invalid in new[] { entry with { Variant = 3 }, entry with { ProductId = 110000 } })
             Assert.Equal(CeraShopRejection.InvalidRequest, (await shop.Buy(invalid)).Rejection);
         var gift = await shop.Content.Rules().QuoteAsync(CeraShopTestContent.Input(entry) with
             { Header1 = 1, GiftRecipientName = "gift3"u8.ToArray() }, 85, CeraShopTestContent.Now, 1, default);

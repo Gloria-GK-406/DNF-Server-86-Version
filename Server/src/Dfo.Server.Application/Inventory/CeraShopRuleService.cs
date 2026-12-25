@@ -28,10 +28,12 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
         DateTimeOffset now, int seed, CancellationToken cancellationToken, int characterJob = 0)
     {
         var gift = input.Header1 == 1;
-        if (input.InvalidReason is not null || input.Header0 != 0 || input.Header1 > 1 || input.CouponIndicator != 0
+        if (input.InvalidReason is not null || input.Header0 != 0 || input.Header1 > 1
             || gift && input.GiftRecipientName is not { Length: > 0 }
             || input.Entries.IsDefaultOrEmpty || input.Entries.Length > byte.MaxValue)
             return new(CeraShopRejection.InvalidRequest, null, input.InvalidReason ?? "Unsupported purchase header or cart size.");
+        if (input.CouponIndicator != 0)
+            return new(CeraShopRejection.CouponUnavailable, null, "Discount coupons are unavailable.");
         var random = new Random(seed);
         var products = ImmutableArray.CreateBuilder<int>();
         var coupons = ImmutableArray.CreateBuilder<int>();
@@ -50,9 +52,11 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
         {
             foreach (var entry in input.Entries)
             {
-                if (entry is null || entry.Mode > 1 || entry.CouponItemId != 0 || entry.CouponSlot != 0
+                if (entry is null || entry.Mode > 1
                     || entry.AvatarChoices.IsDefault || entry.Selections.IsDefault)
-                    throw Refuse(CeraShopRejection.InvalidRequest, "Unsupported purchase entry or coupon.");
+                    throw Refuse(CeraShopRejection.InvalidRequest, "Unsupported purchase entry.");
+                if (entry.CouponItemId != 0 || entry.CouponSlot != 0)
+                    throw Refuse(CeraShopRejection.CouponUnavailable, "Discount coupons are unavailable.");
                 var product = await content.GetProductAsync(entry.ProductId, cancellationToken).ConfigureAwait(false)
                     ?? throw Refuse(CeraShopRejection.UnknownProduct, $"Unknown product {entry.ProductId}.");
                 if (!product.Diagnostics.IsEmpty || product.Price is not { } price)
@@ -63,7 +67,7 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                     || product.AvatarTier is < 1 or > 3 || entry.Variant != product.AvatarTier))
                     throw Refuse(CeraShopRejection.InvalidRequest, "Avatar coupons require a matching personal avatar tier.");
                 if (gift && (product.GiftDisallowed || product.IsService))
-                    throw Refuse(CeraShopRejection.UnsupportedProduct, $"Product {entry.ProductId} cannot be sent as a gift.");
+                    throw Refuse(CeraShopRejection.GiftDisallowed, $"Product {entry.ProductId} cannot be sent as a gift.");
                 var skillBuild = SkillBuildExpansionRule.Sells(product);
                 // Only the skill build ticket has a known one-per-purchase meaning; any other listed product stays refused.
                 if (product.NotStackableBuy && !skillBuild)
@@ -89,7 +93,7 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                     if (requiredClientEventId is > 0 && !requiredClientEvents.Contains(requiredClientEventId.Value))
                         requiredClientEvents.Add(requiredClientEventId.Value);
                     if (gift)
-                        throw Refuse(CeraShopRejection.UnsupportedProduct, $"Product {entry.ProductId} cannot be sent as a gift.");
+                        throw Refuse(CeraShopRejection.GiftDisallowed, $"Product {entry.ProductId} cannot be sent as a gift.");
                     if (purchaseGroups.Contains(product.PurchaseGroupId))
                         throw Refuse(CeraShopRejection.PurchaseRestricted, "An account-limited product may occur only once in a cart.");
                     purchaseGroups.Add(product.PurchaseGroupId);
@@ -179,10 +183,10 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                 totalReviveCoins = checked(totalReviveCoins + coinCount);
             if (gift && grants.Any(grant => grant.Item.Kind == CeraShopItemKind.Avatar && !ItemLifetime.At(grant.ExpireDate).IsPermanent
                 || grant.Placement.Destination.Space is BusinessInventorySpace.VirtualResource or BusinessInventorySpace.TowerQuickSlot))
-                throw Refuse(CeraShopRejection.UnsupportedProduct, "Cart contains items that cannot be delivered as gifts.");
+                throw Refuse(CeraShopRejection.GiftDisallowed, "Cart contains items that cannot be delivered as gifts.");
             // Contracts, skill builds, and virtual revival coins belong to the buyer's own account and character.
             if (gift && (subscriptions.Count > 0 || skillBuilds.Count > 0 || totalReviveCoins > 0))
-                throw Refuse(CeraShopRejection.UnsupportedProduct, "Cart contains rights that cannot be delivered as gifts.");
+                throw Refuse(CeraShopRejection.GiftDisallowed, "Cart contains rights that cannot be delivered as gifts.");
             return new(CeraShopRejection.None, new(products.ToImmutable(), charges.ToImmutable(), grants.ToImmutable())
                 { AvatarGiftTypes = coupons.ToImmutable(), QuotedAt = now, Expansions = expansions.ToImmutable(), Subscriptions = subscriptions.ToImmutable(), NameTags = nameTags.ToImmutable(), Restrictions = restrictions.ToImmutable(),
                     ExtraCharacterSlots = extraCharacterSlots, SkillBuilds = skillBuilds.ToImmutable(),
@@ -260,7 +264,9 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
             if (charge.Gold < 0 || charge.Cera < 0)
                 return new(CeraShopRejection.UnsupportedProduct, null, "Negative quoted cost.");
             goldCost += charge.Gold;
-            if (goldCost > gold || !TryPay(after, charge.Cera, charge.Mode, out after))
+            if (goldCost > gold)
+                return new(CeraShopRejection.InsufficientGold, null, $"Insufficient gold for product {charge.ProductId}.");
+            if (!TryPay(after, charge.Cera, charge.Mode, out after))
                 return new(CeraShopRejection.InsufficientFunds, null, $"Insufficient funds for product {charge.ProductId}.");
         }
 
@@ -352,7 +358,7 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
         int level, DateTimeOffset now, Random random, CancellationToken cancellationToken)
     {
         if (gift && (item.GiftDisallowed || item.ExpandsAsBooster))
-            throw Refuse(CeraShopRejection.UnsupportedProduct, $"Item {item.ItemId} cannot be sent as a gift.");
+            throw Refuse(CeraShopRejection.GiftDisallowed, $"Item {item.ItemId} cannot be sent as a gift.");
         var serviceOnly = item.Kind == CeraShopItemKind.Service
             && !await services.GrantsAsItemAsync(item.ItemId, cancellationToken).ConfigureAwait(false);
         var contract = serviceOnly ? PackageContract(item, ancestors.Count > 0, expiration) : null;
@@ -406,7 +412,7 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                     || expiration != 0)
                     throw Refuse(CeraShopRejection.UnsupportedProduct, $"Unsupported virtual item {item.ItemId}.");
                 if (gift)
-                    throw Refuse(CeraShopRejection.UnsupportedProduct, "Cart contains items that cannot be delivered as gifts.");
+                    throw Refuse(CeraShopRejection.GiftDisallowed, "Cart contains items that cannot be delivered as gifts.");
                 reviveCoins.Add(count);
                 ancestors.Remove(item.ItemId);
                 return;

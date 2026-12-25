@@ -102,10 +102,17 @@ public sealed class GameCeraShopPurchaseCommandHandler(IOnlineUserQueryDomainSer
         return CeraShopPurchaseResult.Refused(CeraShopRejection.StorageFailure, failure.Message);
     }
 
-    private static byte ErrorCode(CeraShopRejection reason) => reason switch
+    internal static byte ErrorCode(CeraShopRejection reason) => reason switch
     {
         CeraShopRejection.NoRoom => 4,
+        CeraShopRejection.InsufficientGold => 10,
         CeraShopRejection.InsufficientFunds => 11,
+        CeraShopRejection.PurchaseLevel => 13,
+        CeraShopRejection.UnsupportedProduct => 20,
+        CeraShopRejection.UnknownProduct => 21,
+        CeraShopRejection.GiftDisallowed => 109,
+        CeraShopRejection.PurchaseRestricted => 113,
+        CeraShopRejection.CouponUnavailable => 162,
         CeraShopRejection.InsufficientAvatarCoupons => 108,
         CeraShopRejection.None => throw new ArgumentOutOfRangeException(nameof(reason)),
         _ => 1,

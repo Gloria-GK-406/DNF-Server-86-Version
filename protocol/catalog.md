@@ -1,5 +1,9 @@
 # 协议清单
 
+## 商城购买拒绝（#179，2026-12-25）
+
+**ClientStatic / Confirmed**。核对 [0040 回包分支与简中资源](game/server-to-client/CMD-0x0040.md#商城拒绝码1792026-12-25)。**CurrentImplementation**。[购买和赠礼](game/client-to-server/0x0040.md)区分等级、限购、禁赠、余额与优惠券原因。109 为两字节特例，显示待实机。
+
 ## 劳动节称号变更（#151，2026-12-24）
 
 **ClientStatic / ContentStatic / CurrentImplementation / ClientVerified（总体实机反馈）**。核对 PVF `0.4.2` 与 A21 反汇编确认两条独立路径：

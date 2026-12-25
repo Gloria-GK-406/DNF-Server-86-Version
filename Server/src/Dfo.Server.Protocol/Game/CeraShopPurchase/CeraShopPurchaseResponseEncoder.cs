@@ -19,7 +19,9 @@ internal sealed class CeraShopPurchaseResponseEncoder : GameCmdMessageEncoder<Ce
         }
         else
         {
-            if (message.ErrorCode is not (1 or 4 or 11 or 108))
+            // A21 handles a forbidden gift before reading the flag and five integers.
+            if (message.ErrorCode == 109) return [0, 109];
+            if (message.ErrorCode is not (1 or 4 or 10 or 11 or 13 or 20 or 21 or 108 or 113 or 162))
                 throw new InvalidDataException("This purchase error has no verified A21 response layout.");
             writer.Write((byte)0); writer.Write(message.ErrorCode); writer.Write((byte)0);
             writer.Write(-1); writer.Write(-1);

@@ -53,6 +53,22 @@ public sealed class CeraShopRuleTests
             (await content.Rules().QuoteAsync(input, 49, now, seed, default)).Rejection);
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Gold_and_discount_coupon_refusals_are_distinct_from_cera_and_invalid_carts()
+    {
+        var content = new CeraShopTestContent();
+        content.Products[110000] = content.Products[110000] with { Price = new(1, 0, 0, 0, []) };
+        var rules = content.Rules();
+        var input = CeraShopTestContent.Input(CeraShopTestContent.Entry());
+        var quote = await rules.QuoteAsync(input, 85, CeraShopTestContent.Now, 1, default);
+        var payment = rules.Plan(quote.Quote!, CeraShopTestContent.EmptyStock(), 0, new(100, 40, 20), 1);
+        Assert.Equal(CeraShopRejection.InsufficientGold, payment.Rejection);
+        Assert.Null(payment.Plan);
+        Assert.Equal(CeraShopRejection.CouponUnavailable, (await rules.QuoteAsync(
+            input with { CouponIndicator = 1 }, 85, CeraShopTestContent.Now, 1, default)).Rejection);
+    }
+
     [Theory]
     [InlineData(false, false, 100, 60, 0, 0, false)]
     [InlineData(true, false, 100, 0, 40, 20, false)]
@@ -133,8 +149,8 @@ public sealed class CeraShopRuleTests
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData(120002, 0, CeraShopRejection.None)]
-    [InlineData(120000, 0, CeraShopRejection.UnsupportedProduct)]
-    [InlineData(120000, -8, CeraShopRejection.UnsupportedProduct)]
+    [InlineData(120000, 0, CeraShopRejection.GiftDisallowed)]
+    [InlineData(120000, -8, CeraShopRejection.GiftDisallowed)]
     public async Task Only_a_permanent_avatar_can_be_sent_as_a_gift(int product, int daysFromEpoch,
         CeraShopRejection expected)
     {
@@ -244,6 +260,6 @@ public sealed class CeraShopRuleTests
         var gift = await rules.QuoteAsync(
             new(0, 1, 0, [CeraShopTestContent.Entry(100003)]) { GiftRecipientName = "gift3"u8.ToArray() },
             85, CeraShopTestContent.Now, 1, default);
-        Assert.Equal(CeraShopRejection.UnsupportedProduct, gift.Rejection);
+        Assert.Equal(CeraShopRejection.GiftDisallowed, gift.Rejection);
     }
 }
