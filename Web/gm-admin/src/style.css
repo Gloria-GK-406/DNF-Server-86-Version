@@ -394,7 +394,8 @@ kbd { font-family: var(--font-data); font-size: 10.5px; padding: 1px 5px; border
   .tl-row { grid-template-columns: 84px minmax(0, 1fr); }
   .att { grid-template-columns: 34px minmax(0, 1fr); } .att-side { grid-column: 2; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* Set by LookProvider together with antd's motion token; a media query here would hide antd popups when the two disagree. */
+:root[data-reduced-motion] * { transition: none !important; animation: none !important; }
 
 /* —— 落地补充 —— */
 .boot { height: 100%; display: grid; place-items: center; color: var(--ink-3); }
