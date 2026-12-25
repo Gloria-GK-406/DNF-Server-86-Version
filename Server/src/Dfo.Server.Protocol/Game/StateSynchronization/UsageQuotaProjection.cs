@@ -57,52 +57,52 @@ internal sealed class UsageQuotaViewChangedHandler(IUsageQuotaSnapshotDomainServ
             notification.Family, cancellationToken).ConfigureAwait(false);
         // Snapshot composition can await storage. Never route the result to a replacement generation.
         if (!sessions.IsInWorld(session)) return [];
-        return notification.Family switch
+        return UsageQuotaFamilies.ClientView(notification.Family) switch
         {
-            UsageQuotaFamily.GiantDragonCrystalExchange or UsageQuotaFamily.AncientGate or UsageQuotaFamily.DailyBossTower or UsageQuotaFamily.TreasureCity => [],
-            UsageQuotaFamily.MoroLaboratory => [new DungeonRemainingEntriesMessage(MoroLaboratory.DungeonId,
+            UsageQuotaClientView.None => [],
+            UsageQuotaClientView.MoroLaboratory => [new DungeonRemainingEntriesMessage(MoroLaboratory.DungeonId,
                 snapshot.MoroLaboratoryRemaining ?? throw new InvalidDataException("Missing laboratory quota snapshot."))],
-            UsageQuotaFamily.RoundTable => snapshot.RoundTable is { } roundTable
+            UsageQuotaClientView.RoundTable => snapshot.RoundTable is { } roundTable
                 ? [.. roundTable.Entries.Select(entry => new DungeonRemainingEntriesMessage(entry.DungeonId, entry.Remaining)),
                     new SequentialDungeonInfoMessage(RoundTableDungeonState.NormalSequence, roundTable.NormalProgress),
                     new SequentialDungeonInfoMessage(RoundTableDungeonState.GuildSequence, roundTable.GuildProgress)] : [],
-            UsageQuotaFamily.BattleshipGracia => snapshot.BattleshipGracia.Select(x =>
+            UsageQuotaClientView.BattleshipGracia => snapshot.BattleshipGracia.Select(x =>
                 (IServerNetworkMessage)new DungeonRemainingEntriesMessage(x.DungeonId, checked((byte)x.Remaining))).ToArray(),
-            UsageQuotaFamily.GothicParty => [snapshot.GothicParty is { } gothic
+            UsageQuotaClientView.GothicParty => [snapshot.GothicParty is { } gothic
                 ? new DungeonRemainingEntriesMessage(gothic.DungeonId, gothic.Remaining)
                 : throw new InvalidDataException("Missing Gothic Party quota snapshot.")],
-            UsageQuotaFamily.EpicRoad => [new AccountDungeonRemainingEntries(IEpicRoadDomainService.DungeonId, snapshot.EpicRoadRemaining ?? 0)],
-            UsageQuotaFamily.LostLand => [DungeonRemainingEntriesMessage.ForLostLand(
+            UsageQuotaClientView.EpicRoad => [new AccountDungeonRemainingEntries(IEpicRoadDomainService.DungeonId, snapshot.EpicRoadRemaining ?? 0)],
+            UsageQuotaClientView.LostLand => [DungeonRemainingEntriesMessage.ForLostLand(
                 snapshot.LostLand ?? throw new InvalidDataException("Missing LostLand quota snapshot."))],
-            UsageQuotaFamily.ReviveCoin => [new DailyReviveCoinStateMessage(snapshot.ReviveCoinClaimed
+            UsageQuotaClientView.ReviveCoin => [new DailyReviveCoinStateMessage(snapshot.ReviveCoinClaimed
                 ?? throw new InvalidDataException("Missing revive coin quota snapshot."))],
-            UsageQuotaFamily.GoldSilverHorn => [new GoldSilverHornQuotaMessage((snapshot.GoldSilverHorn
+            UsageQuotaClientView.GoldSilverHorn => [new GoldSilverHornQuotaMessage((snapshot.GoldSilverHorn
                 ?? throw new InvalidDataException("Missing gold/silver horn quota snapshot.")).Used),
                 new DungeonRemainingEntriesMessage(snapshot.GoldSilverHorn.DungeonId, checked((byte)snapshot.GoldSilverHorn.Remaining))],
-            UsageQuotaFamily.HerasDungeon => [snapshot.Heras is { } heras
+            UsageQuotaClientView.HerasDungeon => [snapshot.Heras is { } heras
                 ? new DungeonRemainingEntriesMessage(heras.DungeonId, checked((byte)heras.Remaining))
                 : throw new InvalidDataException("Missing Heras quota snapshot.")],
-            UsageQuotaFamily.ThreeKingdoms => snapshot.ThreeKingdomsProgress is { } progress
+            UsageQuotaClientView.ThreeKingdoms => snapshot.ThreeKingdomsProgress is { } progress
                 ? [.. (snapshot.ThreeKingdoms ?? []).Select(x => new DungeonRemainingEntriesMessage(x.DungeonId, x.Remaining)),
                     new SequentialDungeonInfoMessage(ThreeKingdomsProgress.SequenceKey, progress.NormalProgress, progress.ClearedMask)] : [],
-            UsageQuotaFamily.TournamentDungeon => (snapshot.Tournaments
+            UsageQuotaClientView.TournamentDungeon => (snapshot.Tournaments
                 ?? throw new InvalidDataException("Missing tournament quota snapshot.")).Select(x =>
                     (IServerNetworkMessage)new DungeonRemainingEntriesMessage(x.DungeonId, checked((byte)x.Remaining))).ToArray(),
-            UsageQuotaFamily.AltarDungeon => (snapshot.Altars
+            UsageQuotaClientView.AltarDungeon => (snapshot.Altars
                 ?? throw new InvalidDataException("Missing altar quota snapshot.")).Select(x =>
                     (IServerNetworkMessage)new DungeonRemainingEntriesMessage(x.DungeonId, checked((byte)x.Remaining))).ToArray(),
-            UsageQuotaFamily.DespairTower => (snapshot.Despair
+            UsageQuotaClientView.DespairTower => (snapshot.Despair
                 ?? throw new InvalidDataException("Missing despair quota snapshot.")).DungeonIds
                 .Select(id => (IServerNetworkMessage)new DungeonRemainingEntriesMessage(id, snapshot.Despair!.FreeEntriesRemaining)).ToArray(),
-            UsageQuotaFamily.DimensionDungeon => [new DimensionDungeonQuotaMessage(
+            UsageQuotaClientView.DimensionDungeon => [new DimensionDungeonQuotaMessage(
                 snapshot.Dimension ?? throw new InvalidDataException("Missing dimension quota snapshot."))],
-            UsageQuotaFamily.Consumable => ItemUsageCountMessage.FullSnapshot(snapshot.Items)
+            UsageQuotaClientView.Consumable => ItemUsageCountMessage.FullSnapshot(snapshot.Items)
                 .Cast<IServerNetworkMessage>().Concat(ItemUsageCooldownProjection.Snapshot(snapshot.Items, snapshot.At)).ToArray(),
-            UsageQuotaFamily.Premium => [new PremiumServiceStateMessage(
+            UsageQuotaClientView.Premium => [new PremiumServiceStateMessage(
                 snapshot.Entitlements ?? throw new InvalidDataException("Missing premium quota snapshot."), snapshot.PremiumUsage, snapshot.At)],
-            UsageQuotaFamily.MirrorDungeon => [new MirrorDungeonQuotaMessage(
+            UsageQuotaClientView.MirrorDungeon => [new MirrorDungeonQuotaMessage(
                 (snapshot.Mirror ?? throw new InvalidDataException("Missing mirror quota snapshot.")).Entries)],
-            UsageQuotaFamily.AntonConquest => ProjectAntonConquest(snapshot.AntonConquest),
+            UsageQuotaClientView.AntonConquest => ProjectAntonConquest(snapshot.AntonConquest),
         };
     }
 

@@ -21,6 +21,7 @@ internal sealed class LegacyUsageQuotaStore(IConsumableUsageTable consumables,
 
     public async ValueTask<UsageQuotaValue?> ReadAsync(CharacterId character, UsageQuotaKey key, CancellationToken ct)
     {
+        if (CounterKey(key) is { } counter) return await ReadCounterAsync(character, key, counter, ct).ConfigureAwait(false);
         switch (key.Family)
         {
             case UsageQuotaFamily.GiantDragonCrystalExchange:
@@ -28,35 +29,6 @@ internal sealed class LegacyUsageQuotaStore(IConsumableUsageTable consumables,
                     SELECT value FROM character_daily_counters WHERE character_id=@id
                     AND counter_key='giant-dragon.quest.8557' AND period=@period
                     """, p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@period", key.Name); },
-                    r => new UsageQuotaValue(r.GetInt32(0), null), ct).ConfigureAwait(false)).SingleOrDefault();
-            case UsageQuotaFamily.ReviveCoin:
-                // Legacy claims used one key with an explicit period; retain only that day's claim.
-                return (await database.ReadAllAsync("""
-                    SELECT value FROM character_daily_counters WHERE character_id=@id
-                    AND (counter_key=@key OR (counter_key='revive_coin_daily_claim' AND period=@period AND value>0))
-                    ORDER BY value DESC LIMIT 1
-                    """, p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@key", DimensionKey(key));
-                        p.AddWithValue("@period", Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)); },
-                    r => new UsageQuotaValue(r.GetInt32(0), null), ct).ConfigureAwait(false)).SingleOrDefault();
-            case UsageQuotaFamily.RoundTable:
-            case UsageQuotaFamily.AncientGate:
-            case UsageQuotaFamily.BattleshipGracia:
-            case UsageQuotaFamily.ThreeKingdoms:
-            case UsageQuotaFamily.AntonConquest:
-            case UsageQuotaFamily.DailyBossTower:
-            case UsageQuotaFamily.TreasureCity:
-            case UsageQuotaFamily.GoldSilverHorn:
-            case UsageQuotaFamily.TournamentDungeon:
-            case UsageQuotaFamily.MoroLaboratory:
-            case UsageQuotaFamily.GothicParty:
-            case UsageQuotaFamily.LostLand:
-            case UsageQuotaFamily.HerasDungeon:
-            case UsageQuotaFamily.AltarDungeon:
-            case UsageQuotaFamily.DespairTower:
-            case UsageQuotaFamily.DimensionDungeon:
-                return (await database.ReadAllAsync("SELECT value FROM character_daily_counters WHERE character_id=@id AND counter_key=@key",
-                    SqliteOwner.Character(character.Value).With(DimensionKey(key)),
-                    p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@key", DimensionKey(key)); },
                     r => new UsageQuotaValue(r.GetInt32(0), null), ct).ConfigureAwait(false)).SingleOrDefault();
             case UsageQuotaFamily.Consumable:
                 var item = await consumables.ReadAsync(character, ItemId(key), ct).ConfigureAwait(false);
@@ -70,6 +42,24 @@ internal sealed class LegacyUsageQuotaStore(IConsumableUsageTable consumables,
             default: throw new ArgumentOutOfRangeException(nameof(key));
         }
     }
+
+    private async ValueTask<UsageQuotaValue?> ReadCounterAsync(CharacterId character, UsageQuotaKey key, string counter, CancellationToken ct)
+    {
+        // Legacy claims used one key with an explicit period; retain only that day's claim.
+        if (key.Family == UsageQuotaFamily.ReviveCoin)
+            return (await database.ReadAllAsync("""
+                SELECT value FROM character_daily_counters WHERE character_id=@id
+                AND (counter_key=@key OR (counter_key='revive_coin_daily_claim' AND period=@period AND value>0))
+                ORDER BY value DESC LIMIT 1
+                """, p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@key", counter);
+                    p.AddWithValue("@period", DayText(key)); },
+                r => new UsageQuotaValue(r.GetInt32(0), null), ct).ConfigureAwait(false)).SingleOrDefault();
+        return (await database.ReadAllAsync("SELECT value FROM character_daily_counters WHERE character_id=@id AND counter_key=@key",
+            SqliteOwner.Character(character.Value).With(counter),
+            p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@key", counter); },
+            r => new UsageQuotaValue(r.GetInt32(0), null), ct).ConfigureAwait(false)).SingleOrDefault();
+    }
+
     public async ValueTask<IReadOnlyDictionary<int, UsageQuotaValue>> ReadConsumablesAsync(CharacterId character, CancellationToken ct) =>
         (await consumables.ReadAllAsync(character, ct).ConfigureAwait(false))
             .ToDictionary(x => x.Key, x => new UsageQuotaValue(x.Value.UsedCount, x.Value.LastUsedAt));
@@ -80,6 +70,18 @@ internal sealed class LegacyUsageQuotaStore(IConsumableUsageTable consumables,
     public async ValueTask<bool> CompareExchangeAsync(UsageQuotaWrite write, CancellationToken ct)
     {
         var (character, key, expected, value, owner) = write;
+        if (CounterKey(key) is { } counter)
+            return await database.ExecuteAsync("""
+                INSERT INTO character_daily_counters(character_id,counter_key,period,value,last_consumed_at)
+                SELECT @id,@key,@period,@value,NULL
+                WHERE @exists=0 OR EXISTS(SELECT 1 FROM character_daily_counters
+                    WHERE character_id=@id AND counter_key=@key AND value=@old)
+                ON CONFLICT(character_id,counter_key) DO UPDATE SET value=excluded.value
+                WHERE @exists=1 AND value=@old
+                """, p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@key", counter);
+                    p.AddWithValue("@period", IsUndated(key) ? DBNull.Value : DayText(key));
+                    p.AddWithValue("@value", value.UsedCount); p.AddWithValue("@exists", expected is null ? 0 : 1);
+                    p.AddWithValue("@old", expected?.UsedCount ?? 0); }, ct).ConfigureAwait(false) == 1;
         switch (key.Family)
         {
             case UsageQuotaFamily.EpicRoad:
@@ -113,35 +115,6 @@ internal sealed class LegacyUsageQuotaStore(IConsumableUsageTable consumables,
                     """, p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@period", key.Name);
                         p.AddWithValue("@value", value.UsedCount); p.AddWithValue("@exists", expected is null ? 0 : 1);
                         p.AddWithValue("@old", expected?.UsedCount ?? 0); }, ct).ConfigureAwait(false) == 1;
-            case UsageQuotaFamily.ReviveCoin:
-            case UsageQuotaFamily.RoundTable:
-            case UsageQuotaFamily.AncientGate:
-            case UsageQuotaFamily.BattleshipGracia:
-            case UsageQuotaFamily.ThreeKingdoms:
-            case UsageQuotaFamily.AntonConquest:
-            case UsageQuotaFamily.DailyBossTower:
-            case UsageQuotaFamily.TreasureCity:
-            case UsageQuotaFamily.GoldSilverHorn:
-            case UsageQuotaFamily.TournamentDungeon:
-            case UsageQuotaFamily.MoroLaboratory:
-            case UsageQuotaFamily.GothicParty:
-            case UsageQuotaFamily.LostLand:
-            case UsageQuotaFamily.HerasDungeon:
-            case UsageQuotaFamily.AltarDungeon:
-            case UsageQuotaFamily.DespairTower:
-            case UsageQuotaFamily.DimensionDungeon:
-                return await database.ExecuteAsync("""
-                    INSERT INTO character_daily_counters(character_id,counter_key,period,value,last_consumed_at)
-                    SELECT @id,@key,@period,@value,NULL
-                    WHERE @exists=0 OR EXISTS(SELECT 1 FROM character_daily_counters
-                        WHERE character_id=@id AND counter_key=@key AND value=@old)
-                    ON CONFLICT(character_id,counter_key) DO UPDATE SET value=excluded.value
-                    WHERE @exists=1 AND value=@old
-                    """, p => { p.AddWithValue("@id", character.Value); p.AddWithValue("@key", DimensionKey(key));
-                        p.AddWithValue("@period", key is { Family: UsageQuotaFamily.BattleshipGracia, Day: null }
-                            ? (object)DBNull.Value : Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                        p.AddWithValue("@value", value.UsedCount); p.AddWithValue("@exists", expected is null ? 0 : 1);
-                        p.AddWithValue("@old", expected?.UsedCount ?? 0); }, ct).ConfigureAwait(false) == 1;
             case UsageQuotaFamily.Consumable:
                 return await consumables.TryWriteAsync(character, ItemId(key), expected.Consumable(),
                     value.UsedCount, value.LastUsedAt!.Value, ct).ConfigureAwait(false) == 1;
@@ -167,59 +140,49 @@ internal sealed class LegacyUsageQuotaStore(IConsumableUsageTable consumables,
             default: throw new ArgumentOutOfRangeException(nameof(write));
         }
     }
-    private static string AccountKey(UsageQuotaKey key) => key.Family == UsageQuotaFamily.EpicRoad && key.Name is "entries" or "bonus"
+    private static string AccountKey(UsageQuotaKey key) => key.Family == UsageQuotaFamily.EpicRoad && UsageQuotaFamilies.HasCounter(key)
         ? "epic-road.6004." + key.Name : throw new InvalidDataException("Invalid account quota key.");
 
-    private static string DimensionKey(UsageQuotaKey key) => key.Family == UsageQuotaFamily.BattleshipGracia
-        ? "battleship-gracia." + key.Name + (key.Day is DateOnly day ? ":" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "")
-        : key.Family == UsageQuotaFamily.ReviveCoin
-        ? key.Name == "claim" ? "revive_coin_daily_claim:" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid revive coin quota key.")
-        : key.Family == UsageQuotaFamily.RoundTable
-        ? "round-table." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-        : key.Family == UsageQuotaFamily.AncientGate
-        ? key.Name == "equipment-attempt" ? "ancient-gate.equipment-attempt:" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid Ancient Gate quota key.")
-        : key.Family == UsageQuotaFamily.DailyBossTower
-        ? key.Name is "recommended-clears" or "page-clears" or "page-claims" or "tower-clear"
-            ? "daily-boss-tower." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid daily boss tower quota key.")
-        : key.Family == UsageQuotaFamily.GoldSilverHorn
-        ? key.Name == "entries" ? "gold-silver-horn.4123.entries:" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid gold/silver horn quota key.")
-        : key.Family == UsageQuotaFamily.MoroLaboratory
-        ? key.Name == "entries" ? "moro-laboratory.4130.entries:" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid Moro Laboratory quota key.")
-        : key.Family == UsageQuotaFamily.ThreeKingdoms
-        ? "three-kingdoms." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-        : key.Family == UsageQuotaFamily.AntonConquest
-        ? "anton-conquest." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-        : key.Family == UsageQuotaFamily.GothicParty
-        ? key.Name == "entries" ? "gothic-party.3706.entries:" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid Gothic Party quota key.")
-        : key.Family == UsageQuotaFamily.TreasureCity
-        ? key.Name is "entries" or "recommended-clears" ? "treasure-city." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid Treasure City quota key.")
-        : key.Family == UsageQuotaFamily.LostLand
-        ? key.Name is "entries" or "bonus" ? "lost-land.4000." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid LostLand quota key.")
-        : key.Family == UsageQuotaFamily.HerasDungeon
-        ? key.Name is "entries" or "bonus" ? "heras.3900." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid Heras quota key.")
-        : key.Family == UsageQuotaFamily.TournamentDungeon
-        ? DungeonQuotaIds.Contains(key.Family, key.Name) ? "tournament." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid tournament quota key.")
-        : key.Family == UsageQuotaFamily.AltarDungeon
-        ? DungeonQuotaIds.Contains(key.Family, key.Name) ? "altar." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid altar quota key.")
-        : key.Family == UsageQuotaFamily.DespairTower
-        ? key.Name is "entries" or "clears" ? "despair." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : throw new InvalidDataException("Invalid despair quota key.")
-        : key.Name is "entries" or "bonus"
-        ? "dimension." + key.Name + ":" + Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : throw new InvalidDataException("Invalid dimension quota key.");
+    /// <summary>
+    /// The counter_key of a family kept one row per counter in character_daily_counters; null for a family whose rows
+    /// take another form. Reading and writing both go by this answer, and the exact spelling is what existing databases hold.
+    /// </summary>
+    private static string? CounterKey(UsageQuotaKey key)
+    {
+        var counter = key.Family switch
+        {
+            // The claim is this family's only counter, and its key has never spelled out the name.
+            UsageQuotaFamily.ReviveCoin => "revive_coin_daily_claim",
+            UsageQuotaFamily.RoundTable => "round-table." + key.Name,
+            UsageQuotaFamily.AncientGate => "ancient-gate." + key.Name,
+            UsageQuotaFamily.BattleshipGracia => "battleship-gracia." + key.Name,
+            UsageQuotaFamily.ThreeKingdoms => "three-kingdoms." + key.Name,
+            UsageQuotaFamily.AntonConquest => "anton-conquest." + key.Name,
+            UsageQuotaFamily.DailyBossTower => "daily-boss-tower." + key.Name,
+            UsageQuotaFamily.TreasureCity => "treasure-city." + key.Name,
+            UsageQuotaFamily.GoldSilverHorn => "gold-silver-horn.4123." + key.Name,
+            UsageQuotaFamily.TournamentDungeon => "tournament." + key.Name,
+            UsageQuotaFamily.MoroLaboratory => "moro-laboratory.4130." + key.Name,
+            UsageQuotaFamily.GothicParty => "gothic-party.3706." + key.Name,
+            UsageQuotaFamily.LostLand => "lost-land.4000." + key.Name,
+            UsageQuotaFamily.HerasDungeon => "heras.3900." + key.Name,
+            UsageQuotaFamily.AltarDungeon => "altar." + key.Name,
+            UsageQuotaFamily.DespairTower => "despair." + key.Name,
+            UsageQuotaFamily.DimensionDungeon => "dimension." + key.Name,
+            UsageQuotaFamily.Consumable or UsageQuotaFamily.Premium or UsageQuotaFamily.MirrorDungeon
+                or UsageQuotaFamily.GiantDragonCrystalExchange or UsageQuotaFamily.EpicRoad => null,
+        };
+        if (counter is null) return null;
+        if (!UsageQuotaFamilies.HasCounter(key)) throw new InvalidDataException($"Invalid {key.Family} quota key.");
+        return IsUndated(key) ? counter : counter + ":" + DayText(key);
+    }
+
+    /// <summary>A Battleship clear is permanent, so neither its key nor its period column has a day.</summary>
+    private static bool IsUndated(UsageQuotaKey key) => key is { Family: UsageQuotaFamily.BattleshipGracia, Day: null };
+    private static string DayText(UsageQuotaKey key) => Day(key).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static int ItemId(UsageQuotaKey key) => int.TryParse(key.Name, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
         ? id : throw new InvalidDataException("Invalid consumable quota key.");
-    private static DateOnly Day(UsageQuotaKey key) => key.Day ?? throw new InvalidDataException("Mirror quota requires a day.");
+    private static DateOnly Day(UsageQuotaKey key) => key.Day ?? throw new InvalidDataException("Daily quota requires a day.");
     private static int MirrorValue(MirrorDailyQuota quota, string name) => name switch
     {
         "entries" => quota.Entries, "clears" => quota.Clears, "daily-reward" => quota.DailyRewardClaimed ? 1 : 0,

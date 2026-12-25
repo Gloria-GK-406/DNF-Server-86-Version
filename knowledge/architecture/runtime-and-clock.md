@@ -43,7 +43,7 @@ evidence:
   - eacd6d279731:Document/DailyRefillSettings.md
   - eacd6d279731:Document/InitializationSettings.md
   - Document/login-session-lifecycle.md
-updated: 2026-12-19
+updated: 2026-12-25
 ---
 
 # 宿主运行时、执行器、时钟与周期规范
@@ -234,7 +234,7 @@ Dfo.Server.Host（Content Root = 可执行程序目录，与 shell 工作目录�
 | `HttpOperations/` | `HttpOperationCommand`、`HttpRouteReply`、`FailedHttpInputCommand`、`HttpOperationWork` | HTTP/GM 路由接入 `GameplayExecutor` 的统一命令基座，保证所有 HTTP 业务操作（含入参解析失败）均以单条内部 CMD 走统一工作单元。 |
 | `Activities/` | `CharacterActivityStore`、`ActivityAdmissionTable`、`CharacterActivityReading`、`PartyAdmissionDomainService` | 维护在线角色/精确会话的活动占用位（副本、塔、决斗、个人商店、副职业摊位等），提供事务暂存（`Staged`）与即时（`Immediate`）写入及组队/玩法互斥冲突裁决。 |
 | `Configuration/` | `DailyResetRuleService` | 实现 `Game:DailyResetTime`（UTC+8，默认 `06:00:00`）的游戏日切、周期起点与 `PeriodDay` 计算。 |
-| `UsageQuotas/` | `UsageQuotaDomainService`、`UsageQuotaSnapshotDomainService` | 全服唯一配额变更权威，订阅各玩法配额事件落库角色/账号周期计数并提供统一快照读取（资格、上限与周期解释由各业务域保留）。 |
+| `UsageQuotas/` | `UsageQuotaDomainService`、`UsageQuotaSnapshotDomainService` | 全服唯一配额变更权威，订阅各玩法配额事件落库角色/账号周期计数并提供统一快照读取（资格、上限与周期解释由各业务域保留）。家族的固定计数名与客户端视图只在 `UsageQuotaFamilies` 声明一次；旧计数键归 `LegacyUsageQuotaStore.CounterKey`，读写共用；取值形态与是否通知刷新归 `UsageQuotaDomainService`。新增家族时，缺任何一处回答都会因 CS8509 编译失败。 |
 | `Benefits/` | `GameplayBenefitRegistry`、`GameplayBenefitsQuery<TContext>` | 按作用域（`GameplayBenefitScope`）与修订号管理多来源玩法增益声明，供各业务按上下文即时查询组合快照。 |
 | `GameplayParameters/` | `GameplayParametersDomainService`、`GameplayParameterRuleService`、`DropDrawMultiplierDomainService` | 直读式实时玩法参数聚合层（不存派生状态），动态汇总无限疲劳豁免与全局掉率倍率。 |
 | `Notices/` | `NoticeStateDomainService` | 在事务内记录并查询账号/角色按 `NoticeGroup` 分组的已读公告/提示位（`0..127`）。 |

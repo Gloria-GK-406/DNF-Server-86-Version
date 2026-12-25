@@ -218,36 +218,40 @@ internal sealed class UsageQuotaDomainService(IUsageQuotaStore store, IDomainTra
             null, new(1, null))], ct);
     }
 
-    /// <summary>The stored shape each family allows: its reset day, counter names and value form.</summary>
-    /// <remarks>The altar and tournament names are their dungeon ids in the legacy counter table.</remarks>
-    private static bool Accepts(UsageQuotaKey key, UsageQuotaValue value) => key.Family switch
+    /// <summary>The stored shape each family allows: a counter it has, on a reset day where it resets, in its value form.</summary>
+    private static bool Accepts(UsageQuotaKey key, UsageQuotaValue value) => UsageQuotaFamilies.HasCounter(key) && key.Family switch
     {
         UsageQuotaFamily.Consumable => key.Day is null && value.LastUsedAt is not null,
         UsageQuotaFamily.Premium => key.Day is null && value.LastUsedAt is not null && value.UsedCount <= byte.MaxValue,
         UsageQuotaFamily.GiantDragonCrystalExchange => key.Day is null && value.UsedCount == 1 && value.LastUsedAt is null
             && long.TryParse(key.Name, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _),
-        UsageQuotaFamily.MoroLaboratory => Daily(key, value) && key.Name == "entries",
-        UsageQuotaFamily.RoundTable => Daily(key, value) && value.UsedCount == 1,
-        UsageQuotaFamily.BattleshipGracia => BattleshipGraciaRuleService.AcceptsQuota(key, value),
-        UsageQuotaFamily.AncientGate => Daily(key, value) && key.Name == "equipment-attempt" && value.UsedCount == 1,
-        UsageQuotaFamily.DailyBossTower => DailyBossTowerRuleService.AcceptsQuota(key, value),
-        UsageQuotaFamily.ReviveCoin => Daily(key, value) && key.Name == "claim" && value.UsedCount == 1,
-        UsageQuotaFamily.LostLand => Daily(key, value) && key.Name is "entries" or "bonus",
-        UsageQuotaFamily.GoldSilverHorn or UsageQuotaFamily.GothicParty =>
-            Daily(key, value) && key.Name == "entries",
-        UsageQuotaFamily.EpicRoad => Daily(key, value) && key.Name is "entries" or "bonus" && value.UsedCount <= byte.MaxValue,
-        UsageQuotaFamily.TreasureCity => Daily(key, value) && key.Name is "entries" or "recommended-clears",
-        UsageQuotaFamily.DimensionDungeon or UsageQuotaFamily.HerasDungeon => Daily(key, value) && key.Name is "entries" or "bonus",
-        UsageQuotaFamily.DespairTower => Daily(key, value) && key.Name is "entries" or "clears",
-        UsageQuotaFamily.TournamentDungeon => Daily(key, value) && DungeonQuotaIds.Contains(key.Family, key.Name),
+        UsageQuotaFamily.DimensionDungeon or UsageQuotaFamily.DespairTower or UsageQuotaFamily.AltarDungeon
+            or UsageQuotaFamily.TournamentDungeon or UsageQuotaFamily.HerasDungeon or UsageQuotaFamily.GoldSilverHorn
+            or UsageQuotaFamily.LostLand or UsageQuotaFamily.MoroLaboratory or UsageQuotaFamily.GothicParty
+            or UsageQuotaFamily.TreasureCity => Daily(key, value),
+        UsageQuotaFamily.RoundTable or UsageQuotaFamily.AncientGate or UsageQuotaFamily.ReviveCoin =>
+            Daily(key, value) && value.UsedCount == 1,
+        UsageQuotaFamily.EpicRoad => Daily(key, value) && value.UsedCount <= byte.MaxValue,
+        UsageQuotaFamily.MirrorDungeon => Daily(key, value) && (key.Name != "daily-reward" || value.UsedCount <= 1),
         UsageQuotaFamily.ThreeKingdoms => Daily(key, value) && (key.Name is "4115" or "4116" or "4117" or "4118"
             || value.UsedCount == 1 && key.Name is "clear.4115" or "clear.4116" or "clear.4117" or "clear.4118"),
-        UsageQuotaFamily.AltarDungeon => Daily(key, value) && DungeonQuotaIds.Contains(key.Family, key.Name),
-        UsageQuotaFamily.MirrorDungeon => Daily(key, value) && key.Name is "entries" or "clears" or "daily-reward"
-            && (key.Name != "daily-reward" || value.UsedCount <= 1),
+        UsageQuotaFamily.BattleshipGracia => BattleshipGraciaRuleService.AcceptsQuota(key, value),
+        UsageQuotaFamily.DailyBossTower => DailyBossTowerRuleService.AcceptsQuota(key, value),
         UsageQuotaFamily.AntonConquest => AntonConquestRules.AcceptsQuota(key, value),
     };
     private static bool Daily(UsageQuotaKey key, UsageQuotaValue value) => key.Day is not null && value.LastUsedAt is null;
+
+    /// <summary>Whether settling this counter announces a refresh, which follows from the family's declared client view but for three.</summary>
+    private static bool AnnouncesRefresh(UsageQuotaKey key) => key.Family switch
+    {
+        // Announced although the quest projection shows it; the handler composes nothing for it.
+        UsageQuotaFamily.GiantDragonCrystalExchange => true,
+        // An account counter names no character to refresh; the commands that change it project it.
+        UsageQuotaFamily.EpicRoad => false,
+        // Only clears move the synchronized progress; drops and rewards are not shown.
+        UsageQuotaFamily.AntonConquest => key.Name.StartsWith("clear.", StringComparison.Ordinal),
+        _ => UsageQuotaFamilies.ClientView(key.Family) != UsageQuotaClientView.None,
+    };
 
     private async ValueTask ApplyAsync(IReadOnlyList<UsageQuotaWrite> writes, CancellationToken ct)
     {
@@ -272,8 +276,7 @@ internal sealed class UsageQuotaDomainService(IUsageQuotaStore store, IDomainTra
         foreach (var write in writes)
             if (!await store.CompareExchangeAsync(write, ct).ConfigureAwait(false))
                 throw new InvalidOperationException("Quota changed during settlement.");
-        foreach (var identity in writes.Where(x => x.Key.Family is not (UsageQuotaFamily.AncientGate or UsageQuotaFamily.DailyBossTower or UsageQuotaFamily.EpicRoad or UsageQuotaFamily.TreasureCity)
-                && (x.Key.Family != UsageQuotaFamily.AntonConquest || x.Key.Name.StartsWith("clear.", StringComparison.Ordinal)))
+        foreach (var identity in writes.Where(x => AnnouncesRefresh(x.Key))
             .Select(x => (x.CharacterId, x.Key.Family)).Distinct())
             _ = await events.EnqueueAsync(new UsageQuotaChanged(identity.CharacterId, identity.Family), ct).ConfigureAwait(false);
     }
