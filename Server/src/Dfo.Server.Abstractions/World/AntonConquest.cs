@@ -87,7 +87,7 @@ public interface IAntonConquestDomainService : IDungeonBossClearHook
     ValueTask<AntonConquestSyncState?> ReadSyncStateAsync(CharacterId character, int sequenceKey, DateTimeOffset at, CancellationToken ct);
     ValueTask<IReadOnlyList<AntonConquestSyncState>> ReadAllSyncStatesAsync(CharacterId character, DateTimeOffset at, CancellationToken ct);
     ValueTask<IReadOnlyList<RolledDrop>> PrepareDailyMonsterDropsAsync(DungeonActorDeathClaim death,
-        IReadOnlyDictionary<CharacterId, byte> levels, CancellationToken ct);
+        IReadOnlySet<CharacterId> participants, CancellationToken ct);
     ValueTask<IReadOnlyList<AntonAwakeningRewardGrantEntry>> GrantAwakeningRewardsAsync(
         DungeonRunId runId, IReadOnlyList<SelectedSessionIdentity> participants, CancellationToken ct);
 }

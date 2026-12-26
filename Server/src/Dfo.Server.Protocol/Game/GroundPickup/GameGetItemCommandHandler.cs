@@ -103,9 +103,9 @@ internal sealed partial class GameGetItemCommandHandler : ICommandHandler<GameGe
         switch(DungeonLocator.Locate(session,participation,bossTowers,illusionTowers))
         {
             case DungeonPlace.InBossTower boss:
-                await PickupBossAsync(execution,connectionId,boss,message.Metadata,message.GroundDropNumber,token).ConfigureAwait(false);return true;
+                await PickupBossAsync(execution,boss,message.Metadata,message.GroundDropNumber,token).ConfigureAwait(false);return true;
             case DungeonPlace.InIllusionTower illusion:
-                await PickupIllusionAsync(execution,connectionId,illusion,message.GroundDropNumber,token).ConfigureAwait(false);return true;
+                await PickupIllusionAsync(execution,illusion,message.GroundDropNumber,token).ConfigureAwait(false);return true;
             default:
                 await PickupOrdinaryAsync(execution,command.Dispatch.Connection,session,message,token).ConfigureAwait(false);return true;
         }
@@ -160,12 +160,12 @@ internal sealed partial class GameGetItemCommandHandler : ICommandHandler<GameGe
                     quests, outbox, awardee, clear, token, raidSettling: raids.SettlementOf(awardee) is not null).ConfigureAwait(false);
             return;
         }
-        logger.LogInformation("Get item {ConnectionId} user={WireUserId}: drop {Number} refused as {Status}",
-            connection.ConnectionId, session.WireUserId, groundDropNumber, result.Status);
+        logger.LogInformation("Get item {ConnectionId} user={WireUserId}: drop {Number} refused as {Status} item={ItemId} run={RunId}",
+            connection.ConnectionId, session.WireUserId, groundDropNumber, result.Status, result.ItemId, run?.RunId);
         if (roll is not null)
             await RefuseDicePickupAsync(session, run!.RunId, roll, result.Status, token).ConfigureAwait(false);
-        else if (result.Status is GroundPickupStatus.InventoryFull)
-            await RefuseInventoryFullAsync(session, token).ConfigureAwait(false);
+        else
+            await RefusePickupAsync(session, result.Status == GroundPickupStatus.InventoryFull, token).ConfigureAwait(false);
     }
     private IReadOnlyList<SelectedSessionIdentity> FindRecipients(SelectedSessionIdentity requester,DungeonRunId runId) =>
         DungeonPartyRecipients.FindCurrent(parties,sessions,runs,registry,requester,runId);

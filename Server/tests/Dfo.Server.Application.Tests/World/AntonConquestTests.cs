@@ -235,6 +235,64 @@ public sealed class AntonConquestTests
         Assert.Equal((byte)1, party244.BlockedSlot);
     }
 
+    [PvfTheory]
+    [InlineData(225, 28, 56639, false)]
+    [InlineData(243, 41, 56675, false)]
+    [InlineData(243, 41, 56675, true)]
+    public async Task Anton_party_shares_one_daily_roll_with_only_unclaimed_members_contributing(
+        int dungeon, int sequence, int monster, bool leaderAlreadyClaimed)
+    {
+        using var f = CreateArchiveFixture();
+        SeedCharacter(f, 1, 85, [2682]);
+        var (peer, connection) = AddOnlineCharacter(f, 2, 3, "antonpeer", 85, [2682]);
+        var services = f.Services;
+        var day = services.GetRequiredService<IDailyResetRuleService>().PeriodDay(f.Clock.GetUtcNow());
+        var key = UsageQuotaKey.AntonConquestMonsterDrop(sequence, monster, day);
+        if (leaderAlreadyClaimed)
+        {
+            await TestGameplay.RunAsync(services, async () =>
+            {
+                await using var tx = services.GetRequiredService<DomainTransactionScope>().Begin();
+                await services.GetRequiredService<IEventService>().DirectAsync(
+                    new AntonConquestMonsterDropRecorded(sequence, monster, day, [f.Session.CharacterId]), default);
+                await tx.CommitAsync(default);
+            });
+        }
+        await GrantItemAsync(f, f.Session, MagtoniumItemId, 5);
+        await GrantItemAsync(f, peer, MagtoniumItemId, 5);
+        FormParty(services, f.Session, peer);
+        var runs = services.DungeonRuns();
+        var result = await EnterAndKillFirstLimitedMonsterAsync(f, new(f.Connection), dungeon,
+            services.GetRequiredService<IAntonConquestRuleService>(), runs, monster, new(connection));
+        Assert.True(result.FoundLimitedMonster);
+        // These two PVF rows guarantee one magic stone per eligible participant at 1x.
+        Assert.Equal(leaderAlreadyClaimed ? 1 : 2, result.DroppedCount);
+        var room = runs.Find(peer.CharacterId)!.CurrentCellState;
+        Assert.All(room.GroundItems, item => Assert.Null(item.OwnerCharacterId));
+        var quotas = services.GetRequiredService<IUsageQuotaDomainService>();
+        Assert.NotNull(await quotas.ReadAsync(peer.CharacterId, key, default));
+        Assert.NotNull(await quotas.ReadAsync(f.Session.CharacterId, key, default));
+
+        var piece = room.GroundItems.First(item => item.ItemId == 10093971);
+        var picker = leaderAlreadyClaimed ? f.Session : peer;
+        var other = leaderAlreadyClaimed ? peer : f.Session;
+        await TestGameplay.RunAsync(services, async () =>
+        {
+            var pickup = services.GetRequiredService<IGroundPickupDomainService>();
+            var scope = services.GetRequiredService<DomainTransactionScope>();
+            await using (var tx = scope.Begin())
+            {
+                var acquired = await pickup.PickUpAsync(new(picker.AccountId, picker.CharacterId, piece.Number), default);
+                Assert.Equal(GroundPickupStatus.PickedUp, acquired.Status);
+                await tx.CommitAsync(default);
+            }
+            await using var retry = scope.Begin();
+            var late = await pickup.PickUpAsync(new(other.AccountId, other.CharacterId, piece.Number), default);
+            Assert.Equal(GroundPickupStatus.NothingThere, late.Status);
+            await retry.CommitAsync(default);
+        });
+    }
+
     [PvfFact]
     public async Task Daily_monster_drop_cap_applies_once_per_character_per_day_and_resets_at_0600()
     {
@@ -247,7 +305,7 @@ public sealed class AntonConquestTests
 
         var firstRunDrops = await EnterAndKillFirstLimitedMonsterAsync(f, dispatch, 225, antonRules, runs);
         Assert.True(firstRunDrops.FoundLimitedMonster, "Dungeon 225 should contain at least one [monster index check] monster.");
-        Assert.True(firstRunDrops.DroppedCount > 0, "First daily kill of an Anton Conquest elite/boss should drop personal independent loot.");
+        Assert.True(firstRunDrops.DroppedCount > 0, "First daily kill of an Anton Conquest elite/boss should drop independent loot.");
 
         await LeaveRunAsync(f, dispatch);
 
@@ -604,7 +662,8 @@ public sealed class AntonConquestTests
     private static async Task<(bool FoundLimitedMonster, int MonsterCode, int DroppedCount)>
         EnterAndKillFirstLimitedMonsterAsync(
             ShopFixture f, NetworkDispatchContext dispatch, int dungeonId,
-            IAntonConquestRuleService antonRules, IDungeonRunDomainService runs, int? targetMonsterCode = null)
+            IAntonConquestRuleService antonRules, IDungeonRunDomainService runs, int? targetMonsterCode = null,
+            NetworkDispatchContext? peer = null)
     {
         var entered = await EnterViaHandlersAsync(f, dispatch, dungeonId, DungeonDifficulty.Tier2);
         Assert.NotNull(entered);
@@ -617,6 +676,8 @@ public sealed class AntonConquestTests
             if (runs.Find(f.Session.CharacterId)!.CurrentCell != cell)
                 await moving.HandleAsync(dispatch, new MoveMapRequest(GameMessageMetadata.Empty, cell.X, cell.Y, 0, 0), default);
             await loading.HandleAsync(dispatch, new FinishLoadingRequest(GameMessageMetadata.Empty, 0, 0), default);
+            if (peer is { } peerDispatch)
+                await loading.HandleAsync(peerDispatch, new FinishLoadingRequest(GameMessageMetadata.Empty, 0, 0), default);
             var room = runs.Find(f.Session.CharacterId)!;
             foreach (var actor in room.CurrentCellState.Actors.Where(a => a.BlocksClear).OrderBy(a => a.Actor.IsBoss))
             {
@@ -627,10 +688,10 @@ public sealed class AntonConquestTests
                 if (isLimited && matchesTarget)
                 {
                     var afterRun = runs.Find(f.Session.CharacterId)!;
-                    var personalDrops = afterRun.CurrentCellState.GroundItems
+                    var stoneCount = afterRun.CurrentCellState.GroundItems
                         .Skip(beforeCount)
-                        .Count(item => item.OwnerCharacterId == f.Session.CharacterId);
-                    return (true, actor.Actor.Code, personalDrops);
+                        .Count(item => item.ItemId == 10093971);
+                    return (true, actor.Actor.Code, stoneCount);
                 }
             }
         }

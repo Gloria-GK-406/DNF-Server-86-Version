@@ -235,7 +235,7 @@ internal sealed class DungeonOwnerRoutingWorld
         public ValueTask<BossTowerPickupResult> PickupAsync(TowerActionContext context, ushort uid, CancellationToken ct)
         {
             Record(nameof(PickupAsync), context);
-            return ValueTask.FromResult(new BossTowerPickupResult(new(false, Find(context.Session)), uid, NoRoom: true));
+            return ValueTask.FromResult(new BossTowerPickupResult(new(false, Find(context.Session)), uid, NoRoom: uid == 3));
         }
         public ValueTask<BossTowerActionResult> DieAsync(TowerActionContext context, IEffectFootprintRecorder footprint, CancellationToken ct) => Unchanged(nameof(DieAsync), context);
         public ValueTask<BossTowerActionResult> LeaveAsync(TowerActionContext context, bool disconnected, IEffectFootprintRecorder footprint, CancellationToken ct) => Unchanged(nameof(LeaveAsync), context);
@@ -294,7 +294,7 @@ internal sealed class DungeonOwnerRoutingWorld
         public ValueTask<TowerPickupResult> PickupAsync(TowerActionContext context, ushort groundUid, CancellationToken token)
         {
             Record(nameof(PickupAsync), context);
-            return ValueTask.FromResult(new TowerPickupResult(new(false, Find(context.Session)), groundUid, null, NoRoom: true));
+            return ValueTask.FromResult(new TowerPickupResult(new(false, Find(context.Session)), groundUid, null, NoRoom: groundUid == 3));
         }
         public ValueTask<TowerActionResult> NextLevelAsync(TowerActionContext context, CancellationToken cancellationToken) => Unchanged(nameof(NextLevelAsync), context);
         public ValueTask<TowerActionResult> DieAsync(TowerActionContext context, IEffectFootprintRecorder footprint, CancellationToken cancellationToken) => Unchanged(nameof(DieAsync), context);

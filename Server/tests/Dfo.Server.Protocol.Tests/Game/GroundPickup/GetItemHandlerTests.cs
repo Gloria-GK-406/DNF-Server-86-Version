@@ -245,6 +245,28 @@ public sealed class GetItemHandlerTests
         });
     }
 
+    [Theory]
+    [InlineData(GroundPickupStatus.NotOwner, 0x15)]
+    [InlineData(GroundPickupStatus.NothingThere, 0x15)]
+    [InlineData(GroundPickupStatus.UnknownItem, 0x15)]
+    [InlineData(GroundPickupStatus.NoBoundContainer, 0x15)]
+    [InlineData(GroundPickupStatus.InventoryFull, 0x04)]
+    public async Task Refusal_completes_only_the_pickers_request(GroundPickupStatus status, byte reason)
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            var (handler, sender) = Build([Leader, Helper], [GroundPickupResult.Refused(status)]);
+            await handler.HandleAsync(Dispatch(Helper.ConnectionId),
+                new GetItemRequest(GameMessageMetadata.Empty, 3), CancellationToken.None);
+
+            var batch = Assert.Single(sender.Deliveries);
+            Assert.Equal(Helper.ConnectionId, sender.DirectRecipient);
+            Assert.Empty(batch.BestEffortTargets);
+            var reply = Assert.IsType<GetItemResponse>(Assert.Single(batch.RequiredDirectMessages));
+            Assert.Equal(new byte[] { 0, reason }, GroundPickupPayloadCodec.EncodeResponse(reply));
+        });
+    }
+
     [Fact]
     public async Task Repeated_pickup_refusal_does_not_broadcast_the_piece_twice()
     {
@@ -261,8 +283,10 @@ public sealed class GetItemHandlerTests
             await handler.HandleAsync(Dispatch(Leader.ConnectionId), request, CancellationToken.None);
             await handler.HandleAsync(Dispatch(Leader.ConnectionId), request, CancellationToken.None);
 
-            Assert.Single(sender.Deliveries);
+            Assert.Equal(2, sender.Deliveries.Count);
             Assert.Single(sender.Deliveries[0].BestEffortTargets);
+            Assert.Empty(sender.Deliveries[1].BestEffortTargets);
+            Assert.Equal(new GetItemResponse(false, 0x15), Assert.Single(sender.Deliveries[1].RequiredDirectMessages));
         });
     }
 
@@ -662,6 +686,7 @@ public sealed class GetItemHandlerTests
 
         public List<GameExplicitMessageDelivery> Deliveries => [.. outbound.GameExplicits];
         public GameExplicitMessageDelivery? Delivery => Deliveries.SingleOrDefault();
+        public NetworkConnectionId DirectRecipient => outbound.Explicits.Single().Direct;
 
         public ValueTask SendCmdAsync(NetworkConnectionId connectionId, IGameCmdMessage message, CancellationToken cancellationToken) =>
             outbound.Game.SendCmdAsync(connectionId, message, cancellationToken);

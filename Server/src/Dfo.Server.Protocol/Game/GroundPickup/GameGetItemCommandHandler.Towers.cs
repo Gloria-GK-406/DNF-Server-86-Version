@@ -25,7 +25,7 @@ internal sealed partial class GameGetItemCommandHandler
                 await closures.RequestCloseAsync(physical,CancellationToken.None).ConfigureAwait(false);
         }
     }
-    private async ValueTask PickupBossAsync(CommandExecutionContext execution,NetworkConnectionId connectionId,
+    private async ValueTask PickupBossAsync(CommandExecutionContext execution,
         DungeonPlace.InBossTower place,GameMessageMetadata metadata,ushort groundUid,CancellationToken token)
     {
         var session=place.Session;var expected=place.Run;
@@ -36,7 +36,7 @@ internal sealed partial class GameGetItemCommandHandler
             (unit,ct)=>bossTowers.PickupAsync(TowerActionProjection.Context(expected,session),groundUid,ct),token).ConfigureAwait(false);
         if(!picked.Action.Changed||picked.Action.Run is not{}run)
         {
-            if(picked.NoRoom)await outbox.RegisterExplicitAsync(connectionId,new([new GetItemResponse(false)],[]),token).ConfigureAwait(false);
+            await RefusePickupAsync(session, picked.NoRoom, token).ConfigureAwait(false);
             return;
         }
         var item=run.GroundItems.Single(value=>value.Uid==groundUid);var failures=new List<(SelectedSessionIdentity,Exception)>();
@@ -63,7 +63,7 @@ internal sealed partial class GameGetItemCommandHandler
         }
         await CloseFailuresAsync(failures,captured).ConfigureAwait(false);
     }
-    private async ValueTask PickupIllusionAsync(CommandExecutionContext execution,NetworkConnectionId connectionId,
+    private async ValueTask PickupIllusionAsync(CommandExecutionContext execution,
         DungeonPlace.InIllusionTower place,ushort groundUid,CancellationToken token)
     {
         var session=place.Session;var expected=place.Run;
@@ -73,7 +73,7 @@ internal sealed partial class GameGetItemCommandHandler
             (unit,ct)=>illusionTowers.PickupAsync(TowerActionProjection.Context(expected,session),groundUid,ct),token).ConfigureAwait(false);
         if(!picked.Action.Changed||picked.Action.Run is not{}run||picked.Update is not{}update)
         {
-            if(picked.NoRoom)await outbox.RegisterExplicitAsync(connectionId,new([new GetItemResponse(false)],[]),token).ConfigureAwait(false);
+            await RefusePickupAsync(session, picked.NoRoom, token).ConfigureAwait(false);
             return;
         }
         var failures=new List<(SelectedSessionIdentity,Exception)>();

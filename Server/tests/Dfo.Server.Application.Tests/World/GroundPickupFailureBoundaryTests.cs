@@ -152,11 +152,33 @@ public sealed partial class IllusionTowerDomainServiceTests
 public sealed partial class BossTowerDomainServiceTests
 {
     [Theory]
-    [InlineData(0)] [InlineData(1)] [InlineData(2)]
-    public async Task Task46_ordinary_pickup_real_wire_commit_scope_and_encoder_boundary(int fault)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ordinary_pickup_of_foreign_or_missing_piece_returns_one_failure_frame(bool foreign)
     {
-        await using var probe = new EntryFailureProbe(false, fault == 1, ordinary: true, commandOverride: GroundPickupOracle.Whole ? "GameGetItemCommand" : "PickUpGroundDropCommand");
-        using var f = Fixture(configure: probe.Configure); ushort ground = 0;
+        await using var probe = new EntryFailureProbe(false, false, ordinary: true, commandOverride: "GameGetItemCommand");
+        using var f = Fixture(configure: probe.Configure);
+        var ground = await PrepareOrdinaryPickupAsync(f, foreign ? new Dfo.Server.Data.Characters.CharacterId(2) : null);
+        var source = probe.Sender.Add(f.Connection);
+        var body = new byte[2];
+        BinaryPrimitives.WriteUInt16LittleEndian(body, foreign ? ground : checked((ushort)(ground + 1)));
+
+        await probe.Wire(f, 0x2B, body);
+        await probe.Sender.Settled();
+
+        var frame = Assert.Single(source.Sends);
+        Assert.Equal(1, frame[0]);
+        Assert.Equal(new ushort[] { 0x2B }, MonsterKillOracle.Types(frame));
+        Assert.Equal(new byte[] { 0, 0x15 }, frame[15..]);
+        Assert.Equal(0, f.Count(3000));
+        TestGameplay.Run(f.Services, () => Assert.NotNull(
+            f.Services.DungeonRuns().Find(f.Session.CharacterId)!.CurrentCellState.FindGroundItem(ground)));
+    }
+
+    private static async Task<ushort> PrepareOrdinaryPickupAsync(ShopFixture f,
+        Dfo.Server.Data.Characters.CharacterId? owner = null)
+    {
+        ushort ground = 0;
         await TestGameplay.RunAsync(f.Services, async () =>
         {
             var runs = f.Services.DungeonRuns();
@@ -164,11 +186,21 @@ public sealed partial class BossTowerDomainServiceTests
             var layout = new DungeonLayout(144,0,1,1,cell,cell,1,42,new Dictionary<Dfo.Server.Abstractions.Content.MazeCell,Dfo.Server.Abstractions.Content.DungeonCellDefinition> { [cell] = Dfo.Server.Abstractions.Content.DungeonCellDefinition.Fixed(1) });
             await using var setup = Scope(f).Begin();
             var run = runs.PreparePartyEntry([new(f.Session.AccountId,f.Session.CharacterId,0,true)], layout,0,
-                new(cell,1,1,[],[new(7,3000,1,33,true,DungeonGroundItemSource.FromActor(1))]),DungeonRunId.New(),f.Clock.GetUtcNow()).Run;
+                new(cell,1,1,[],[new(7,3000,1,33,true,DungeonGroundItemSource.FromActor(1), OwnerCharacterId: owner)]),DungeonRunId.New(),f.Clock.GetUtcNow()).Run;
             f.Services.GetRequiredService<Dfo.Server.Protocol.Game.Dungeons.DungeonRunDeliveryRegistry>().Register(run.RunId,[f.Session]);
             ground = Assert.Single(run.CurrentCellState.GroundItems).Number;
             await setup.CommitAsync(default);
         });
+        return ground;
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)]
+    public async Task Task46_ordinary_pickup_real_wire_commit_scope_and_encoder_boundary(int fault)
+    {
+        await using var probe = new EntryFailureProbe(false, fault == 1, ordinary: true, commandOverride: GroundPickupOracle.Whole ? "GameGetItemCommand" : "PickUpGroundDropCommand");
+        using var f = Fixture(configure: probe.Configure);
+        var ground = await PrepareOrdinaryPickupAsync(f);
         // Ordinary projection failure escapes the old handler; unlike the two towers it is not collected.
         if (fault == 2)
         {
@@ -207,7 +239,11 @@ public sealed partial class BossTowerDomainServiceTests
         Assert.Equal(2,f.Count(3000));Assert.Equal(1,f.Scalar("SELECT COUNT(*) FROM mailbox_attachments WHERE claimed_flag=0"));
         var bytes=Assert.Single(physical.Sends);Assert.Equal((byte)1,bytes[15]);Assert.Equal((ushort)0x2B,MonsterKillOracle.Types(bytes)[0]);
         await probe.Wire(f,0x2B,body);await probe.Sender.Settled();
-        Assert.Single(physical.Sends);Assert.Equal(1,f.Scalar("SELECT COUNT(*) FROM mailbox_attachments WHERE claimed_flag=0"));
+        Assert.Equal(2, physical.Sends.Count);
+        var repeated = physical.Sends.Last();
+        Assert.Equal(new ushort[] { 0x2B }, MonsterKillOracle.Types(repeated));
+        Assert.Equal(new byte[] { 0, 0x15 }, repeated[15..]);
+        Assert.Equal(1, f.Scalar("SELECT COUNT(*) FROM mailbox_attachments WHERE claimed_flag=0"));
         Assert.All(probe.Transactions,t=>Assert.Equal(DomainTransactionCompletion.Committed,t.Completion));
     }
 }

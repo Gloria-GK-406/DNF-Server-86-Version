@@ -44,13 +44,16 @@ public sealed record GetItemRequest(GameMessageMetadata Metadata, ushort GroundD
 /// The CMD acknowledgement under the same type: one byte for yes, two for a refusal.
 /// </summary>
 /// <remarks>
-/// Ordinary pickup still uses only the full-bag refusal. The epic award optionally reports that
-/// the requested piece or the current election is busy, or that the sender cannot participate.
+/// Ordinary refusals must finish the pending pickup even when no inventory slot was needed.
+/// Epic elections use their own status codes.
 /// </remarks>
 public sealed record GetItemResponse(bool Accepted, byte RefusalReason = GetItemResponse.InventoryFull) : IGameCmdMessage
 {
     /// <summary>「背包已满」.</summary>
     public const byte InventoryFull = 0x04;
+
+    // A21 CMD 002B: 0x15 branches directly to pending-pickup cleanup (VA 01106946).
+    public const byte Unavailable = 0x15;
 
     public ServerMessageType MessageType => ServerMessageType.GameGetItem;
 }
