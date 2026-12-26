@@ -1,5 +1,9 @@
 # 协议清单
 
+## 罗杰材料加工（#175 P6，2026-12-26）
+
+[0x0019](game/client-to-server/0x0019.md) 加入菜单 20 内 31 个加工单的城镇 mode 1 候选。ContentStatic + CurrentImplementation，菜单实际请求与客户端展示待验证。
+
 ## 安徒恩共享掉落与拾取回执（2026-12-26）
 
 普通及觉醒安徒恩的每日独立掉落按[队伍共享规则](../knowledge/domains/dungeon/special-modes.md#61-安徒恩普通征伐与觉醒安徒恩78)生成。[CMD 0x002B](game/client-to-server/0x002B.md#拾取失败与等待状态) 普通拾取拒绝回复请求者，容量不足 `00 04`，其他失败 `00 15`。A21 等待项处理有静态证据，组队用药、复活仍待实机验证。

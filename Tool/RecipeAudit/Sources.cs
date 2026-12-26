@@ -3,6 +3,8 @@ using Dfo.Pvf.Tokens;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.World;
+using Dfo.Server.Application.Inventory;
+using Dfo.Server.Application.World;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Infrastructure.Content;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,6 +18,7 @@ internal sealed class Sources(PvfArchiveProvider provider, PvfItemPlacementDefin
     public async Task<List<Source>> ReadAsync(IEnumerable<int> stackables)
     {
         Drops();
+        await DisjointAsync();
         await ShopsAsync();
         await CeraAsync();
         await RewardsAsync();
@@ -42,6 +45,24 @@ internal sealed class Sources(PvfArchiveProvider provider, PvfItemPlacementDefin
                     Add(choice.Reward, $"draws={pool.Draws} job={pool.Job} weight={choice.Weight}");
         }
         return rows;
+    }
+
+    private async Task DisjointAsync()
+    {
+        // A concrete roll is a witness, not an exhaustive list of possible outcomes.
+        var service = new EquipmentDisjointRuleService(new PvfEquipmentDisjointDefinitionSource(provider));
+        var inputs = rows.Where(s => s.Kind == "equipmentPool" && s.Exclusion == "")
+            .Select(s => s.Item).Distinct().Order().ToArray();
+        Scanned["disjointEquipment"] = inputs.Length;
+        foreach (var id in inputs)
+        {
+            var result = await service.ResolveAsync(new(id, new ItemSnapshot { ItemId = id }),
+                EquipmentDisjointSettings.System, id, default);
+            if (result.Rejection != EquipmentDisjointRejection.None || result.Rewards is null) continue;
+            foreach (var reward in result.Rewards)
+                rows.Add(new(reward.ItemId, "disjoint", id.ToString(),
+                    $"SystemNpc seed={id} count={reward.Count}", [new(id, 1)]));
+        }
     }
 
     private void Drops()
@@ -109,20 +130,62 @@ internal sealed class Sources(PvfArchiveProvider provider, PvfItemPlacementDefin
                 rows.Add(new(entry.Item.ItemId, "monster", monster.MonsterId.ToString(), $"weight={entry.Weight}", []));
     }
 
+    private void SecretShops()
+    {
+        var source = new PvfDungeonSecretShopContentSource(provider, NullLogger<PvfDungeonSecretShopContentSource>.Instance);
+        var secret = source.Read();
+        var rules = new DungeonSecretShopRuleService(source);
+        var witnesses = new Dictionary<DungeonSecretShopPool, string>();
+        // Exercise the actual selection code at each positive weight boundary. Only the
+        // dungeon ID and basis level come from PVF. Ordinary-mode admission is untested.
+        foreach (var (id, path) in PvfListFile.Paths(provider.Archive, "dungeon/dungeon.lst", prefix: "dungeon/").OrderBy(p => p.Key))
+        {
+            if (PvfDocument.TryOpen(provider.Archive, path)?.AtRoot().Sections
+                .FirstOrDefault(s => s.Name == "[basis level]")?.Values is not
+                [{ Kind: PvfTokenKind.Int32, Value: > 0 and <= 255 and var level }]) continue;
+            var layout = new DungeonLayout(id, 0, 1, 1, default, default, 0, 0,
+                new Dictionary<MazeCell, DungeonCellDefinition>(), (byte)level);
+            var section = secret.Levels.FirstOrDefault(r => level >= r.Minimum && level <= r.Maximum);
+            var dungeon = secret.DungeonWeights.Where(r => r.Group == id).ToArray();
+            var weights = dungeon.Length > 0 ? dungeon : secret.LevelWeights.Where(r => r.Group == section?.Id).ToArray();
+            if (weights.Length == 0) continue;
+            for (var entry = 1; entry <= weights[0].Weights.Count; entry++)
+            {
+                var roll = 0;
+                foreach (var w in weights.Where(w => w.Weights[entry - 1] > 0))
+                {
+                    if (rules.Choose(layout, entry, _ => roll).Pool is { } selected)
+                        witnesses.TryAdd(selected, $"ordinaryDungeon={id} level={level} entry={entry} npcRoll={roll}");
+                    roll += w.Weights[entry - 1];
+                }
+            }
+        }
+        Scanned["secretPools"] = secret.Pools.Count;
+        Scanned["secretSelectedPools"] = witnesses.Count;
+        foreach (var pool in secret.Pools)
+        {
+            var roll = 0;
+            foreach (var c in pool.Candidates)
+            {
+                var item = c.Item;
+                var selected = witnesses.TryGetValue(pool, out var witness);
+                var first = roll;
+                if (selected && DungeonSecretShopRuleService.DrawOffer(pool.NpcId, pool, _ => Interlocked.Exchange(ref first, 0))
+                    .Items[0] != item) throw new InvalidDataException("Unexpected secret shop draw.");
+                rows.Add(new(item.ItemId, "secret", $"{pool.NpcId}/{pool.Group}",
+                    $"dungeon={pool.IsDungeon} draws={pool.DrawCount} weight={c.Weight} price={item.UnitPrice} " +
+                    $"stock={item.RemainingCount} itemRoll={roll} {witness}",
+                    item.CostItemId > 0 ? [new(item.CostItemId, item.UnitPrice)] : [],
+                    selected ? "" : "未在普通模式样例选中此池"));
+                roll += c.Weight;
+            }
+        }
+    }
+
     private async Task ShopsAsync()
     {
         var archive = provider.Archive;
-        var secret = PvfDungeonSecretShopContentSource.Load(archive);
-        Scanned["secretPools"] = secret.Pools.Count;
-        foreach (var pool in secret.Pools)
-        foreach (var c in pool.Candidates)
-        {
-            var item = c.Item;
-            rows.Add(new(item.ItemId, "secret", $"{pool.NpcId}/{pool.Group}",
-                $"dungeon={pool.IsDungeon} draws={pool.DrawCount} weight={c.Weight} price={item.UnitPrice}",
-                item.CostItemId > 0 ? [new(item.CostItemId, item.UnitPrice)] : [],
-                pool.DrawCount <= 0 || pool.NpcId is not (1002 or 1003 or 1004) ? "无抽取或非候选 NPC" : ""));
-        }
+        SecretShops();
         var shops = new PvfNpcShopDefinitionSource(provider);
         var defaults = new HashSet<(int, int)>();
         async Task Read(NpcShopDefinition shop, string kind)
@@ -153,7 +216,8 @@ internal sealed class Sources(PvfArchiveProvider provider, PvfItemPlacementDefin
             var script = PvfDocument.TryOpen(archive, path, PvfPreamble.Ignore);
             if (script?.Sections.FirstOrDefault(s => s.Name == "[NPC]")?.Values is
                 [{ Kind: PvfTokenKind.Int32, Value: var npc }] && !defaults.Contains((npc, id))
-                && await shops.GetShopVariantAsync(npc, id, default) is { } shop)
+                // Menu 20 is the service list, not a purchasable variant of Roger's shop.
+                && (npc, id) != (29, 20) && await shops.GetShopVariantAsync(npc, id, default) is { } shop)
                 await Read(shop, "variant");
         }
     }

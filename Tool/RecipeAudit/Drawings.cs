@@ -3,6 +3,7 @@ using Dfo.Pvf.Schema;
 using Dfo.Pvf.Tokens;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
+using Dfo.Server.Application.Inventory;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Infrastructure.Content;
 
@@ -14,6 +15,8 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
     PvfItemPlacementDefinitionSource placements, PvfPackageOpeningDefinitionSource packages)
 {
     private readonly PvfRecipeContentSource recipes = new(provider);
+    private readonly NpcProductionRuleService npcProduction =
+        new(new PvfNpcProductionContentSource(provider, new PvfNpcShopDefinitionSource(provider)));
     private readonly PvfExpertJobDefinitionSource jobs = new(provider, options);
     private readonly PvfItemUseRuleDefinitionSource uses = new(provider);
     private readonly PvfEquipmentDefinitionSource equipment = new(provider);
@@ -39,7 +42,8 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
             var category = Text("[item category]");
             var skill = Text("[need skill]");
             var decoded = Decode(fields);
-            var shape = Shape();
+            var npc = await npcProduction.FindAsync(id, default);
+            var shape = npc is null ? Shape() : "NPC 加工";
             string Shape()
             {
                 if (type is "[recipe] 2" or "[recipe] 5") return type + " 专用入口";
@@ -61,13 +65,14 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
             var expert = job is { } j ? await jobs.FindAsync(j, default) : null;
             var production = expert?.Production?.Recipes.GetValueOrDefault(id);
             var card = expert?.Enchantment?.CardRecipes.GetValueOrDefault(id);
-            var route = plan is not null ? "0019" : production is not null ? "00EE" :
+            var route = npc is not null ? "0019 NPC" : plan is not null ? "0019" : production is not null ? "00EE" :
                 card is not null ? "卡片选材" : job is not null ? "仅职业目录" : "无计划";
-            RecipeAmount[] inputs = plan is not null ? [.. plan.Required] :
+            RecipeAmount[] inputs = npc is not null ? [npc.Material] : plan is not null ? [.. plan.Required] :
                 (production?.Materials ?? card?.Materials)?.ToArray() ?? decoded.Inputs;
-            RecipeAmount[] outputs = plan is not null ? [.. plan.Produced] :
+            RecipeAmount[] outputs = npc is not null ? [new(npc.ProductId, 1)] : plan is not null ? [.. plan.Produced] :
                 production is not null ? [production.Product] : decoded.Outputs;
-            var settlement = plan?.Chance is { } chance
+            var settlement = npc is not null ? $"npc={npc.NpcId} menu={npc.MenuId} gold={npc.Gold} mode=1"
+                : plan?.Chance is { } chance
                 ? $"chance={chance.SuccessPerTenThousand}/10000 maintain={chance.MaintainAbility} fail={Amounts(chance.FailOutputs)}"
                 : plan?.EquipmentChange is { } change
                     ? $"table={change.Tables?.Second switch { true => 2, false => 1, null => 0 }} removeForging={change.RemovesForging} making={change.MakingCategory}/{change.MakingLevel}"
@@ -80,9 +85,10 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
             var restrictions = $"level={use?.MinimumLevel}-{use?.MaximumLevel} jobs={Text("[usable job]")} " +
                 $"place={Text("[action usable place]")} skill={skill} category={category} impossible={Text("[impossible contents]")}";
             var issues = new List<string>();
-            if (plan is null && production is null && card is null)
+            if (npc is null && plan is null && production is null && card is null)
                 issues.Add(skill != "" ? "缺职业生产或专用规则" : $"内容源无计划/{shape}");
-            if (plan is not null && job is not null) issues.Add("入口重叠");
+            if (plan is not null && job is not null || npc is not null && (plan is not null || job is not null))
+                issues.Add("入口重叠");
             if (card is not null) issues.Add("需另选卡片和目标");
             if (use is not { IsReadable: true }) issues.Add("使用条件不可读");
             if (await placements.GetAsync(id, default) is null) issues.Add("图纸无位置");
@@ -120,7 +126,10 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
                 .Select(s => s.Name).Distinct().Select(k => k + Text(k)));
             drawings.Add(new(id, path, Text("[name]"), type, level, shape, decoded.Encoding, restrictions,
                 route, job?.ToString() ?? "", settlement, inputs, outputs, problems, string.Join('|', warnings), raw));
-            if (plan is not null || production is not null)
+            if (npc is not null)
+                sources.Add(new(npc.ProductId, "npcProduction", $"{npc.NpcId}/{npc.MenuId}/{id}",
+                    $"gold={npc.Gold} count=1", inputs, problems));
+            else if (plan is not null || production is not null)
                 foreach (var product in outputs)
                     sources.Add(new(product.ItemId, "craft", id.ToString(), $"{route} count={product.Count} {settlement}",
                         [new(id, 1), .. inputs], problems));

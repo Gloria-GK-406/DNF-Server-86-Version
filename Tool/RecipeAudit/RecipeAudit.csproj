@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Server/src/Dfo.Server.Infrastructure/Dfo.Server.Infrastructure.csproj" />
+    <ProjectReference Include="../../Server/src/Dfo.Server.Application/Dfo.Server.Application.csproj" />
   </ItemGroup>
 </Project>
