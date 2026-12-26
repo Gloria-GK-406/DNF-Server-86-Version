@@ -225,6 +225,8 @@ public sealed record DungeonLayout(
     public ImmutableHashSet<int> RequiredCombatantCodes { get; init; } = [];
     /// <summary>Combatants accepted in order. Actors absent from the sequence use the normal kill rules.</summary>
     public ImmutableArray<int> OrderedCombatantCodes { get; init; } = [];
+    // A21 identifies the icon by declaration order, and receives only the selected cells.
+    public ImmutableArray<ImmutableArray<MazeCell>> MinimapGroups { get; init; } = [];
     public ImmutableArray<DungeonObjectSpawn> RandomObjects { get; init; } = [];
     public ImmutableArray<PlannedDungeonPlacement> Placements { get; init; } = [];
     public ImmutableDictionary<MazeCell, MazeCell> Warps { get; init; } = ImmutableDictionary<MazeCell, MazeCell>.Empty;

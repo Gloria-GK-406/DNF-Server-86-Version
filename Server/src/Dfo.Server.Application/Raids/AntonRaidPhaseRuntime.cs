@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Raids;
 using Dfo.Server.Abstractions.World;
 using Dfo.Server.Data.Characters;
@@ -8,6 +10,10 @@ namespace Dfo.Server.Application.Raids;
 
 internal sealed class AntonRaidPhaseRuntime
 {
+    private const int EnergyDungeon = 218;
+    private const int SmallBattery = 18865;
+    private const uint SmallDrain = 100;
+    private const uint LargeDrain = 3000;
     private readonly AntonRaidRules rules;
     private readonly AntonRaidPhaseRule phase;
     private readonly AntonRaidShieldRule? shield;
@@ -110,16 +116,21 @@ internal sealed class AntonRaidPhaseRuntime
 
     internal bool Clear(Sortie sortie, IReadOnlyCollection<CharacterId> atClear, DateTimeOffset now, int seed)
     {
-        if (!AttackOpenAt(now) || sortie.Cleared || !maps.TryGetValue(sortie.DungeonId, out var map)
+        if (!AttackOpenAt(now) || !Sorties.TryGetValue(sortie.Squad, out var active) || active.Run != sortie.Run
+            || active.Cleared || !maps.TryGetValue(active.DungeonId, out var map)
             || map != AntonRaidMapStatus.Open || atClear.Count == 0)
             return false;
-        Sorties[sortie.Squad] = sortie with { Cleared = true };
+        Sorties[active.Squad] = active with { Cleared = true };
+        // Egeneu's last action destroys 18864. Settle it here regardless of the order of
+        // DIE_MONSTER and the client battery script's 0x0297, never through both paths.
+        if (active.DungeonId == EnergyDungeon)
+            ApplyShield(LargeDrain, AntonRaidShieldOperation.Drain, now, seed);
         ClearParticipants.UnionWith(atClear);
-        var mapRule = phase.Maps.Single(rule => rule.DungeonId == sortie.DungeonId);
+        var mapRule = phase.Maps.Single(rule => rule.DungeonId == active.DungeonId);
         var hits = checked(symbols.GetValueOrDefault(mapRule.HitSymbol) + 1);
         SetSymbol(mapRule.HitSymbol, hits);
         if (hits >= mapRule.RequiredClears)
-            SetMap((uint)sortie.DungeonId, AntonRaidMapStatus.Cleared);
+            SetMap((uint)active.DungeonId, AntonRaidMapStatus.Cleared);
         Evaluate(new(null, 0, 0), now, seed);
         return true;
     }
@@ -151,6 +162,30 @@ internal sealed class AntonRaidPhaseRuntime
     }
 
     internal bool HasShieldSymbol(uint symbol) => shield?.Symbol == symbol;
+
+    internal bool ApplyReportedShield(byte squad, DungeonRunId run, DungeonLayout layout, MazeCell cell,
+        uint operand, AntonRaidShieldOperation operation, DateTimeOffset now, int seed)
+    {
+        if (!AttackOpenAt(now) || !Sorties.TryGetValue(squad, out var sortie) || sortie.Run != run
+            || sortie.DungeonId != layout.DungeonId || operation != AntonRaidShieldOperation.Drain)
+            return false;
+
+        // The hatchery constructor has its own two shield effects, independent of batteries.
+        if (sortie.DungeonId != EnergyDungeon)
+            return rules.Hatcheries.Contains(sortie.DungeonId) && operand is 500 or 1000
+                && ApplyShield(operand, operation, now, seed);
+
+        // 0x0297 carries no instance id. EnergyCut places at most one battery per cell.
+        if (sortie.Cleared || operand != SmallDrain || sortie.SpentBatteries.Contains(cell)
+            || !layout.RandomObjects.Any(spawn => spawn.Cell == cell && spawn.ObjectId == SmallBattery)
+            || shield is not { } barrier || maps[barrier.DungeonId] != AntonRaidMapStatus.Open)
+            return false;
+
+        // A break at zero still spends the object, even if the shield recovers before a duplicate arrives.
+        Sorties[squad] = sortie with { SpentBatteries = sortie.SpentBatteries.Add(cell) };
+        ApplyShield(SmallDrain, operation, now, seed);
+        return true;
+    }
 
     internal bool ApplyShield(uint operand, AntonRaidShieldOperation operation, DateTimeOffset now, int seed)
     {
@@ -367,6 +402,7 @@ internal sealed class AntonRaidPhaseRuntime
 
         public IReadOnlyList<uint> HitPoints { get; init; } = [];
         public int BonusCoins { get; init; }
+        internal ImmutableHashSet<MazeCell> SpentBatteries { get; init; } = [];
     }
 
     private readonly record struct Scheduled(AntonRaidCombatDeadline Deadline, AntonRaidMapStatus MapStatus);

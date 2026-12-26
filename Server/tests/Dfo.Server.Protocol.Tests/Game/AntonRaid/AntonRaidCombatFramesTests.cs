@@ -11,6 +11,21 @@ namespace Dfo.Server.Protocol.Tests.Game.AntonRaid;
 public sealed class AntonRaidCombatFramesTests
 {
     [Fact]
+    public void Energy_battery_request_carries_symbol_operand_and_operation_in_that_order()
+    {
+        var decoder = new AntonRaidRequestDecoder();
+        var metadata = new GameMessageMetadata(1, 0x0297, 0, 1);
+        byte[] body = [110, 0, 0, 0, 100, 0, 0, 0, 2];
+        var request = Assert.IsType<AntonRaidRequest>(decoder.Decode(metadata, body));
+        Assert.Equal(110u, request.Target);
+        Assert.Equal(100u, request.Value);
+        Assert.Equal(2u, request.Operation);
+        Assert.Null(decoder.Decode(metadata, body.AsSpan(1)));
+        body[8] = 3;
+        Assert.Null(decoder.Decode(metadata, body));
+    }
+
+    [Fact]
     public void Buff_targets_encode_squad_and_raid_scope_with_the_affected_character()
     {
         var now = DateTimeOffset.UnixEpoch;

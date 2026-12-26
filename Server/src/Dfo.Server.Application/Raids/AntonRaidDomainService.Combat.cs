@@ -191,7 +191,8 @@ internal sealed partial class AntonRaidDomainService
             return false;
         var now = clock.GetUtcNow();
         var next = owned.Combat.Copy();
-        if (!next.ApplyShield(value, operation, now, Random.Shared.Next()))
+        if (!next.ApplyReportedShield(owned.Sortie.Squad, run.RunId, run.Layout, run.CurrentCell,
+                value, operation, now, Random.Shared.Next()))
             return false;
         await PublishCombatAsync(owned.Raid, next, ct).ConfigureAwait(false);
         StageCombat(owned.Raid, next);
