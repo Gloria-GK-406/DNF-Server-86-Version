@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.World;
 
@@ -147,6 +148,7 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
         var startCell = Choose(maze.StartCandidates, seed, salt: 1);
         var bossCell = Choose(maze.BossCandidates, seed, salt: 2);
 
+        var (objects, icons) = SelectObjects(maze, seed);
         return DungeonLayoutResolution.Resolved(new DungeonLayout(
             dungeonId,
             maze.Index,
@@ -162,7 +164,7 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
             purpose, definition.ConsumesFatigue) { NamedMonsterCodes = definition.NamedMonsterCodes, NoGiveupPenalty = definition.NoGiveupPenalty,
                 EntryOnlyFatigue = definition.EntryOnlyFatigue, ChampionRates = definition.ChampionRates,
                 ClearConditions = maze.ClearConditions, IgnoresDefaultClear = definition.IgnoresDefaultClear,
-                BossRoomEntrance = definition.BossRoomEntrance, RandomObjects = maze.InitialObjectSpawns,
+                BossRoomEntrance = definition.BossRoomEntrance, RandomObjects = objects, MinimapGroups = icons,
                 LinkedNextDungeonId = purpose.Kind == DungeonRunPurposeKind.Ordinary ? ChooseLinkedNext(definition.LinkedDungeon, seed) : null,
                 SeizeMoneyHiddenBoss = maze.SeizeMoneyHiddenBoss,
                 InvincibleMonsterCodes = maze.InvincibleMonsterCodes,
@@ -472,6 +474,29 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
         }
 
         return null;
+    }
+
+    private static (ImmutableArray<DungeonObjectSpawn>, ImmutableArray<ImmutableArray<MazeCell>>) SelectObjects(
+        MazeDefinition maze, int seed)
+    {
+        if (maze.RandomObjectGroups.IsEmpty) return (maze.InitialObjectSpawns, []);
+        var spawns = maze.InitialObjectSpawns.ToBuilder();
+        var icons = ImmutableArray.CreateBuilder<ImmutableArray<MazeCell>>();
+        var salt = 0x4F_42_4A;
+        foreach (var group in maze.RandomObjectGroups)
+        {
+            var candidates = group.Candidates.ToArray();
+            var cells = ImmutableArray.CreateBuilder<MazeCell>(group.SelectCount);
+            for (var i = 0; i < group.SelectCount; i++)
+            {
+                var pick = i + (int)(Mix(seed, salt++) % (uint)(candidates.Length - i));
+                (candidates[i], candidates[pick]) = (candidates[pick], candidates[i]);
+                spawns.Add(candidates[i]);
+                cells.Add(candidates[i].Cell);
+            }
+            icons.Add(cells.MoveToImmutable());
+        }
+        return (spawns.ToImmutable(), icons.ToImmutable());
     }
 
     private static MazeCell Choose(IReadOnlyList<MazeCell> candidates, int seed, int salt) =>

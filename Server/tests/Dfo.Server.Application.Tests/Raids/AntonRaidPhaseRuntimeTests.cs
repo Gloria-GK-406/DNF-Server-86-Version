@@ -1,3 +1,4 @@
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Raids;
 using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Raids;
@@ -120,6 +121,10 @@ public sealed class AntonRaidPhaseRuntimeTests
         Assert.Equal(hatcheryRun.Value, transferred.Run);
         Assert.Equal(3, transferred.UsedCoins);
         Assert.Equal(2, runtime.Sorties[1].BonusCoins);
+        var layout = new DungeonLayout((int)snapshot.InfectedMap, 0, 1, 1, default, default, 1, 1,
+            new Dictionary<MazeCell, DungeonCellDefinition>());
+        Assert.False(runtime.ApplyReportedShield(1, hatcheryRun, layout, default, 100, AntonRaidShieldOperation.Drain, hatchery.At, 4));
+        Assert.True(runtime.ApplyReportedShield(1, hatcheryRun, layout, default, 1000, AntonRaidShieldOperation.Drain, hatchery.At, 4));
         runtime.Sorties.Remove(1);
 
         Clear(runtime, 219, 1, hatchery.At);
@@ -151,6 +156,86 @@ public sealed class AntonRaidPhaseRuntimeTests
 
         Assert.True(runtime.ApplyShield(10_000, AntonRaidShieldOperation.Charge, recovery.At, 4));
         Assert.Equal(10_000u, runtime.Snapshot().Symbols[barrier.Symbol]);
+    }
+
+    [PvfFact]
+    public void Energy_boss_deducts_the_large_battery_once_per_clear()
+    {
+        using var archive = new PvfArchiveProvider(new PvfContentOptions());
+        var rules = new PvfAntonRaidContentSource(archive).Load();
+        var barrier = Assert.IsType<AntonRaidShieldRule>(AntonRaidRuleService.ShieldFor(rules, 1));
+        var runtime = new AntonRaidPhaseRuntime(Guid.NewGuid(), 1, 1, 1, rules, barrier, Start, Start.AddMinutes(40), 4);
+        runtime.StartSortie(DungeonRunId.New(), 218, 1, false);
+        Assert.True(runtime.Clear(runtime.Sorties[1], [new CharacterId(1)], Start, 4));
+        Assert.False(runtime.Clear(runtime.Sorties[1], [new CharacterId(1)], Start, 4));
+        Assert.Equal(7000u, runtime.Snapshot().Symbols[barrier.Symbol]);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Shield_rules_distinguish_spawn_reports_hatchery_effects_and_confirmed_clears()
+    {
+        var rules = new AntonRaidRules(2, 20, default, default, default, 0, 0, 0, 0, []) { Hatcheries = [221] };
+        var cell = new MazeCell(1, 0);
+        var battery = new DungeonObjectSpawn(cell, 459, 256, 18865, 100, 1, false);
+        AntonRaidShieldDrain? Report(int dungeon, uint operand, AntonRaidShieldOperation operation = AntonRaidShieldOperation.Drain)
+            => AntonRaidRuleService.ReportedShieldDrain(rules, dungeon, [battery], cell, operand, operation);
+
+        Assert.Equal(new AntonRaidShieldDrain(100, cell), Report(218, 100));
+        Assert.Null(Report(218, 100, AntonRaidShieldOperation.Charge));
+        Assert.Null(Report(218, 3000));
+        Assert.Equal(3000u, AntonRaidRuleService.ShieldDrainOnClear(218));
+        Assert.Null(AntonRaidRuleService.ShieldDrainOnClear(221));
+        Assert.Equal(new AntonRaidShieldDrain(500, null), Report(221, 500));
+        Assert.Equal(new AntonRaidShieldDrain(1000, null), Report(221, 1000));
+        Assert.Null(Report(221, 100));
+        Assert.Null(Report(220, 500));
+    }
+
+    [PvfFact]
+    public void Energy_drain_is_once_per_spawn_per_sortie_and_shared_across_squads()
+    {
+        using var archive = new PvfArchiveProvider(new PvfContentOptions());
+        var rules = new PvfAntonRaidContentSource(archive).Load();
+        var barrier = Assert.IsType<AntonRaidShieldRule>(AntonRaidRuleService.ShieldFor(rules, 1));
+        var runtime = new AntonRaidPhaseRuntime(Guid.NewGuid(), 1, 1, 1, rules, barrier, Start, Start.AddMinutes(40), 4);
+        var layout = new DungeonLayout(218, 0, 4, 5, new(3, 2), new(0, 2), 19123, 1,
+            new Dictionary<MazeCell, DungeonCellDefinition>())
+        {
+            RandomObjects = [new(new(1, 0), 459, 256, 18865, 100, 1, false), new(new(1, 1), 459, 256, 58530, 100, 0, false)],
+        };
+        var first = DungeonRunId.New();
+        runtime.StartSortie(first, 218, 1, false);
+        runtime.StartSortie(DungeonRunId.New(), 218, 2, false);
+        var cell = new MazeCell(1, 0);
+        bool Drain(byte squad, MazeCell at, uint amount = 100, AntonRaidShieldOperation op = AntonRaidShieldOperation.Drain)
+            => runtime.ApplyReportedShield(squad, runtime.Sorties[squad].Run, layout, at, amount, op, Start, 4);
+
+        Assert.False(Drain(1, new(1, 1)));
+        Assert.False(Drain(1, layout.StartCell));
+        Assert.False(Drain(1, layout.BossCell, 3000));
+        Assert.False(Drain(1, cell, 100, AntonRaidShieldOperation.Set));
+        Assert.False(Drain(1, cell, 1000));
+        var before = runtime.Copy();
+        Assert.True(Drain(1, cell));
+        Assert.False(Drain(1, cell));
+        Assert.Equal(10000u, before.Snapshot().Symbols[barrier.Symbol]);
+        Assert.True(before.ApplyReportedShield(1, first, layout, cell, 100, AntonRaidShieldOperation.Drain, Start, 4));
+        Assert.True(Drain(2, cell));
+        Assert.Equal(9800u, runtime.Snapshot().Symbols[barrier.Symbol]);
+        runtime.StartSortie(DungeonRunId.New(), 218, 1, false);
+        Assert.False(runtime.ApplyReportedShield(1, first, layout, cell, 100, AntonRaidShieldOperation.Drain, Start, 4));
+        Assert.True(Drain(1, cell));
+        Assert.True(runtime.Clear(runtime.Sorties[1], [new CharacterId(1)], Start, 4));
+        Assert.False(Drain(1, layout.BossCell, 3000));
+        Assert.Equal(6700u, runtime.Snapshot().Symbols[barrier.Symbol]);
+        runtime.StartSortie(DungeonRunId.New(), 218, 1, false);
+        Assert.True(runtime.ApplyShield(6700, AntonRaidShieldOperation.Drain, Start, 4));
+        Assert.True(Drain(1, cell));
+        var recovery = runtime.Deadlines.Single(timer => timer.Kind == AntonRaidCombatDeadlineKind.ShieldRecovery);
+        Assert.True(runtime.Advance(recovery, recovery.At, 4));
+        Assert.False(Drain(1, cell));
+        Assert.Equal((uint)rules.ShieldChargeRate, runtime.Snapshot().Symbols[barrier.Symbol]);
     }
 
     private static void Clear(AntonRaidPhaseRuntime runtime, int dungeon, int count, DateTimeOffset now)

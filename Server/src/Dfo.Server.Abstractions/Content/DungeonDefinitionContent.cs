@@ -3,6 +3,8 @@ using Dfo.Server.Abstractions.World;
 
 namespace Dfo.Server.Abstractions.Content;
 
+public sealed record DungeonRandomObjectGroup(int SelectCount, int MinimapIcon, ImmutableArray<DungeonObjectSpawn> Candidates);
+
 /// <summary>One cell of a maze grid.</summary>
 public readonly record struct MazeCell(byte X, byte Y);
 
@@ -127,6 +129,7 @@ public sealed record MazeDefinition(
     /// </summary>
     public bool EscapesHell { get; init; }
 
+    public ImmutableArray<DungeonRandomObjectGroup> RandomObjectGroups { get; init; } = [];
     public ImmutableArray<DungeonObjectSpawn> InitialObjectSpawns { get; init; } = [];
     public ImmutableHashSet<int> InvincibleMonsterCodes { get; init; } = [];
     public ImmutableDictionary<int, int> BuffByMonsterCode { get; init; } = ImmutableDictionary<int, int>.Empty;

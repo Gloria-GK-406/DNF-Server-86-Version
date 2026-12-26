@@ -61,6 +61,8 @@ internal sealed class GameAntonRaidCommandHandler(
     {
         execution.Request!.DemandCurrent();
         var input = command.Input;
+        if (input.MessageType == ClientMessageType.GameSetAntonRaidSymbol && GameRequestFreshness.IsStale(input.Metadata))
+            return false;
         var connection = command.Dispatch.Connection.ConnectionId;
         if (!sessions.TryGetInWorld(connection, out var session))
             return false;

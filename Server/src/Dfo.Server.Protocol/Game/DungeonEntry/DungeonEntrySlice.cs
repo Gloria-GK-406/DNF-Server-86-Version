@@ -144,7 +144,7 @@ internal sealed record SupportTagNotification : IGameNotiMessage
 
 internal static class DungeonEntryPayloadCodec
 {
-    /// <summary>NOTI 0x001C as A21 builds it: 32 bytes.</summary>
+    /// <summary>NOTI 0x001C has a 32-byte base plus minimap groups.</summary>
     /// <remarks>
     /// Three things separate this from the thirty-byte shape it replaces, and all three come from
     /// A21's own builder read against the reference session's frame:
@@ -155,9 +155,7 @@ internal static class DungeonEntryPayloadCodec
     ///   * offsets 8/9 are two independent native bytes (RVA 00D523AE/BC). Upstream uses
     ///     the selected hell cell X/Y; ordinary A21 vectors retain zero/zero. Active-hell
     ///     coordinate behavior is reference-backed and awaits real-client acceptance;
-    ///   * a constant one follows the minimap group count. A21's builder writes it outside the
-    ///     dynamic group list and its own comment declines to read it as a switch, so it is copied
-    ///     rather than interpreted.
+    ///   * the floor number follows all minimap groups. Ordinary dungeons use floor one.
     ///
     /// The generated field table records six bytes for this type; that is where static analysis
     /// stopped, not the body's length.
@@ -175,7 +173,16 @@ internal static class DungeonEntryPayloadCodec
         writer.Write(hellCell?.X ?? (byte)0);
         writer.Write(hellCell?.Y ?? (byte)0);
         writer.Write((byte)0); // practice mode
-        writer.Write((byte)0); // no minimap groups
+        writer.Write(checked((byte)layout.MinimapGroups.Length));
+        foreach (var group in layout.MinimapGroups)
+        {
+            writer.Write(checked((byte)group.Length));
+            foreach (var cell in group)
+            {
+                writer.Write(cell.X);
+                writer.Write(cell.Y);
+            }
+        }
         // A21 DUNGEON_INFO reads this u16 into scene +0x43c. The despair banner
         // renders that value; the ordinary reference's 01 00 was floor 1, not a fixed flag.
         writer.Write(checked((ushort)((layout.Mode as DungeonRunMode.Despair)?.Plan.Floor ?? 1)));

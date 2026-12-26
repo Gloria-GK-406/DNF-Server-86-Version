@@ -453,6 +453,58 @@ public sealed class AntonRaidRecruitmentTests
     }
 
     [Fact]
+    public async Task Squad_application_follows_the_live_squad_leader_and_expires_on_handover()
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            var fixture = new Fixture(expectedPaid: 5);
+            var raids = fixture.Raids;
+            var captain = fixture.Admit(13);
+            var member = fixture.Admit(2);
+            var leader = fixture.Admit(11);
+            var applicant = fixture.Admit(12);
+            var other = fixture.Admit(14);
+            Assert.True(raids.Create(captain, "raid"u8.ToArray()).Succeeded);
+            foreach (var player in new[] { member, leader, applicant, other })
+            {
+                Assert.NotNull(raids.Request(player, captain));
+                Assert.True(raids.Respond(captain.Session, player.Session, true).Succeeded);
+            }
+            await fixture.BeginAttackAsync(captain.Session);
+            foreach (var player in new[] { member, leader })
+                Assert.True(raids.Assign(captain.Session, player.Session.WireUserId, 2).Succeeded);
+            Assert.True(raids.SetSquadLeader(captain.Session, leader.Session).Succeeded);
+
+            var display = new PartyInviteDisplayState(10, 156, 100, 0);
+            var request = raids.RequestSquadInvite(applicant.Session, member.Session, display);
+            Assert.Equal(leader.Session.CharacterId, request.Notifications.Invitation!.TargetCharacterId);
+            Assert.Equal(applicant.Session.WireUserId, request.Notifications.Invitation.InviterWireUserId);
+            Assert.False(raids.RespondSquadInvite(member.Session, applicant.Session, true).Succeeded);
+            Assert.False(raids.RespondSquadInvite(captain.Session, applicant.Session, true).Succeeded);
+            Assert.True(raids.SetSquadLeader(captain.Session, member.Session).Succeeded);
+            Assert.True(raids.SetSquadLeader(captain.Session, leader.Session).Succeeded);
+            Assert.False(raids.RespondSquadInvite(leader.Session, applicant.Session, true).Succeeded);
+
+            Assert.True(raids.RequestSquadInvite(applicant.Session, member.Session, display).Succeeded);
+            Assert.True(raids.RequestSquadInvite(other.Session, member.Session, display).Succeeded);
+            var accepted = raids.RespondSquadInvite(leader.Session, applicant.Session, true);
+            var squad = Assert.Single(Assert.Single(accepted.Changes).Squads);
+            Assert.Equal(applicant.Session.CharacterId, squad.Acceptance!.JoiningCharacterId);
+            Assert.Equal(leader.Session.WireUserId, squad.Snapshot!.LeaderWireUserId);
+            Assert.Equal(3, squad.Snapshot.Members.Length);
+
+            Assert.True(raids.RespondSquadInvite(leader.Session, other.Session, true).Succeeded);
+            Assert.False(raids.RequestSquadInvite(captain.Session, member.Session, display).Succeeded);
+            Assert.True(raids.LeaveSquad(other.Session).Succeeded);
+            Assert.True(raids.RequestSquadInvite(other.Session, member.Session, display).Succeeded);
+            var invite = raids.RequestSquadInvite(member.Session, captain.Session, display);
+            Assert.Equal(captain.Session.CharacterId, invite.Notifications.Invitation!.TargetCharacterId);
+            Assert.True(raids.RespondSquadInvite(captain.Session, member.Session, true).Succeeded);
+            Assert.False(raids.RespondSquadInvite(leader.Session, other.Session, true).Succeeded);
+        });
+    }
+
+    [Fact]
     public async Task Raid_members_can_form_another_squad_after_leaving_the_original_one()
     {
         await TestGameplay.RunAsync(async () =>

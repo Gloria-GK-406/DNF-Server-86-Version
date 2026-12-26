@@ -133,3 +133,9 @@ BodyLength = 未知（字段集合已知不完整）
 绝望塔楼层牌物件 10386 的初始化 VA `01BC2F00` 在模式 11 分支读取 `+0x43c`，按个位／十位组合 PVF 的数字动画。因此 **CurrentImplementation** 改为发送 `layout.Despair.Floor`，普通副本保留原来的 u16 1。32 字节体长、地图标识、深渊坐标和其他尾部均保持；不修改 START_MAP 的房间状态值，也不照搬 70 版报文尾部。
 
 证据与哈希见[绝望塔场景楼层牌](../../../Document/outputs/despair-floor-sign-20261013/evidence.md)。本轮仅 ClientStatic／CurrentImplementation，尚未部署或取得新的 WireCaptured／ClientVerified。
+
+## 安徒恩能量阻截战（218）
+
+**CurrentImplementation / Confirmed**。偏移 11 的组数为 2，按 DGN 声明顺序写 5 个小型电池坐标和 1 个托梅尔坐标，每组为 u8 数量及对应的 u8 X、u8 Y 对。图标编号 6、4 由 PVF 声明，不写入坐标段。组后保留原有 u16 楼层等尾部，正文共 46 字节。
+
+**ContentStatic** 依据 content 0.4.2 的 `dungeon/anton/phase2/energycut.dgn` 与 `Transmission_S_Last.act`、`Transmission_L_Last.act`。客户端表现与实际包序为 **Hypothesis**，待[实机验收](../../../Document/tasks/anton-energy-249/user-test.md)。

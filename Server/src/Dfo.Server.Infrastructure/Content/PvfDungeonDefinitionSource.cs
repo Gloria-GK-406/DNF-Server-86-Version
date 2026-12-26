@@ -344,8 +344,11 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
                 sectionIndex += block.Length + 1;
                 Require(sectionIndex < document.Sections.Count && document.Sections[sectionIndex].Name == CloseRandomizedObjectCreation,
                     archivePath, RandomizedObjectCreation, "unterminated maze object group");
-                draft.InitialObjectSpawns.AddRange(ReadInitialRidableObjects(
-                    archive, dungeonId, archivePath, draft.Index, block, isRidableMonster, logger));
+                if (dungeonId == 218)
+                    draft.RandomObjectGroups.Add(ReadEnergyGroup(archive, archivePath, block));
+                else
+                    draft.InitialObjectSpawns.AddRange(ReadInitialRidableObjects(
+                        archive, dungeonId, archivePath, draft.Index, block, isRidableMonster, logger));
                 continue;
             }
             if (section.Name == BossRoomEntranceStart)
@@ -703,6 +706,57 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
     private const string IgnoreDefaultClear = "[ignore default dungeon clear]";
     private const string BossRoomEntranceStart = "[boss room entrance condition]";
 
+    private static DungeonRandomObjectGroup ReadEnergyGroup(PvfArchive archive, string path, PvfSection[] block)
+    {
+        int Number(string tag)
+        {
+            var field = PvfField.Int32(tag);
+            var section = block.SingleOrDefault(entry => field.Matches(entry.Name));
+            Require(section is not null, path, field, "missing energy group field");
+            return field.Decode(archive, section!.Values, path);
+        }
+
+        var count = Number("[select]");
+        var icon = Number("[minimap icon]");
+        var regenerate = Number("[regenerate]");
+        Require(regenerate is 0 or 1, path, "[regenerate]", "invalid energy object regeneration");
+        var candidates = ImmutableArray.CreateBuilder<DungeonObjectSpawn>();
+        for (var i = 0; i < block.Length; i++)
+        {
+            if (block[i].Name != "[object]") continue;
+            var end = Array.FindIndex(block, i + 1, entry => entry.Name == "[/object]");
+            Require(end > i, path, RandomizedObjectCreation, "unterminated energy object");
+            var item = block[(i + 1)..end];
+            i = end;
+            var type = item.SingleOrDefault(entry => entry.Name == "[object type]");
+            var passive = type is not null;
+            Require(!passive || PvfField.String("[object type]").Decode(archive, type!.Values, path) == "passive object",
+                path, "[object type]", "unsupported energy object type");
+            var id = PvfField.Int32("[index]").Decode(archive, item.Single(entry => entry.Name == "[index]").Values, path);
+            Require(item.Any(entry => entry.Name == "[monster]") && id == (passive ? 18865 : 58530),
+                path, RandomizedObjectCreation, "unknown energy object or faction");
+            var map = PvfField.Int32List("[map]");
+            var cell = ObjectPair(archive, path, item, map);
+            var pos = ObjectPair(archive, path, item, PvfField.Int32List("[pos]"));
+            candidates.Add(new(new(CellCoordinate(cell[0], path, map), CellCoordinate(cell[1], path, map)),
+                pos[0], pos[1], id, Team: 100, SpawnMode: passive ? 1 : 0, Regenerate: regenerate != 0));
+        }
+        Require(count > 0 && count <= candidates.Count && count <= byte.MaxValue
+            && candidates.Select(x => x.Cell).Distinct().Count() == candidates.Count,
+            path, RandomizedObjectCreation, "invalid energy group count or duplicate cell");
+        return new(count, icon, candidates.ToImmutable());
+    }
+
+    private static IReadOnlyList<int> ObjectPair(PvfArchive archive, string path, PvfSection[] item,
+        PvfField<IReadOnlyList<int>> field)
+    {
+        var entry = item.SingleOrDefault(section => field.Matches(section.Name));
+        Require(entry is not null, path, field, "missing object position");
+        var values = field.Decode(archive, entry!.Values, path);
+        Require(values.Count == 2, path, field, "expected one coordinate pair");
+        return values;
+    }
+
     private static IReadOnlyList<DungeonObjectSpawn> ReadInitialRidableObjects(
         PvfArchive archive,
         int dungeonId,
@@ -738,8 +792,8 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
             if (!isRidableMonster(templateId))
                 return [];
 
-            var cell = Pair(item, map);
-            var position = Pair(item, pos);
+            var cell = ObjectPair(archive, path, item, map);
+            var position = ObjectPair(archive, path, item, pos);
             // Ridable monster templates use mode 0. Spawn once per run, on first entry to the cell.
             spawns.Add(new(new(CellCoordinate(cell[0], path, map), CellCoordinate(cell[1], path, map)),
                 position[0], position[1], templateId, Team: 200, SpawnMode: 0, Regenerate: false));
@@ -766,15 +820,6 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
         }
 
         return spawns;
-
-        IReadOnlyList<int> Pair(PvfSection[] item, PvfField<IReadOnlyList<int>> field)
-        {
-            var entry = item.SingleOrDefault(section => field.Matches(section.Name));
-            Require(entry is not null, path, field, "missing ridable object position");
-            var values = field.Decode(archive, entry!.Values, path);
-            Require(values.Count == 2, path, field, "expected one coordinate pair");
-            return values;
-        }
     }
 
     /// <summary>
@@ -962,11 +1007,17 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
             if (!cells.ContainsKey(spawn.Cell))
                 configurationErrors.Add($"ridable object {spawn.ObjectId} declared outside occupied maze cells at ({spawn.Cell.X},{spawn.Cell.Y})");
         }
+        foreach (var spawn in draft.RandomObjectGroups.SelectMany(group => group.Candidates))
+        {
+            if (!cells.ContainsKey(spawn.Cell))
+                configurationErrors.Add($"random object {spawn.ObjectId} declared outside occupied maze cells at ({spawn.Cell.X},{spawn.Cell.Y})");
+        }
         mazes.Add(new MazeDefinition(draft.Index, draft.Width, draft.Height,
             new System.Collections.ObjectModel.ReadOnlyDictionary<MazeCell, DungeonCellDefinition>(cells),
             draft.StartCandidates.AsReadOnly(), draft.BossCandidates.AsReadOnly(), draft.QuestConnection) {
             ClearConditions = draft.ClearConditions.ToArray(),
             EscapesHell = draft.EscapesHell,
+            RandomObjectGroups = draft.RandomObjectGroups.ToImmutableArray(),
             InitialObjectSpawns = draft.InitialObjectSpawns.ToImmutableArray(),
             ConfigurationError = configurationErrors.Count == 0 ? null
                 : $"PVF '{path}', maze '{draft.Index}': {string.Join("; ", configurationErrors)}.",
@@ -1008,6 +1059,7 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
 
         public List<DungeonClearCondition> ClearConditions { get; } = [];
 
+        public List<DungeonRandomObjectGroup> RandomObjectGroups { get; } = [];
         public List<DungeonObjectSpawn> InitialObjectSpawns { get; } = [];
     }
 

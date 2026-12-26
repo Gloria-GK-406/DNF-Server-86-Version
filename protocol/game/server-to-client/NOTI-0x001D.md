@@ -112,7 +112,7 @@ BodyLength = 未知（字段集合已知不完整）
 
 同套声明也用于 DGN164 `dungeon/StormOfMetastasis/Behemoth/Breeding.dgn`（maze 0 格 `(2,1)`、maze 4/13 格 `(1,0)`、maze 9/18 格 `(2,0)` 各声明 `select=4 / regenerate=0` 的 4 台多尼尔 `69000`–`69003`，模板均带 `[ridable object]`；任务 `1973` 走 maze 9 房间 `58280` 需驾驶多尼尔跨越 `[pass only float type]` 井区）、DGN4109 `deck.dgn`（4 台 `110021` AT-5T EX）、DGN3080 `3080.dgn`（`select=4` 的 `69000`–`69003`，但该副本 `[greed] AA` 无占用格），以及 DGN3032/3033（`select=1` 抽 4 台 `61235`）。
 
-**CurrentImplementation。** [DGN 内容源](../../../Server/src/Dfo.Server.Infrastructure/Content/PvfDungeonDefinitionSource.cs) 不按副本 ID 白名单过滤，而是解析所有迷宫的 `[randomized object creation]`：要求无 `[object type]`、带 `[neutral]` 且全部模板在 `monster/monster.lst` 对应 `.mob` 的 `[monster object type]` 中声明 `[ridable object]`（允许同组多模板）。仅下发 `[select]` 等于声明对象数的全选组（`Team=200, SpawnMode=0, Regenerate=false`）；`[select]` 与对象数不等的随机抽取载具组（如 DGN3032/3033）保持不下发并记 warning 日志；非载具及 `passive object` 组忽略。[迷宫布局](../../../Server/src/Dfo.Server.Application/World/DungeonStructureRuleService.cs) 冻结所选迷宫的对象，现有编码器在该格首次进房发生成组，重访不重发（PVF 的 `[regenerate] 99` 实际行为待核）。自动回归见 [PvfRidableObjectSpawnTests](../../../Server/tests/Dfo.Server.Infrastructure.Tests/Content/PvfRidableObjectSpawnTests.cs) 与 [NorthGateStartMapTests](../../../Server/tests/Dfo.Server.Protocol.Tests/Game/DungeonEntry/NorthGateStartMapTests.cs)。
+**CurrentImplementation。** [DGN 内容源](../../../Server/src/Dfo.Server.Infrastructure/Content/PvfDungeonDefinitionSource.cs) 不按副本 ID 白名单过滤，而是解析所有迷宫的 `[randomized object creation]`：要求无 `[object type]`、带 `[neutral]` 且全部模板在 `monster/monster.lst` 对应 `.mob` 的 `[monster object type]` 中声明 `[ridable object]`（允许同组多模板）。仅下发 `[select]` 等于声明对象数的全选组（`Team=200, SpawnMode=0, Regenerate=false`）；`[select]` 与对象数不等的随机抽取载具组（如 DGN3032/3033）保持不下发并记 warning 日志；普通载具路径忽略其他组。218 的两组对象单独读取，见下文。[迷宫布局](../../../Server/src/Dfo.Server.Application/World/DungeonStructureRuleService.cs) 冻结所选迷宫的对象，现有编码器在该格首次进房发生成组，重访不重发（PVF 的 `[regenerate] 99` 实际行为待核）。自动回归见 [PvfRidableObjectSpawnTests](../../../Server/tests/Dfo.Server.Infrastructure.Tests/Content/PvfRidableObjectSpawnTests.cs) 与 [NorthGateStartMapTests](../../../Server/tests/Dfo.Server.Protocol.Tests/Game/DungeonEntry/NorthGateStartMapTests.cs)。
 
 **ClientVerified。** 2026-11-30，A21 单人普通 DGN88 可见车辆且可驾驶。任务 `2159` 的剧情路线从 `57350` 挂载后完成通关。2026-12-18，A21 单人 DGN164 任务 `1973`（maze 9，0.4.0 PVF `14877a17…`）在房间 `58280 (2,0)` 可见 4 台多尼尔、可挂载并飞越井区，通关 Boss 房 `58283` 并完成任务 `1973`（原生 [0x013C 上报](../client-to-server/0x013C.md#2026-11-30-单人实机上报) 记录挂载 `69002`：`02 8A 0D 01 00 02 00`）。初生对象组正文以自动验证为证；重访和多人可见性待补。[实机记录](../../../Document/tasks/a21-dungeon-mechanisms-459/verification.md#2026-11-30-实机结果)
 
@@ -423,3 +423,9 @@ actor 都没有**，所以「actor 表恒发 0 条」与它逐字节相同；它
 依据为上游`DungeonActorTemplateProjector.AppendSpecialPassiveObjectTemplates`与`DungeonNotificationBuilder`，新回归保护索引与flags。根特防御21314声明APC10409及30个对象monster模板。此模板扩展尚未实机验收，不升级原有普通教学房间的ClientVerified范围。
 
 怪物资源解析改为typed token游标，保留dummy/NPC/精英尾部/条件及来源；dummy仍占普通MAP索引但不进入普通清房、经验、奖励或任务击杀结算。详见 [声明重构](../../../Document/MonsterDeclarations-20261009.md)。
+
+## 安徒恩能量阻截战（218）
+
+**CurrentImplementation / Confirmed**。对照 0x001C 的同一批坐标，仅首次进格发送选中对象。两组均为 (459,256)、阵营 100，小型电池 18865 模式 1，托梅尔 58530 模式 0。PVF 两组 regenerate 均为 0。
+
+**ContentStatic** 依据 content 0.4.2 的 `dungeon/anton/phase2/energycut.dgn` 与 `Transmission_S_Last.act`、`Transmission_L_Last.act`。客户端表现与实际包序为 **Hypothesis**，待[实机验收](../../../Document/tasks/anton-energy-249/user-test.md)。

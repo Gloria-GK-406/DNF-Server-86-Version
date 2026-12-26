@@ -1,12 +1,19 @@
+using System.Collections.Immutable;
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Parties;
 using Dfo.Server.Abstractions.Quests;
 using Dfo.Server.Abstractions.Raids;
+using Dfo.Server.Abstractions.World;
 using Dfo.Server.Data.Raids;
 
 namespace Dfo.Server.Application.Raids;
 
 internal sealed class AntonRaidRuleService(IAntonRaidContentSource source, IPartyModeRuleService partyRules)
 {
+    private const int EnergyDungeon = 218;
+    private const int SmallBattery = 18865;
+    private const uint SmallDrain = 100;
+    private const uint LargeDrain = 3000;
     private const int AdmissionQuestId = 12829;
     private const int DailyPhaseClearQuestId = 12830;
 
@@ -40,6 +47,24 @@ internal sealed class AntonRaidRuleService(IAntonRaidContentSource source, IPart
                 ChargeRate: rules.ShieldChargeRate, InfectedChargeRate: rules.InfectedShieldChargeRate)
             : null;
 
+    // Egeneu destroys the large battery (18864). Only the confirmed clear settles it,
+    // regardless of whether the client reports the script effect before or after the kill.
+    internal static uint? ShieldDrainOnClear(int dungeonId) => dungeonId == EnergyDungeon ? LargeDrain : null;
+
+    internal static AntonRaidShieldDrain? ReportedShieldDrain(AntonRaidRules rules, int dungeonId,
+        ImmutableArray<DungeonObjectSpawn> spawns, MazeCell cell, uint operand, AntonRaidShieldOperation operation)
+    {
+        if (operation != AntonRaidShieldOperation.Drain)
+            return null;
+        if (dungeonId != EnergyDungeon)
+            return rules.Hatcheries.Contains(dungeonId) && operand is 500 or 1000
+                ? new(operand, BatteryCell: null) : null;
+
+        // 0x0297 has no instance ID. EnergyCut places at most one small battery per cell.
+        return operand == SmallDrain && spawns.Any(spawn => spawn.Cell == cell && spawn.ObjectId == SmallBattery)
+            ? new(SmallDrain, cell) : null;
+    }
+
     internal static bool GrantsExtraCoins(AntonRaidBuffRule rule) => rule.Type == 0;
 
     internal static bool ExtendsAttack(AntonRaidBuffRule rule) => rule.Type == 1;
@@ -53,6 +78,8 @@ internal sealed class AntonRaidRuleService(IAntonRaidContentSource source, IPart
         _ => 0,
     };
 }
+
+internal readonly record struct AntonRaidShieldDrain(uint Amount, MazeCell? BatteryCell);
 
 internal sealed record AntonRaidShieldRule(uint Symbol, int DungeonId, uint Ceiling,
     int RecoveryIntervalSeconds, int ChargeRate, int InfectedChargeRate);

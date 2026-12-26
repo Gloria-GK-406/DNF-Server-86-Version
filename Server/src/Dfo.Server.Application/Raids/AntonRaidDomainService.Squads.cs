@@ -20,8 +20,9 @@ internal sealed partial class AntonRaidDomainService
         var invites = plan.Raid.SquadInvites;
         foreach (var expired in invites.Where(pair => pair.Value.ExpiresAt <= now).Select(pair => pair.Key).ToArray())
             invites.Remove(expired);
-        invites[(inviter, invitee)] = new(plan.Inviter.Squad, plan.Invitee.Squad, plan.Raid.PreparationGeneration, now + AntonRaidRuleService.ApprovalLifetime);
-        return PartyOperationResult.Success(new([], Invitation: new(invitee.CharacterId, inviter.WireUserId, display)));
+        var recipient = plan.Invitee.Session;
+        invites[(inviter, recipient)] = new(plan.Inviter.Squad, plan.Invitee.Squad, plan.Raid.PreparationGeneration, now + AntonRaidRuleService.ApprovalLifetime);
+        return PartyOperationResult.Success(new([], Invitation: new(recipient.CharacterId, inviter.WireUserId, display)));
     }
 
     public AntonRaidRecruitmentResult RespondSquadInvite(SelectedSessionIdentity invitee, SelectedSessionIdentity inviter, bool accepted)
@@ -33,6 +34,7 @@ internal sealed partial class AntonRaidDomainService
         if (!accepted)
             return AntonRaidRecruitmentResult.Declined;
         if (PlanSquadInvite(inviter, invitee) is not { } plan
+            || plan.Invitee.Session != invitee
             || pending.InviterSquad != plan.Inviter.Squad || pending.InviteeSquad != plan.Invitee.Squad)
             return AntonRaidRecruitmentResult.Refused;
 
@@ -53,8 +55,10 @@ internal sealed partial class AntonRaidDomainService
         var changes = ReplaceSquads(raid, preferredLeader, lineup).Select(change => change.Snapshot?.Key == key
             ? change with { SettingsChange = null, Acceptance = acceptance }
             : change).ToArray();
-        InvalidateSquadInvites(raid, inviter);
-        InvalidateSquadInvites(raid, invitee);
+        if (plan.Inviter.Squad == 0)
+            InvalidateSquadInvites(raid, inviter);
+        if (plan.Invitee.Squad == 0)
+            InvalidateSquadInvites(raid, invitee);
         return new(true, raid.Number, [Change(raid) with { Squads = changes }], PartyNotificationPlan.Empty);
     }
 
@@ -77,6 +81,15 @@ internal sealed partial class AntonRaidDomainService
         if (destination == 0 || !SquadIdle(raid, destination)
             || !raidRules.HasSquadSpace(lineup.Count(member => member.Squad == destination)))
             return null;
+        if (to.Squad != 0)
+        {
+            // A standby member may click any squad member. Only the live lease determines who leads.
+            var party = parties.FindByKey(raid.Lease.Keys[destination - 1]);
+            if (party is null || lineup.FirstOrDefault(member => member.Squad == destination
+                    && member.RejoinUntil is null && member.Session.CharacterId == party.LeaderCharacterId) is not { } leader)
+                return null;
+            to = leader;
+        }
         return new(raid, from, to, destination);
     }
 
@@ -120,6 +133,9 @@ internal sealed partial class AntonRaidDomainService
             return AntonRaidRecruitmentResult.Refused;
         }
         var changes = ReplaceSquads(raid, target.CharacterId);
+        foreach (var pending in raid.SquadInvites.Where(entry => entry.Value.InviteeSquad == candidate.Squad
+                     && entry.Key.Invitee != target).ToArray())
+            raid.SquadInvites.Remove(pending.Key);
         return new(true, raid.Number, [Change(raid) with { Squads = changes }], PartyNotificationPlan.Empty);
     }
 
