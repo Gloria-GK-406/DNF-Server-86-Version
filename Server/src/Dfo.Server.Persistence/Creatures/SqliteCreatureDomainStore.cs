@@ -20,7 +20,7 @@ internal sealed class SqliteCreatureDomainStore(string databasePath,
     public ICreatureDomainStoreSession SessionIn(IDomainTransaction transaction)
     {
         var scope = ItemLifecycleScope.In(transaction);
-        var database = transaction.Enlist(StoreIdentity, () => new SqliteDatabaseParticipant(connectionString, transaction: transaction));
+        var database = SqliteDatabase.Enlist(connectionString, transaction);
         return SqliteCreatureDomainStoreSession.In(database, scope, contentsEvents);
     }
 }

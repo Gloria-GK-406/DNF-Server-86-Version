@@ -261,11 +261,15 @@ internal sealed class SqliteDatabase : IDisposable, IAsyncDisposable
             ? new ValueTask(pending.WaitAsync(cancellationToken))
             : ValueTask.CompletedTask;
 
+    // The first store to join determines the access mode for every store sharing this file.
+    internal static SqliteDatabaseParticipant Enlist(string connectionString, IDomainTransaction transaction) =>
+        transaction.Enlist(connectionString,
+            () => new SqliteDatabaseParticipant(connectionString, transaction.IsReadOnly, transaction));
+
     /// <summary>This database's part in the use case running on this flow, if there is one.</summary>
     private SqliteDatabaseParticipant? Participant() =>
         this.transactions.Current is { } ambient
-            ? ambient.Enlist(
-                this.ConnectionString, () => new SqliteDatabaseParticipant(this.ConnectionString, ambient.IsReadOnly, ambient))
+            ? Enlist(this.ConnectionString, ambient)
             : null;
 
     /// <summary>The ledger a read outside any use case goes through: on the executor, it alone sees

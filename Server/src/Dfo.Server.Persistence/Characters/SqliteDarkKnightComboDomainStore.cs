@@ -50,9 +50,7 @@ internal sealed class SqliteDarkKnightComboDomainStore : IDarkKnightComboDomainS
     public IDarkKnightComboDomainStoreSession SessionIn(IDomainTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(transaction);
-        var database = transaction.Enlist(
-            this.StoreIdentity,
-            () => new SqliteDatabaseParticipant(this.connectionString, transaction: transaction));
+        var database = SqliteDatabase.Enlist(this.connectionString, transaction);
         return database.Facet(
             FacetKey, owner => new SqliteDarkKnightComboDomainStoreSession(owner, this.pages));
     }
