@@ -22,9 +22,13 @@ internal sealed class SqliteGmAdministrationPersistence(SqliteDatabase database)
     public async ValueTask SaveSessionAsync(GmSession session, CancellationToken cancellationToken) =>
         _ = await database.ExecuteAsync("INSERT INTO gm_sessions(token_hash,administrator_id,expires_at) VALUES(@hash,@admin,@expires);",
             p => { p.AddWithValue("@hash", session.TokenHash); p.AddWithValue("@admin", session.AdministratorId); p.AddWithValue("@expires", session.ExpiresAt.ToUnixTimeMilliseconds()); }, cancellationToken);
-    public ValueTask<GmSession?> FindSessionAsync(string hash, CancellationToken cancellationToken) =>
-        database.ReadFirstAsync("SELECT token_hash,administrator_id,expires_at FROM gm_sessions WHERE token_hash=@hash;",
+    public async ValueTask<GmSession?> FindSessionAsync(string hash, CancellationToken cancellationToken)
+    {
+        // A login or logout can be acknowledged while its batch is still open.
+        await database.WaitAcknowledgedAsync(cancellationToken);
+        return await database.ReadFirstAsync("SELECT token_hash,administrator_id,expires_at FROM gm_sessions WHERE token_hash=@hash;",
             p => p.AddWithValue("@hash", hash), r => new GmSession(r.GetString(0), r.GetInt64(1), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(2))), cancellationToken);
+    }
     public async ValueTask DeleteSessionAsync(string hash, CancellationToken cancellationToken) =>
         _ = await database.ExecuteAsync("DELETE FROM gm_sessions WHERE token_hash=@hash;", p => p.AddWithValue("@hash", hash), cancellationToken);
     public async ValueTask AppendAuditAsync(GmAuditRecord record, CancellationToken cancellationToken) =>
