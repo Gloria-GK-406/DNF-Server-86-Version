@@ -1,5 +1,4 @@
 using Dfo.Server.Abstractions.Authentication;
-using Dfo.Server.Abstractions.Execution;
 using Dfo.Server.Data.Accounts;
 using Dfo.Server.Persistence.Database;
 
@@ -15,9 +14,7 @@ internal sealed class SqliteAuthenticationPersistence(SqliteDatabase database, T
     public async ValueTask<AccountRecord?> FindAsync(string loginId, CancellationToken cancellationToken)
     {
         // Registration and rehash can be acknowledged while their batch is still open.
-        // The login CMD already sees that batch and must never wait for its own commit.
-        if (!GameplayJob.IsOnExecutor)
-            await database.WaitCommittedAsync(cancellationToken).ConfigureAwait(false);
+        await database.WaitAcknowledgedAsync(cancellationToken).ConfigureAwait(false);
         return await new SqliteAccountTable(database).FindByLoginIdAsync(loginId, cancellationToken).ConfigureAwait(false);
     }
 

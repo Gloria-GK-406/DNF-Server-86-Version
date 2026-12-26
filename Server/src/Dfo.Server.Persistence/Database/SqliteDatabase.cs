@@ -261,6 +261,14 @@ internal sealed class SqliteDatabase : IDisposable, IAsyncDisposable
             ? new ValueTask(pending.WaitAsync(cancellationToken))
             : ValueTask.CompletedTask;
 
+    /// <summary>
+    /// What a read that must see every acknowledged use case awaits first, wherever it runs.
+    /// </summary>
+    /// <remarks>A job on the executor already reads the open batch and would wait for its own commit,
+    /// so only a reader off the executor waits.</remarks>
+    public ValueTask WaitAcknowledgedAsync(CancellationToken cancellationToken) =>
+        GameplayJob.IsOnExecutor ? ValueTask.CompletedTask : this.WaitCommittedAsync(cancellationToken);
+
     // The first store to join determines the access mode for every store sharing this file.
     internal static SqliteDatabaseParticipant Enlist(string connectionString, IDomainTransaction transaction) =>
         transaction.Enlist(connectionString,

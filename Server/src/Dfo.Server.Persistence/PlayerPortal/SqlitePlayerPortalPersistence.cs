@@ -73,10 +73,14 @@ internal sealed class SqlitePlayerPortalPersistence(SqliteDatabase database) : I
             }, token);
     }
 
-    public ValueTask<PlayerPortalSession?> FindSessionAsync(string tokenHash, CancellationToken token) =>
-        database.ReadFirstAsync("SELECT token_hash,account_id,created_at,expires_at FROM player_portal_sessions WHERE token_hash=@hash;",
+    public async ValueTask<PlayerPortalSession?> FindSessionAsync(string tokenHash, CancellationToken token)
+    {
+        // A login, logout or kick can be acknowledged while its batch is still open.
+        await database.WaitAcknowledgedAsync(token);
+        return await database.ReadFirstAsync("SELECT token_hash,account_id,created_at,expires_at FROM player_portal_sessions WHERE token_hash=@hash;",
             p => p.AddWithValue("@hash", tokenHash),
             r => new PlayerPortalSession(r.GetString(0), r.GetInt32(1), Time(r.GetInt64(2)), Time(r.GetInt64(3))), token);
+    }
 
     public async ValueTask<bool> DeleteSessionAsync(string tokenHash, CancellationToken token) =>
         await database.ExecuteAsync("DELETE FROM player_portal_sessions WHERE token_hash=@hash;", p => p.AddWithValue("@hash", tokenHash), token) > 0;

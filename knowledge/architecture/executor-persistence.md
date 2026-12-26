@@ -20,7 +20,7 @@ evidence:
   - Server/tests/Dfo.Server.Persistence.Tests/Database/SqliteOwnerCacheTests.cs
   - Server/tests/Dfo.Server.Persistence.Tests/Database/SqliteResidentRowsTests.cs
   - Server/tests/Dfo.Server.Persistence.Tests/Database/SqliteResidentConnectionsTests.cs
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # 执行器数据库路径、读缓存与持久性规范
@@ -43,7 +43,7 @@ updated: 2026-12-25
 - **连接**：每个数据库文件一条执行器专用连接，`synchronous=NORMAL`、`wal_autocheckpoint=0`、`temp_store=MEMORY`、页缓存 256 MiB。`temp_store=MEMORY` 让保存点子日志不落临时文件；大页缓存避免批事务中途溢写。
 - **用例即保存点**：执行器上的 SQLite 参与者不自开事务。批事务以 `IMMEDIATE` 开启，写用例建保存点，提交即 `RELEASE`，回滚即 `ROLLBACK TO` 加 `RELEASE`。只读用例用 `PRAGMA query_only` 拦住写。执行器上的非事务读也走账本连接，能看到批内已提交的用例。
 - **持有**：作业首次用到账本时持有它，作业结束钩子里归还。执行器同步等待账本，因为异步等待会让作业换到别的线程继续。账本的提交计时器、检查点线程与作业轮流使用同一条连接。
-- **批提交**：作业结束时队列为空，或批次已满 `BatchAge`（20 ms），就提交；空闲时由计时器提交。执行器外的读只看到已提交的批次；领域事件派发器每轮读取前先等当前批次提交。
+- **批提交**：作业结束时队列为空，或批次已满 `BatchAge`（20 ms），就提交；空闲时由计时器提交。执行器外的读只看到已提交的批次；领域事件派发器每轮读取前先等当前批次提交。执行器外的读若必须看到已应答的用例（账号凭据、GM 与玩家后台会话），读取前先调用 `WaitAcknowledgedAsync`；执行器上的作业本来就能看到批内结果，不等待。
 - **检查点**：检查点线程每秒先对 WAL 文件句柄 fsync，再做一次被动检查点。日志超过 16384 帧且未回填不足 2048 帧时，短暂占用账本做 `RESTART`，让 WAL 回到文件头复用。
 - **外来写**：批事务从开启起持有写锁，其他连接只能在两个批次之间提交。每个批次开启时读一次 `PRAGMA data_version`，变了就让读缓存全部作废。
 - **失败**：批提交、WAL 同步或批内回滚失败，意味着已应答的用例可能没有落库，直接 `Environment.FailFast` 交给运维重启。作业结束时仍未结算的用例按回滚处理，并让作业失败。
