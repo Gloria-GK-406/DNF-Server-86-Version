@@ -1,3 +1,4 @@
+using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Inventory;
@@ -6,6 +7,8 @@ using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Tests.Characters;
 using Dfo.Server.Application.Tests.Support;
 using Dfo.Server.Application.Commands;
+using Dfo.Server.Application.Characters;
+using Dfo.Server.Application.Inventory;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.World;
 using Dfo.Server.Persistence.Database;
@@ -24,6 +27,20 @@ public sealed class LevelUpTicketTests
     private static readonly BusinessSlot Slot = new(BusinessInventorySpace.Consumable, 4);
     private const int ItemId = 10006124;
 
+    [PvfFact]
+    public async Task Blessing_draw_uses_one_of_the_declared_increments_before_story_selection()
+    {
+        using var host = new ShopFixture();
+        var source = host.Services.GetRequiredService<IStackableActionDefinitionSource>();
+        var blessing = await source.GetAsync(10002225, default);
+        Assert.NotNull(blessing);
+        var increments = Enumerable.Range(0, 512).Select(seed => LevelUpTicketRuleService.DrawIncrease(blessing, seed));
+        Assert.Equal(new[] { 1, 2, 3 }, increments.Distinct().Order());
+        var fixedTen = await source.GetAsync(10004106, default);
+        Assert.NotNull(fixedTen);
+        Assert.Equal(10, LevelUpTicketRuleService.DrawIncrease(fixedTen, 0));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -37,9 +54,17 @@ public sealed class LevelUpTicketTests
             services.AddSingleton<IQuestContentRuleService>(new QuestContent());
             services.AddSingleton<ICharacterStatDefinitionSource>(new TestCharacterContent());
             services.AddSingleton<ISkillRuleDefinitionSource>(new LearningContent());
+            services.AddSingleton<ICharacterSkillPointDomainService, CharacterSkillPointDomainService>();
         });
         var host = fixture.Host;
-        host.Sql("INSERT INTO character_condition(character_id,pc_room_state) VALUES(1,0)");
+        // A replay refreshes the selected character's full entry state.
+        host.Sql("""
+            INSERT INTO character_condition(character_id,pc_room_state) VALUES(1,0);
+            INSERT INTO character_settings(character_id) VALUES(1);
+            INSERT INTO character_pvp_record(character_id) VALUES(1);
+            INSERT INTO character_pvp_skill_state(character_id) VALUES(1);
+            INSERT INTO character_expert_job(character_id) VALUES(1);
+            """);
         await host.Seed(5, ItemId, 10);
         if (failLevel)
             host.Sql("CREATE TRIGGER fail_ticket BEFORE UPDATE OF exp ON characters BEGIN SELECT RAISE(ABORT,'level'); END");
@@ -52,10 +77,19 @@ public sealed class LevelUpTicketTests
         }
         else
         {
+            await EffectRequestTransport.SendRaw(host, new(1, 0x01A2, 0, 6), [5, 0]);
+            Assert.Equal((byte)1, Assert.Single(host.Sender.Messages.OfType<LevelUpTicketResponse>()).ErrorCode);
+            Assert.Equal(10, host.Count(ItemId));
+            Assert.Equal(85, host.Scalar("SELECT level FROM characters WHERE character_id=1"));
             await EffectRequestTransport.SendRaw(host,new(1,0x1A2,0,7),[5,0,0]);
-            var response=Assert.Single(host.Sender.Messages.OfType<LevelUpTicketResponse>());
+            var response=host.Sender.Messages.OfType<LevelUpTicketResponse>().Last();
             Assert.Equal(failLevel ? (byte?)99 : null,response.ErrorCode);
-            if(!failLevel) Assert.Equal((byte)86,Assert.Single(host.Sender.Messages.OfType<Dfo.Server.Protocol.Game.MonsterDeath.ExperienceNotification>()).Level);
+            if (!failLevel)
+            {
+                Assert.Equal(new byte[] { 0, 0 }, fixture.Encode(response)[15..]);
+                Assert.Equal((byte)86, Assert.Single(host.Sender.Messages.OfType<Dfo.Server.Protocol.Game.MonsterDeath.ExperienceNotification>()).Level);
+                await EffectRequestTransport.SendRaw(host, new(1, 0x01A2, 0, 7), [5, 0, 0]);
+            }
         }
         Assert.Equal(failLevel ? 10 : 9, host.Count(ItemId));
         Assert.Equal(failLevel ? 85 : 86, host.Scalar("SELECT level FROM characters WHERE character_id=1"));
@@ -163,7 +197,8 @@ public sealed class LevelUpTicketTests
             Quest(104, 17) with { IsExposedByNpc = false }, Quest(105, 17) with { StoryStageLevel = null }];
         public ValueTask<IReadOnlyList<QuestDefinition>> AllAsync(CancellationToken ct) => ValueTask.FromResult<IReadOnlyList<QuestDefinition>>(all);
         public ValueTask<QuestDefinition?> FindAsync(int id, CancellationToken ct) => ValueTask.FromResult(all.SingleOrDefault(x => x.QuestId == id));
-        public ValueTask<IReadOnlyList<TrainingQuestAvailability>> TrainingAvailabilityAsync(CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<IReadOnlyList<TrainingQuestAvailability>> TrainingAvailabilityAsync(CancellationToken ct) =>
+            ValueTask.FromResult<IReadOnlyList<TrainingQuestAvailability>>([]);
         public QuestParameters Parameters() => throw new NotSupportedException();
     }
     // A same-database scalar cost; progression, skills and quest writes use production SQLite services.

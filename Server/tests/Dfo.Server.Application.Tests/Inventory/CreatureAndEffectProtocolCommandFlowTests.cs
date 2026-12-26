@@ -27,6 +27,26 @@ namespace Dfo.Server.Application.Tests.Inventory;
 
 public sealed class CreatureAndEffectProtocolCommandFlowTests(ITestOutputHelper output)
 {
+    [Dfo.Server.Testing.PvfTheory]
+    [InlineData(2680401)]
+    [InlineData(2749113)]
+    [InlineData(2749713)]
+    public async Task Shared_effect_requires_matching_slot_and_spends_once_even_without_exchange_materials(int itemId)
+    {
+        using var host = new ShopFixture();
+        await host.Seed(65, itemId, 2);
+        var body = new byte[6];
+        BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(4), 65);
+        BinaryPrimitives.WriteInt32LittleEndian(body, itemId + 1);
+        await EffectRequestTransport.SendRaw(host, new(1, 0x00FB, 0, 1), body);
+        Assert.Equal(2, host.Count(itemId));
+        BinaryPrimitives.WriteInt32LittleEndian(body, itemId);
+        await EffectRequestTransport.SendRaw(host, new(1, 0x00FB, 0, 2), body);
+        Assert.Equal(1, host.Count(itemId));
+        await EffectRequestTransport.SendRaw(host, new(1, 0x00FB, 0, 2), body);
+        Assert.Equal(1, host.Count(itemId));
+    }
+
     [Theory] [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
     public async Task Real_decoder_dispatcher_sqlite_and_encoder_preserve_success_and_frame_order(int protocol)
     {

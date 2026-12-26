@@ -6,6 +6,28 @@ namespace Dfo.Server.Infrastructure.Tests.Content;
 public sealed class PvfStackableActionDefinitionSourceTests
 {
     [SkippableFact]
+    public async Task Level_boosters_keep_positive_weights_and_do_not_treat_the_range_as_the_award()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var actions = new PvfStackableActionDefinitionSource(provider);
+        var blessing = await actions.GetAsync(10002225, default);
+        Assert.True(blessing!.IsReadable);
+        Assert.Equal(10, blessing.LevelIncrease);
+        Assert.Equal(new[] { (1, 25000), (2, 70000), (3, 5000) }, blessing.LevelIncreaseChoices);
+        foreach (var id in new[] { 10004106, 10151466, 10099881 })
+        {
+            var fixedTen = await actions.GetAsync(id, default);
+            Assert.True(fixedTen!.IsReadable);
+            Assert.Equal((10, 100000), Assert.Single(fixedTen.LevelIncreaseChoices));
+        }
+        Assert.Equal(90000, (await actions.GetAsync(2683638, default))!.LevelIncreaseChoices.Sum(x => x.Weight));
+        Assert.Equal(10, (await actions.GetAsync(10012995, default))!.LevelIncreaseChoices.Count);
+        Assert.False((await actions.GetAsync(10156788, default))!.IsReadable);
+        Assert.Null(await actions.GetAsync(490003669, default));
+    }
+
+    [SkippableFact]
     public async Task Spouse_travel_ticket_has_native_use_rules_and_a_separate_shop_price()
     {
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);

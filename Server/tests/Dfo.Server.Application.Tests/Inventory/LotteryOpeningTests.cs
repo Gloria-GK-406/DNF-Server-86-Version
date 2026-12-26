@@ -16,6 +16,42 @@ namespace Dfo.Server.Application.Tests.Inventory;
 
 public sealed class LotteryOpeningTests
 {
+    private sealed class Draw(long ticket) : ILotteryRandomSource
+    {
+        public long NextInt64(long exclusiveUpperBound)
+        {
+            Assert.Equal(100000, exclusiveUpperBound);
+            return ticket;
+        }
+    }
+
+    [Dfo.Server.Testing.PvfTheory]
+    [InlineData(7000, 4950, 6014, 1)]
+    [InlineData(7106, 0, 7102, 30)]
+    public async Task Legacy_pools_use_declared_weights_and_counts_once_per_request(int pot, int ticket, int reward, int count)
+    {
+        using var shop = new CeraShopFixture(useArchive: true,
+            configure: services => services.AddSingleton<ILotteryRandomSource>(new Draw(ticket)));
+        await shop.Host.Services.GetRequiredService<ILotteryDefinitionCache>().InitializeAsync();
+        await shop.Host.Seed(65, pot, 2);
+        await Network(shop, 9, mode: 1);
+        Assert.Null(Assert.Single(shop.Host.Sender.Messages.OfType<LotteryOpeningResponse>()).Result);
+        Assert.Equal(2, shop.Host.Count(pot));
+        Assert.Equal(0, shop.Host.Count(reward));
+        await Network(shop, 10);
+        var opened = shop.Host.Sender.Messages.OfType<LotteryOpeningResponse>().Last();
+        Assert.NotNull(opened.Result);
+        Assert.Equal(77, shop.Encode(opened).Length);
+        Assert.Equal(reward, Assert.Single(opened.Result.Receipt.Rewards).ItemId);
+        await Network(shop, 10);
+        Assert.Equal(1, shop.Host.Count(pot));
+        Assert.Equal(count, shop.Host.Count(reward));
+        await Network(shop, 11);
+        Assert.Equal(0, shop.Host.Count(pot));
+        Assert.Equal(2 * count, shop.Host.Count(reward));
+        Assert.Equal(100000, shop.Host.Gold);
+    }
+
     private sealed class Fixed(Func<int, OpeningReward>? roll = null) : ILotteryRuleService
     {
         public int Calls;
@@ -85,13 +121,17 @@ public sealed class LotteryOpeningTests
         Assert.Equal(2, shop.Host.Count(7110));
     }
 
-    [Dfo.Server.Testing.PvfFact]
-    public async Task Full_equipment_band_refuses_without_consuming_pot()
+    [Dfo.Server.Testing.PvfTheory]
+    [InlineData(7110)]
+    [InlineData(7000)]
+    public async Task Full_equipment_band_refuses_without_consuming_pot(int pot)
     {
-        using var shop = Fixture(); await shop.Host.Seed(65, 7110, 3);
+        var selector = new Fixed();
+        using var shop = Fixture(selector); await shop.Host.Seed(65, pot, 3);
         for (var slot = 9; slot <= 64; slot++) await shop.Host.Seed(slot, 20002, 1, 1);
         await Assert.ThrowsAsync<OpeningRejectedException>(() => Command(shop));
-        Assert.Equal(3, shop.Host.Count(7110));
+        Assert.Equal(0, selector.Calls);
+        Assert.Equal(3, shop.Host.Count(pot));
         Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM mailbox_messages"));
     }
 

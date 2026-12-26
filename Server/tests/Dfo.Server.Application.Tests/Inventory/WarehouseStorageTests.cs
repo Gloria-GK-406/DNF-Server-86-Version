@@ -7,6 +7,7 @@ using Dfo.Server.Application.Inventory;
 using Dfo.Server.Application.Transactions;
 using Dfo.Server.Data.Accounts;
 using Dfo.Server.Data.Inventory;
+using Dfo.Server.Infrastructure.Content;
 using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.QuestClearCoupon;
 using Dfo.Server.Protocol.Game.Warehouse;
@@ -186,7 +187,8 @@ public sealed class WarehouseStorageTests
     {
         using var host = Fixture();
         var rules = host.Services.GetRequiredService<IInventoryExpansionRuleService>();
-        int[] tickets = [490001777, 490003335, 490002123, 490001976, 490002829, 490003088, 490003555];
+        int[] tickets = [490001777, 490003335, 490002123, 490001976, 490002829, 490003088, 490003555,
+            10151976, 10152158, 10153881];
         foreach (var ticket in tickets)
             Assert.Equal(new InventoryExpansionGrant(InventoryExpansionKind.Main, 8),
                 await rules.ItemAsync(ticket, 0, default));
@@ -216,7 +218,15 @@ public sealed class WarehouseStorageTests
     {
         using var host = Fixture();
         var bag = Bag(host, BusinessInventorySpace.PersonalCargo);
-        foreach (var excluded in new[] { 490001778, 2660417, 490001901, 490002829 })
+        var rules = host.Services.GetRequiredService<IInventoryExpansionRuleService>();
+        foreach (var id in new[] { 2660237, 2660417, 10151978, 10152156, 10153890, 10092474, 10093791, 10099155,
+            10146934, 10147637, 10148499, 10149224, 10149709, 10156216, 10157324, 10157925 })
+            Assert.Equal(new InventoryExpansionGrant(InventoryExpansionKind.PersonalCargo, 56),
+                await rules.ItemAsync(id, 40, default));
+        foreach (var id in new[] { 10156213, 10157053 })
+            Assert.Equal(new InventoryExpansionGrant(InventoryExpansionKind.AccountCargo, 24),
+                await rules.ItemAsync(id, 16, default));
+        foreach (var excluded in new[] { 490001778, 10094262, 490001901, 490002829 })
         {
             await host.Seed(65, excluded, 1);
             Assert.Equal(InventoryExpansionRejection.InvalidRequest, (await Command(host, 0x0198, 65)).Rejection);
@@ -250,6 +260,40 @@ public sealed class WarehouseStorageTests
             Assert.Equal(Math.Min(200, before + 16), await bag.OpenSlotCountAsync(default));
         }
         Assert.Equal(100000, host.Gold);
+    }
+
+    [PvfFact]
+    public async Task Archive_fixed_kit_and_action_tickets_use_their_own_routes_and_persist_capacity()
+    {
+        using var host = Fixture(s => s.AddSingleton<IInventoryExpansionDefinitionSource, PvfInventoryExpansionDefinitionSource>());
+        await host.Seed(65, 50, 2);
+        var fixedKit = new WarehouseRequest(new(1, 0x0198, 0, 10), 65);
+        await EffectRequestTransport.Send(host, fixedKit);
+        Assert.True(Assert.Single(host.Sender.Messages.OfType<WarehouseResponse>()).Success);
+        Assert.Equal(24, Parameter(2));
+        await EffectRequestTransport.Send(host, fixedKit);
+        await EffectRequestTransport.Send(host, fixedKit with { Metadata = fixedKit.Metadata with { Sequence = 11 } });
+        Assert.False(host.Sender.Messages.OfType<WarehouseResponse>().Last().Success);
+        Assert.Equal(1, host.Count(50));
+        Assert.Equal(24, Parameter(2));
+
+        await host.Seed(66, 10151978, 1);
+        await host.Seed(67, 10151976, 1);
+        await host.Seed(68, 10156213, 1);
+        await EffectRequestTransport.Send(host, new WarehouseRequest(new(1, 0x0198, 0, 12), 66));
+        Assert.Equal(40, Parameter(2));
+        Assert.Equal(0, host.Count(10151978));
+        await EffectRequestTransport.Send(host, new WarehouseRequest(new(1, 0x01AF, 0, 13), 67));
+        Assert.Equal(8, Parameter(0));
+        Assert.Equal(0, host.Count(10151976));
+        host.Sql("INSERT INTO account_cargo_state(account_id,selection_key,value32) VALUES(1,16,1234)");
+        await EffectRequestTransport.Send(host, new QuestClearCouponRequest(new(1, 0x0204, 0, 14), 68, 0, 0, 145, 0, 0, true));
+        Assert.Equal(24, Capacity(host));
+        Assert.Equal(0, host.Count(10156213));
+        Assert.Equal(1234, CargoGold(host));
+        Assert.Equal(100000, host.Gold);
+
+        int Parameter(int type) => host.Scalar($"SELECT list_param16 FROM character_container_state WHERE character_id=1 AND list_type={type}");
     }
 
     [Fact]

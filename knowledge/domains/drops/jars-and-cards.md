@@ -74,7 +74,7 @@ evidence:
   - eacd6d279731:Document/SealedTreasure-Research-20261019/README.md
   - Document/GoldSilverHorn-20261019.md
   - eacd6d279731:Document/GoldSilverHorn-Research-20261019/rewards.md
-updated: 2026-12-13
+updated: 2026-12-26
 ---
 
 # 通关翻牌、袖珍罐与特色奖励开启
@@ -110,9 +110,9 @@ updated: 2026-12-13
 ## 2. 袖珍罐（`CMD 0x001B USE_LOTTERY_ITEM`）
 
 ### 2.1 启动缓存与随机抽取
-- Host 启动时（监听前）调用 `ILotteryDefinitionCache.InitializeAsync`，扫描 `stackable.lst` 全量解析 1,569 种 `[upgradable legacy]` 定义，为无诊断错误且单池单抽的定义预计算 `long` 累计权重边界并发布 `FrozenDictionary` 只读快照（A21 启动耗时约 163–171ms）。
+- Host 监听前调用 `ILotteryDefinitionCache.InitializeAsync`。启动缓存和按需解析按相同类型判定 `[int data]` 行宽。`[legacy]` 是模板、权重两列，每次一件。`[stackable legacy]` 与 `[upgradable legacy]` 是模板、权重、数量三列，模板 0 的第三列表示金币金额。无诊断错误且单池单抽才预计算 `long` 累计权重并发布只读快照。缓存命中不保证每种产物都能交付。
 - `Roll(potItemId)` 严格调用缓存 `GetRequired`（不回读 PVF），在 `[0, totalWeight)` 内生成随机整数并二分查找首个大于票据的上界；**采用实际池总权重归一化**（如 `7110=98002`、`7120=98224`、`7150=98000`，不补齐十万，不推测空奖），保留重复条目权重。
-- 开启事务原子完成：校验来源槽位与定义 → 抽取 1 次 → 校验奖励与空间 → 扣除源罐与 `[lottery use cost]` 金币 → 奖励入包。遇到不支持的结果（如时装/宠物/多件/带 `[lottery use need item]`）明确失败且不消耗、不静默重抽。同一选择会话记录最近成功序号防重复请求。
+- 校验来源槽、模式和预留空间后抽一次，校验产物和实际容量，在同一事务扣源罐、`[lottery use cost]` 金币及 `[lottery use need item]` 钥匙并交付。普通模式允许单件装备、消耗品/材料/任务/专家材料堆叠物和金币。未支持结果不重抽、不扣物。相同请求重放仅刷新状态。`[need material]` 只用于商店兑换。
 
 ### 2.2 A21 线格式与 62B 回包越界修复
 - **请求固定 4B**：`u16 mode + i16 sourceSlot`（`mode=0` 普通，`mode=1` 双倍契约；没有“两阶段确认”或 `0x00D9` 确认流程）。

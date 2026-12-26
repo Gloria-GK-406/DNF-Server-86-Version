@@ -12,6 +12,7 @@ public sealed class PvfLotteryDefinitionCacheTests
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
         using var provider = ContentArchive.CreateProvider();
         var ids = new List<int>();
+        var legacyIds = new List<int>();
         foreach (var row in PvfListFile.Read(provider.Archive, "stackable/stackable.lst"))
         {
             var index = provider.Archive.FindFile("stackable/" + row.RelativePath);
@@ -22,7 +23,9 @@ public sealed class PvfLotteryDefinitionCacheTests
             {
                 if (nextIsType)
                 {
-                    if (token.IsString && provider.Archive.ResolveString(token.Value) == "[upgradable legacy]") ids.Add(row.Id);
+                    var type = token.IsString ? provider.Archive.ResolveString(token.Value) : null;
+                    if (type is "[upgradable legacy]" or "[legacy]" or "[stackable legacy]") ids.Add(row.Id);
+                    if (type is "[legacy]" or "[stackable legacy]") legacyIds.Add(row.Id);
                     break;
                 }
                 nextIsType = token.Kind == PvfTokenKind.Identifier
@@ -40,6 +43,21 @@ public sealed class PvfLotteryDefinitionCacheTests
         Assert.Equal(ids.Count, await source.InitializeAsync());
         Assert.Contains("-999", Assert.Throws<Dfo.Server.Data.Inventory.OpeningRejectedException>(() => source.GetRequired(-999)).Message);
         Assert.Equal(98002, source.GetRequired(7110).CumulativeWeights[^1]);
+        var legacy = source.GetRequired(7000);
+        Assert.Equal(14, Assert.Single(legacy.Pools).Choices.Length);
+        Assert.All(legacy.Pools[0].Choices, choice => Assert.Equal(1, choice.Reward.Count));
+        Assert.Equal(4950, legacy.CumulativeWeights[^2]);
+        Assert.Equal(100000, legacy.CumulativeWeights[^1]);
+        Assert.Equal(6014, legacy.Pools[0].Choices[^1].Reward.ItemId);
+        Assert.Equal(30, source.GetRequired(7106).Pools[0].Choices[0].Reward.Count);
+        Assert.Contains(7000, legacyIds);
+        Assert.Contains(7106, legacyIds);
+        foreach (var id in legacyIds)
+        {
+            var pot = source.GetRequired(id);
+            Assert.Empty(pot.Diagnostics);
+            Assert.True(pot.CumulativeWeights[^1] > 0);
+        }
         foreach (var id in ids)
         {
             var definition = await source.GetAsync(id, default);

@@ -12,31 +12,21 @@ internal sealed class InventoryExpansionRuleService(IInventoryExpansionDefinitio
         var fixedGrant = await content.ItemAsync(itemId, ct).ConfigureAwait(false);
         if (fixedGrant is not null) return fixedGrant;
 
-        // Only reviewed one-stage tickets. The older 490001778 names a 152-slot cap.
-        var expected = itemId switch
-        {
-            10005198 or 10005815 or 10006262 or 490000403 or 10007903 or 10008055 or 10008120
-                or 490003336 or 490700005 or 490001465 or 490001658 or 490001934 or 490002122 or 490003351
-                => "[upgrade cargo]",
-            490001777 or 490003335 or 490002123 or 490001976 or 490002829 or 490003088 or 490003555
-                => "[upgrade inventory]",
-            490001901 or 490002007 => "[upgrade account cargo]",
-            _ => null,
-        };
-        if (expected is null) return null;
         var action = await actions.GetAsync(itemId, ct).ConfigureAwait(false);
         if (action is not { IsReadable: true, ActionOperands: [], MinimumLevel: <= 1, MaximumLevel: >= 86,
-                ExpiresAtUnixSeconds: 0 } || action.Action != expected)
+                ExpiresAtUnixSeconds: 0 })
             return null;
-        if (expected == "[upgrade account cargo]")
+        // Fixed kits above name an absolute target. These actions advance one stage on the existing track.
+        return action.Action switch
         {
-            if (current == 0) return null;
-            var next = NextTier(await AccountCargoAsync(ct).ConfigureAwait(false), current);
-            return next is null ? null : new(InventoryExpansionKind.AccountCargo, next.Capacity);
-        }
-        return expected == "[upgrade inventory]"
-            ? new(InventoryExpansionKind.Main, current + 8)
-            : new(InventoryExpansionKind.PersonalCargo, Math.Max(8, current) + 16);
+            // The old kit specifies a 16-slot target and a 152-slot cap, incompatible with the 8 → 24 track.
+            "[upgrade cargo]" when itemId != 490001778 => new(InventoryExpansionKind.PersonalCargo, Math.Max(8, current) + 16),
+            "[upgrade inventory]" => new(InventoryExpansionKind.Main, current + 8),
+            "[upgrade account cargo]" when current > 0 &&
+                NextTier(await AccountCargoAsync(ct).ConfigureAwait(false), current) is { } next =>
+                new(InventoryExpansionKind.AccountCargo, next.Capacity),
+            _ => null,
+        };
     }
 
     public AccountCargoTier? NextTier(AccountCargoDefinition definition, int current) => Next(definition, current);

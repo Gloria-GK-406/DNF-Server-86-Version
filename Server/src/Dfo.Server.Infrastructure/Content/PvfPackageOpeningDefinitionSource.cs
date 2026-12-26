@@ -82,8 +82,7 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
                 {
                     if (typeFollows)
                     {
-                        isLottery = token.IsString && string.Equals(provider.Archive.ResolveString(token.Value),
-                            "[upgradable legacy]", StringComparison.OrdinalIgnoreCase);
+                        isLottery = token.IsString && LotteryRowWidth(provider.Archive.ResolveString(token.Value).ToLowerInvariant()) != 0;
                         break;
                     }
                     typeFollows = token.Kind == PvfTokenKind.Identifier
@@ -285,6 +284,14 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
     // carry no trade fact (3 0 is an avatar type row and an ability) and 70 adds no trade lock; #328 keeps the promise.
     private static readonly FrozenSet<int> UntradeableAvatarBoxes = FrozenSet.ToFrozenSet([10007316, 10007317, 10007318]);
 
+    // The type fixes the row shape even when the length of [int data] is divisible by both 2 and 3.
+    private static int LotteryRowWidth(string type) => type switch
+    {
+        "[legacy]" => 2,
+        "[stackable legacy]" or "[upgradable legacy]" => 3,
+        _ => 0,
+    };
+
     internal static OpeningPackageDefinition Parse(int id, IReadOnlyList<PvfSection> sections,
         Func<PvfToken, string> text)
     {
@@ -298,9 +305,9 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             typeSection.Values.Skip(1).Any(value => value.Kind != PvfTokenKind.Int32))) errors.Add("Invalid stackable type");
         var typeToken = typeSection?.Values.FirstOrDefault();
         var type = typeToken is { IsString: true } token ? text(token).ToLowerInvariant() : "";
-        var kind = type switch
+        var lotteryWidth = LotteryRowWidth(type);
+        var kind = lotteryWidth != 0 ? OpeningPackageKind.Lottery : type switch
         {
-            "[upgradable legacy]" => OpeningPackageKind.Lottery,
             "[random upgradable legacy]" => OpeningPackageKind.MagicBox,
             "[usable cera package]" => OpeningPackageKind.AvatarPackage,
             "[booster selection]" => OpeningPackageKind.Selection,
@@ -495,12 +502,14 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             {
                 var values = Numbers(section);
                 var entries = ImmutableArray.CreateBuilder<OpeningWeightedReward>();
-                if (values.Length == 0 || values.Length % 3 != 0) errors.Add("Invalid lottery reward triples");
-                else for (var i = 0; i < values.Length; i += 3)
+                if (values.Length == 0 || values.Length % lotteryWidth != 0) errors.Add("Invalid lottery reward rows");
+                else for (var i = 0; i < values.Length; i += lotteryWidth)
                 {
-                    // Reward id 0 is gold: its third value is the amount rather than an item count.
-                    if (values[i] < 0 || values[i + 1] < 0 || values[i + 2] <= 0) errors.Add("Invalid lottery reward");
-                    entries.Add(new(new(values[i], values[i + 2]), values[i + 1]));
+                    // Legacy pairs grant one item. Gold requires an explicit amount in a triple.
+                    var count = lotteryWidth == 2 ? 1 : values[i + 2];
+                    if (values[i] < 0 || (values[i] == 0 && lotteryWidth == 2) || values[i + 1] < 0 || count <= 0)
+                        errors.Add("Invalid lottery reward");
+                    entries.Add(new(new(values[i], count), values[i + 1]));
                 }
                 pools.Add(new(1, entries.ToImmutable()));
                 continue;

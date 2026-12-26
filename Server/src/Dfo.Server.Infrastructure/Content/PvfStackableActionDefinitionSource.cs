@@ -80,7 +80,8 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
         if (!PvfItemUseRuleDefinitionSource.TryReadFirstString(archive, ref reader,
             Fields.ActionTypeField, out var action, ref unreadable)) return null;
         var actionName = archive.ResolveString(action.Value);
-        var document = PvfDocument.Open(archive, path).AtRoot();
+        var script = PvfDocument.Open(archive, path);
+        var document = script.AtRoot();
         if (actionName == "[add fatigue]")
         {
             var operands = document.Read(Fields.ActionTypeField);
@@ -137,6 +138,7 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
                 unreadable = true;
         }
         var increase = 1;
+        IReadOnlyList<(int Levels, int Weight)> increases = [];
         var extensionCost = 0;
         if (actionName == GuildDungeonExtensionTicket.Action)
         {
@@ -170,6 +172,11 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
             if (operands.Count != 1 || !operands[0].IsString) unreadable = true;
             if (document.TryRead(Fields.LevelupRangeField, out var range)) increase = range;
             if (increase <= 0) unreadable = true;
+            if (document.Sections.Any(s => s.Name == "[booster info]"))
+            {
+                increases = ReadLevelIncreases(script.Sections, increase);
+                if (increases.Count == 0) unreadable = true;
+            }
         }
         if (actionName is "[achievement quest clear]" or "[quest clear coupon]" && actionTokens.Count != 1)
             unreadable = true;
@@ -242,7 +249,7 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
                 && (actionName != "[add fatigue]" || recovery is > 0 and <= ushort.MaxValue))
         {
             FatigueRecovery = recovery, RandomFatigueDefaultRecovery = randomDefaultRecovery, RandomFatigueRecovery = randomRecovery,
-            LevelIncrease = increase, BlockedInHardcore = blockedInHardcore,
+            LevelIncrease = increase, LevelIncreaseChoices = increases, BlockedInHardcore = blockedInHardcore,
             EntryDungeonId = entryDungeon, EntryIncrease = entryIncrease, ListedQuestClear = listedQuestClear,
             GuildDungeonExtensionCost = extensionCost,
             StoryBookChapter = storyBookChapter,
@@ -250,6 +257,25 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
             ActionOperands = actionOperands,
             ActionPairs = actionPairs,
         };
+    }
+
+    private static IReadOnlyList<(int Levels, int Weight)> ReadLevelIncreases(IReadOnlyList<PvfSection> sections, int limit)
+    {
+        // Unlike an ordinary package this pool encodes levels, not inventory grants of item 1.
+        var block = sections.Where(s => s.Name is "[booster info]" or "[etc]" or "[/etc]" or "[/booster info]").ToArray();
+        if (block is not [{ Name: "[booster info]", Values.Count: 0 }, { Name: "[etc]", Values: var values },
+                { Name: "[/etc]" }, { Name: "[/booster info]" }]
+            || values.Count < 4 || (values.Count - 1) % 3 != 0 || values[0].Value != 1
+            || values.Any(t => t.Kind != PvfTokenKind.Int32)) return [];
+        var rows = new List<(int Levels, int Weight)>();
+        for (var i = 1; i < values.Count; i += 3)
+        {
+            var weight = values[i + 1].Value;
+            var levels = values[i + 2].Value;
+            if (values[i].Value != 1 || weight < 0 || levels <= 0 || levels > limit) return [];
+            if (weight > 0) rows.Add((levels, weight));
+        }
+        return rows;
     }
 
     private static (int DefaultRecovery, IReadOnlyList<FatigueRecoveryTier> WeightedRecovery)

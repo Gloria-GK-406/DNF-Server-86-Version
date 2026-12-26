@@ -168,6 +168,12 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             ? archive.ResolveString(actionToken.Value)
             : null;
         var shared = FirstInt32(archive, ref reader, Fields.SharedEffectField, ref unreadable);
+        // Fireworks and roses use [etc] with the animation in [string data]. Never route an action
+        // item through the effect-only command just because it also has a visual effect.
+        var sharedAnimation = shared == 1 && stackableType == "[etc]" && action is null
+            && RootSectionValues(archive, ref reader, Fields.StringDataField, out var repeated, out _)
+                is [{ IsString: true } animation, ..] && !repeated
+            && archive.ResolveString(animation.Value).EndsWith(".ani", StringComparison.OrdinalIgnoreCase);
         var cooldown = FirstInt32(archive, ref reader, Fields.CoolTimeField, ref unreadable);
         var maintenance = ReadCooldownMaintenance(archive, ref reader, ref unreadable);
         var cooltimeGroup = FirstInt32(archive,
@@ -261,7 +267,8 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             OneMatchBuff = action == "[celebrate big transition]" || (stackableType == "[waste]" && action is null)
                 ? potionBuffs.Value.Fixed.GetValueOrDefault(itemId) : null,
             CooldownMaintenance = maintenance,
-            SharedEffectSelector = shared == 1 && stackableType is "[only effect]" or "[random reward item]" ? (byte)0 : null,
+            SharedEffectSelector = sharedAnimation || (shared == 1 && stackableType is "[only effect]" or "[random reward item]")
+                ? (byte)0 : null,
         };
 
         IReadOnlyList<int> DungeonList(ref PvfTokenReader reader, PvfField<IReadOnlyList<int>> field)
