@@ -8,19 +8,23 @@ namespace Dfo.Server.Persistence.Inventory;
 
 internal sealed class SqliteEquipmentUnlockDeadlineTable(SqliteDatabase database) : IEquipmentUnlockDeadlineTable
 {
+    // Without planner statistics SQLite starts from all character slots and sorts the result.
+    // CROSS JOIN keeps the partial deadline index as the outer loop for both entry and periodic scans.
+    internal const string ReadDueSql = """
+        SELECT s.owner_id, s.list_type, s.slot_index, i.item_uid, i.equipment_unlock_at_utc_ticks
+        FROM items i
+        CROSS JOIN item_slots s ON s.core_uid = i.item_uid
+        WHERE i.equipment_unlock_at_utc_ticks <= @at
+          AND s.kind = 'world' AND s.owner_scope = 'character'
+          AND (@character IS NULL OR s.owner_id = @character)
+        ORDER BY i.equipment_unlock_at_utc_ticks, i.item_uid
+        LIMIT @limit;
+        """;
+
     public ValueTask<IReadOnlyList<DueEquipmentUnlock>> ReadDueAsync(DateTimeOffset at, CharacterId? character,
         int limit, CancellationToken ct) =>
         database.ReadAllAsync(
-            """
-            SELECT s.owner_id, s.list_type, s.slot_index, i.item_uid, i.equipment_unlock_at_utc_ticks
-            FROM items i
-            JOIN item_slots s ON s.core_uid = i.item_uid
-            WHERE i.equipment_unlock_at_utc_ticks <= @at
-              AND s.kind = 'world' AND s.owner_scope = 'character'
-              AND (@character IS NULL OR s.owner_id = @character)
-            ORDER BY i.equipment_unlock_at_utc_ticks, i.item_uid
-            LIMIT @limit;
-            """,
+            ReadDueSql,
             parameters =>
             {
                 parameters.AddWithValue("@at", at.UtcTicks);
