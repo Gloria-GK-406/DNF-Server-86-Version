@@ -217,6 +217,11 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         }
         var others = plan with { Required = plan.Required.Where(x => x.ItemId != upgrade.SourceItemId).ToImmutableArray() };
         var costs = plans.RecipeCosts(others, source.ItemId, useRule, 1, standing, now);
+        // A deterministic transformation can advance the same craft as a new piece. Its
+        // reinforcement comes exclusively from the input and the conversion's own table.
+        var growth = plan.EquipmentChange is { MakingCategory: { } category } conversion
+            ? await making.PrepareAsync(session.CharacterId, new(category, conversion.MakingLevel), ct).ConfigureAwait(false)
+            : null;
         var succeeded = plan.Chance is null || rolls.Next() < upgrade.SuccessPerTenThousand;
         var convert = plan.EquipmentChange is { } change
             ? RecipeEquipmentConversion.Prepare(change, upgrade, piece.Snapshot, change.Tables is null ? 0 : rolls.Next())
@@ -236,6 +241,8 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             SealFlag = upgrade.OutputSealed ? (byte)1 : transformed.SealFlag,
             Durability = upgrade.OutputMaxDurability ?? transformed.Durability,
         }), ct).ConfigureAwait(false)).Snapshot;
+        if (growth is not null)
+            await making.ApplyAsync(session.CharacterId, growth, ct).ConfigureAwait(false);
         var display = new OpeningRewardDisplay(pieceSlot, after.ItemId, 1, after.Durability, 0, after.ExpireTime, after);
         if (plan.Broadcast)
             await events.EnqueueAsync(new RecipeCraftAnnounced(session.CharacterId, after.ItemId, after.ReinforcementLevel), ct)
@@ -245,6 +252,6 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             Updates = applied.Updates.Add(new(pieceSlot, piece.ItemUid, after)),
             Rewards = applied.Rewards.Add(display),
             Replaced = applied.Replaced.Add(pieceSlot),
-        }, costs.Items) { Upgraded = pieceSlot };
+        }, costs.Items) { Upgraded = pieceSlot, ItemMaking = growth?.Change };
     }
 }

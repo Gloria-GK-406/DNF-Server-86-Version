@@ -30,6 +30,8 @@ public sealed class EquipmentDrawingTests
             await EffectRequestTransport.Send(f, new CompoundItemRequest(
                 new GameMessageMetadata(1, 0x19, 0, EffectRequestTransport.FreshSequence(f)), 101, 0, 1));
             var receipt = Assert.IsType<RecipeCraftReceipt>(f.Sender.Messages.OfType<CompoundItemResponse>().Last().Receipt);
+            if (change.MakingCategory is null) Assert.Null(receipt.ItemMaking);
+            else Assert.InRange((int)Assert.IsType<ItemMakingChange>(receipt.ItemMaking).Gain, 1, 3);
             Assert.Equal(Piece, receipt.Upgraded);
             Assert.Contains(Piece, receipt.Inventory.Replaced);
             Assert.Equal(pair.OutputItemId, Assert.Single(receipt.Inventory.Rewards).ItemId);
