@@ -13,7 +13,7 @@ public enum DungeonGroundItemSourceKind
     PlayerDrop,
 }
 
-public sealed record PlayerDropDisplay(ushort Actor, ushort X, ushort Y, ushort SourceSlot,
+public sealed record PlayerDropDisplay(long CreatedRoomVersion, ushort Actor, ushort X, ushort Y, ushort SourceSlot,
     Dfo.Server.Data.Inventory.InventoryItemCoreState? Core);
 
 /// <summary>The stable protocol identity carried by one cell-owned ground item.</summary>

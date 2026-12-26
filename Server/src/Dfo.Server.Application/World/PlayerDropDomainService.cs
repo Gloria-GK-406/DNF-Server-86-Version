@@ -53,7 +53,7 @@ internal sealed class PlayerDropDomainService(
             item is { IsPile: false }, DungeonGroundItemSource.FromPlayer() with
             {
                 CustodyId = key.Id,
-                Display = new(actor.WireUserId, x, y, sourceSlot,
+                Display = new(run.RoomVersion, actor.WireUserId, x, y, sourceSlot,
                     item is null ? null : (item.Snapshot with { Count = count }).ToCore())
             },
             Kind: item is null ? DropItemKind.Gold : item.IsPile ? DropItemKind.Stackable : DropItemKind.Equipment,

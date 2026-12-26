@@ -23,8 +23,14 @@ public sealed class PlayerDropWireTests
             () => server.ExecuteSqlAsync("UPDATE character_stats SET carried_gold=10000 WHERE character_id=1;" + SeedSlot(60, 10018, 1, true, amplify: 2) + SeedSlot(160, 3242, 20), ct));
         var runs = server.Services.GetRequiredService<IDungeonRunEntryDomainService>();
         var cell = new MazeCell(0, 0);
-        var layout = new DungeonLayout(33, 0, 1, 1, cell, cell, 4801, 9,
-            new Dictionary<MazeCell, DungeonCellDefinition> { [cell] = DungeonCellDefinition.Fixed(4801) });
+        var next = new MazeCell(1, 0);
+        var boss = new MazeCell(2, 0);
+        var layout = new DungeonLayout(33, 0, 3, 1, cell, boss, 4801, 9,
+            new Dictionary<MazeCell, DungeonCellDefinition>
+            {
+                [cell] = DungeonCellDefinition.Fixed(4801), [next] = DungeonCellDefinition.Fixed(4802),
+                [boss] = DungeonCellDefinition.Fixed(4803)
+            });
         var seed = new DungeonCellSeed(cell, 4801, 1, [], []);
         var runId = DungeonRunId.New();
         await TestGameplay.RunAsync(server.Services, () => TestUseCase.RunAsync(server.Services, () =>
@@ -44,6 +50,24 @@ public sealed class PlayerDropWireTests
         var notice = (await player.ReadUntilAsync(f => f.Is(0, 0x0028), ct)).Body.ToArray();
         Assert.Equal(112, notice.Length);
         Assert.Single(await server.QueryAsync("SELECT * FROM player_drop_custody WHERE item_count=100 AND kind='gold'", ct));
+        foreach (var target in new[] { next, cell, next, cell })
+        {
+            await TestGameplay.RunAsync(server.Services, () =>
+            {
+                var version = runs.Find(new CharacterId(1))!.RoomVersion;
+                Assert.NotNull(runs.TryMove(new(1), runId, version, target,
+                    target == next ? DungeonCellSeed.CompleteEmpty(next, 4802) : null));
+                return Task.CompletedTask;
+            });
+            await player.SendAsync(0x0025, new byte[8], ct);
+            await player.FenceAsync(ct);
+            var current = runs.Find(new CharacterId(1))!;
+            Assert.Contains(new CharacterId(1), current.ReadyParticipants);
+            if (target == cell)
+                Assert.Equal(BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(6)),
+                    Assert.Single(current.CurrentCellState.GroundItems).Number);
+        }
+        Assert.Single(player.Frames, f => f.Is(0, 0x0028));
         await player.SendAsync(0x002B, notice[6..8], ct);
         Assert.Equal(1, (await player.ReadUntilAsync(f => f.Is(1, 0x002B), ct)).Body[0]);
         Assert.Empty(await server.QueryAsync("SELECT * FROM player_drop_custody", ct));
@@ -104,7 +128,12 @@ public sealed class PlayerDropWireTests
     }
 
     [PvfFact]
-    public async Task Party_sees_one_drop_but_only_the_owner_can_claim_it()
+    public async Task Party_sees_one_drop_but_only_the_owner_can_claim_it() => await PartyDropAsync(false);
+
+    [PvfFact]
+    public async Task Late_loading_peer_receives_one_drop_on_initial_load() => await PartyDropAsync(true);
+
+    private static async Task PartyDropAsync(bool late)
     {
         using var timeout = new CancellationTokenSource(CharacterizationCollection.Budget);
         var ct = timeout.Token;
@@ -132,12 +161,18 @@ public sealed class PlayerDropWireTests
             return Task.CompletedTask;
         });
         await player.SendAsync(0x0025, new byte[8], ct);
-        await peer.SendAsync(0x0025, new byte[8], ct);
+        if (!late) await peer.SendAsync(0x0025, new byte[8], ct);
         await CharacterizationSteps.FenceAllAsync(ct, player, peer);
         Assert.Contains(new CharacterId(1), runs.Find(new CharacterId(1))!.ReadyParticipants);
         await player.SendAsync(0x002F, Convert.FromHexString("7700C2000000006400000000"), ct);
         var notice = (await player.ReadUntilAsync(f => f.Is(0, 0x0028), ct)).Body.ToArray();
         await peer.FenceAsync(ct);
+        if (late)
+        {
+            Assert.DoesNotContain(peer.Frames, f => f.Is(0, 0x0028));
+            await peer.SendAsync(0x0025, new byte[8], ct);
+            await peer.FenceAsync(ct);
+        }
         Assert.Equal(notice, Assert.Single(peer.Frames, f => f.Is(0, 0x0028)).Body.ToArray());
         await peer.SendAsync(0x002B, notice[6..8], ct);
         await peer.FenceAsync(ct);

@@ -81,7 +81,9 @@ internal sealed partial class GameMapLoadingCommandHandler
         {
             foreach (var piece in current!.CurrentCellState.GroundItems)
             {
-                if (piece.Source.Display is not { } display) continue;
+                // A21 retains drops across visits. Only catch up peers still loading when this drop was created.
+                if (piece.Source.Display is not { } display || display.CreatedRoomVersion != current.RoomVersion)
+                    continue;
                 var item = new Dfo.Server.Data.Inventory.InventoryItemState(null, display.SourceSlot,
                     display.Core ?? GameInventoryDelivery.CarriedGoldCore(piece.Count));
                 await outbox.RegisterSessionNotiAsync(session, new DropItem.PlayerDropNotification(
