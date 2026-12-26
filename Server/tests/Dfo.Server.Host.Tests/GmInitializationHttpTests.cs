@@ -8,6 +8,7 @@ using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.OnlineUsers;
 using Dfo.Server.Protocol.Game.AccountRoster;
 using Dfo.Server.Data.Inventory;
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -119,7 +120,7 @@ public sealed class GmInitializationHttpTests
         var catalog = (await host.Client.GetFromJsonAsync<Dfo.Server.Data.Inventory.ItemCatalogPage>(Prefix + "/items?category=consumable&pageSize=15"))!;
         var item = catalog.Items.First();
         using var savedRole = await host.PostAsync(Prefix + "/character", csrf,
-            new SaveInitializationRequest<CharacterInitialization>(0, new(20, 24, [new(item.ItemId, 20)])));
+            new SaveInitializationRequest<CharacterInitialization>(0, new(20, 24, [new(27312, 1), new(100310669, 1), new(item.ItemId, 20)])));
         Assert.True(savedRole.IsSuccessStatusCode, await savedRole.Content.ReadAsStringAsync());
         var bus = host.Services.GetRequiredService<ICommandBus>();
         Assert.Equal(AuthenticationStatus.Success, (await TestCredentials.RegisterAsync(host.Services, "initial-user-01", "test-password-123")).Status);
@@ -133,6 +134,13 @@ public sealed class GmInitializationHttpTests
         Assert.Equal(new[] { "20" }, await host.ReadAsync("SELECT level FROM characters"));
         Assert.Equal(new[] { "24" }, await host.ReadAsync("SELECT list_param16 FROM character_container_state WHERE list_type=2"));
         Assert.Equal(new[] { "20" }, await host.ReadAsync($"SELECT SUM(count) FROM item_slots WHERE id={item.ItemId} AND list_type=0"));
+        var equipment = (await host.ReadAsync(
+            "SELECT hex(i.item_core) FROM items i JOIN item_slots s ON s.core_uid=i.item_uid WHERE s.kind='world' AND s.list_type=0"))
+            .Select(Convert.FromHexString).ToArray();
+        ushort Durability(int id) => BinaryPrimitives.ReadUInt16LittleEndian(
+            Assert.Single(equipment, core => BinaryPrimitives.ReadInt32LittleEndian(core.AsSpan(1)) == id).AsSpan(10));
+        Assert.Equal((ushort)45, Durability(27312));
+        Assert.Equal((ushort)0, Durability(100310669));
         // Reading current configuration or the roster must not re-grant assets.
         await host.Client.GetAsync(Prefix);
         await bus.SendAsync(new GameAccountRosterCommand(dispatch, new(GameMessageMetadata.Empty)));
