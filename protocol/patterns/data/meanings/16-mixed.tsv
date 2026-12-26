@@ -27,7 +27,7 @@ CMD	0x0211	10	地图 ID mapId（上游校验 > 0）	Confirmed	上游 Network/Par
 CMD	0x0211	14	机制条件参数 0 conditionalParam0	Confirmed	上游 Network/Parsers/Dungeon/DungeonCommandParser.cs:160 BitConverter.ToUInt16(body, 14) → ConditionalParam0
 CMD	0x0211	16	机制条件参数 1 conditionalParam1	Confirmed	上游 Network/Parsers/Dungeon/DungeonCommandParser.cs:161 BitConverter.ToUInt16(body, 16) → ConditionalParam1
 CMD	0x0211	18	条件匹配计数 matchCount（上游校验 != 0）	Confirmed	上游 Network/Parsers/Dungeon/DungeonCommandParser.cs:162 body[18] → MatchCount，校验见 :166
-NOTI	0x022D	0	特殊副本计量槽（gauge）当前值	Confirmed	上游 Network/Builders/Dungeon/SpecialDungeonNotificationBuilder.cs:13 WriteInt32(value)；调用链 Network/Handlers/Dungeon/SpecialDungeonNotificationSender.cs:37,93 传 SpecialDungeonEffectKind.GaugeChanged 的 Value（Game/Dungeon/SpecialDungeonMechanismApplicationService.cs:447-449）
+NOTI	0x022D	0	控偶对战 HUD 计量值（其他用途未证）	Confirmed	A21 RVA 0x00D61D2F ReadU32，经 0x00C71CD0 写 0x0362B7E8，控偶 HUD 0x00C72CE6 读取
 NOTI	0x022F	0	小地图图标条目数 count	Confirmed	上游 Network/Builders/Dungeon/SpecialDungeonNotificationBuilder.cs:66 WriteUInt16((ushort)count)
 NOTI	0x022F	2	第 1 个图标的 X 坐标（小地图格子坐标）	High	上游 Network/Builders/Dungeon/SpecialDungeonNotificationBuilder.cs:69 循环首次迭代 WriteByte(entries[i].X)
 NOTI	0x022F	3	第 1 个图标的 Y 坐标（小地图格子坐标）	High	上游 Network/Builders/Dungeon/SpecialDungeonNotificationBuilder.cs:70 循环首次迭代 WriteByte(entries[i].Y)

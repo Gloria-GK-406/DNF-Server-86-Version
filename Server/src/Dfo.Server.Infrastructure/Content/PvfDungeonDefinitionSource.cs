@@ -663,6 +663,10 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
         Close(mazes, draft, archivePath);
         if (dungeonId is 2006 or 8002 && mazes.Count == 1 && draft is not null)
             mazes[0] = PvfSeaChaseDefinition.Apply(archive, document, mazes[0], draft.Maps);
+        if (dungeonId == 2011 && mazes.Count == 1 && draft is not null)
+            mazes[0] = PvfDungeonWarpParser.WithSeizeMoneyBoss(document.Sections, mazes[0], draft.Maps);
+        if (dungeonId is 2007 or 2009)
+            PvfSpecialDungeonModule.Apply(archive, dungeonId, mazes);
         var supportedDifficulties = designatedDifficulties ?? difficultyLevels ?? (fixedDifficulty is >= 0 ? [(byte)fixedDifficulty.Value] : []);
         var linkedDungeon = PvfLinkedDungeonParser.Parse(document.Sections, archivePath);
         if (mazes.Count == 0)

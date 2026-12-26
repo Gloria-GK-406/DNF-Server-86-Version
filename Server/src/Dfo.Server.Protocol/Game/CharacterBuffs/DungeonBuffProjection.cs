@@ -21,6 +21,8 @@ internal static class DungeonBuffProjection
     {
         if (run.Layout.Mode is DungeonRunMode.GuildDungeon { PartyBuffId: { } guildBuff })
             return [new CharacterBuffRemoved(guildBuff), new CharacterDungeonBuffs([])];
+        if (run.MonsterBuffs is { Length: > 0 } monsterBuffs)
+            return [.. monsterBuffs.Select(id => new CharacterBuffRemoved(id)), new CharacterDungeonBuffs([])];
         var chaseBuffs = SeaChaseBuffs(run);
         if (chaseBuffs.Count > 0)
             return [.. chaseBuffs.Select(id => new CharacterBuffRemoved(id)), new CharacterDungeonBuffs([])];
@@ -37,6 +39,11 @@ internal static class DungeonBuffProjection
     internal static IGameServerMessage? GiantDragonEntry(DungeonRunState run, CharacterId characterId) =>
         run.Layout.GiantDragonCardsAtEntry.TryGetValue(characterId, out var consumed)
             ? new CharacterBuffRemoved(consumed.Id) : null;
+
+    internal static IReadOnlyList<IGameServerMessage> MonsterKillFrames(DungeonActorDeathChange change) =>
+        change.AddedMonsterBuff is { } added
+            ? [new CharacterBuffAdded(added, State1: 0), new CharacterDungeonBuffs(change.Run.MonsterBuffs)]
+            : [];
 
     internal static IReadOnlyList<IGameServerMessage> SeaChaseEntryFrames(DungeonRunState run)
     {

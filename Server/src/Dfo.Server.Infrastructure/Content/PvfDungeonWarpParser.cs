@@ -7,6 +7,24 @@ namespace Dfo.Server.Infrastructure.Content;
 
 internal static class PvfDungeonWarpParser
 {
+    public static MazeDefinition WithSeizeMoneyBoss(IReadOnlyList<PvfSection> sections, MazeDefinition maze,
+        IReadOnlyDictionary<MazeCell, IReadOnlyList<int>> declaredMaps)
+    {
+        // A21 cinematic 19062 sends the absolute target (7,1) before the first boss dies.
+        if (maze.BossCandidates is not [var boss] || boss != new MazeCell(7, 0)
+            || !maze.Cells.TryGetValue(boss, out var room) || room.BossMapCandidates is not [17136]
+            || Read(sections, maze.Width, maze.Height) is not [(var source, var target)]
+            || source != boss || target != new MazeCell(7, 1) || maze.Cells.ContainsKey(target)
+            || !declaredMaps.TryGetValue(target, out var maps) || maps is not [17146])
+            throw new InvalidDataException("Seize Money requires its declared isolated boss destination.");
+        return maze with
+        {
+            Cells = maze.Cells.ToImmutableDictionary().Add(target,
+                new DungeonCellDefinition(DungeonPathDirection.None, maps, []) { HasDeclaredConnections = false }),
+            SeizeMoneyHiddenBoss = target,
+        };
+    }
+
     public static ImmutableArray<(MazeCell? Source, MazeCell Target)> Read(
         IReadOnlyList<PvfSection> sections, byte width, byte height)
     {

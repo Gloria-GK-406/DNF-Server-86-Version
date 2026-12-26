@@ -128,6 +128,9 @@ public sealed record MazeDefinition(
     public bool EscapesHell { get; init; }
 
     public ImmutableArray<DungeonObjectSpawn> InitialObjectSpawns { get; init; } = [];
+    public ImmutableHashSet<int> InvincibleMonsterCodes { get; init; } = [];
+    public ImmutableDictionary<int, int> BuffByMonsterCode { get; init; } = ImmutableDictionary<int, int>.Empty;
+    public MazeCell? SeizeMoneyHiddenBoss { get; init; }
     public SeaChasePlan? SeaChase { get; init; }
 }
 

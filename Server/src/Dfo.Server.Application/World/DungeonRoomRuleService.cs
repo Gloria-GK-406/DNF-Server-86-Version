@@ -43,7 +43,9 @@ internal sealed class DungeonRoomRuleService(
             {
                 Level = ResolveMonsterLevel(context.Layout, actor),
                 BasisLevelOffset = null,
-                IsHostile = BattleshipGraciaRuleService.MayBlockClear(context.Layout, actor.Code)
+                IsInvincible = context.Layout.InvincibleMonsterCodes.Contains(actor.Code),
+                IsHostile = !context.Layout.InvincibleMonsterCodes.Contains(actor.Code)
+                    && BattleshipGraciaRuleService.MayBlockClear(context.Layout, actor.Code)
                     && (actor.IsHostile || context.Layout.RequiredCombatantCodes.Contains(actor.Code)),
             }
             : actor).ToArray();

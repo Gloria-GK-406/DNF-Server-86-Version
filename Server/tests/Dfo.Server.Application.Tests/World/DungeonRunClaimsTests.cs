@@ -46,6 +46,43 @@ public sealed class DungeonRunClaimsTests
         });
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Forest_buffs_follow_committed_kills_and_never_survive_the_run()
+    {
+        TestGameplay.Run(() =>
+        {
+            var runs = TestParties.Runs();
+            MazeCell cell = new(0, 0);
+            var layout = new DungeonLayout(2009, 0, 1, 1, cell, cell, 17098, 1,
+                new Dictionary<MazeCell, DungeonCellDefinition> { [cell] = DungeonCellDefinition.Fixed(17098) });
+            layout = layout with { BuffByMonsterCode = layout.BuffByMonsterCode.Add(56610, 27).Add(56606, 25) };
+            DungeonRunParticipant[] members = [new(new(1), new(2), 0, true)];
+            TestParties.EnsureEntryParty(runs, members);
+            var run = runs.PreparePartyEntry(members, layout, DungeonDifficulty.Normal,
+                new(cell, 17098, 1, [new(1, new(56610, 1, 0), false, false, []),
+                    new(2, new(56610, 1, 0), false, false, []), new(3, new(56606, 1, 0), false, false, [])], []),
+                DungeonRunId.New(), DateTimeOffset.UnixEpoch).Run;
+            DungeonActorDeathChange Kill(ushort sequence)
+            {
+                var claim = Assert.IsType<DungeonActorDeathClaim>(runs.TryClaimActorDeath(new(2), sequence));
+                return Assert.IsType<DungeonActorDeathChange>(runs.CommitActorDeathChange(claim));
+            }
+            Assert.Equal(27, Kill(1).AddedMonsterBuff);
+            Assert.Null(runs.TryClaimActorDeath(new(2), 1));
+            Assert.Null(Kill(2).AddedMonsterBuff);
+            var last = Kill(3);
+            Assert.True(last.IsCellCleared);
+            Assert.Equal(25, last.AddedMonsterBuff);
+            Assert.Equal<int>([27, 25], last.Run.MonsterBuffs);
+            Assert.NotNull(runs.TryMarkParticipantReady(new(2), run.RunId, run.RoomVersion));
+            var dead = runs.TryMarkParticipantDead(new(2), run.RunId, run.RoomVersion);
+            Assert.Equal<int>([27, 25], dead!.MonsterBuffs);
+            Assert.True(runs.End(new(2), run.RunId));
+            Assert.Empty(Enter(runs).MonsterBuffs);
+        });
+    }
+
     private static DungeonRunState Enter(IDungeonRunDomainService runs)
     {
         var cell = new MazeCell(0, 0);

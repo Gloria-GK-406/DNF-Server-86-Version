@@ -1,5 +1,13 @@
 # 协议清单
 
+## 特殊单人副本（#181）
+
+**ClientVerified，隐藏房收齐后结算已确认，超时路径仅自动化验证**。黄金王两个 Boss 房在 [0x0027](game/client-to-server/0x0027.md#黄金王的秘密洞穴181) 上报收齐或 500 ms 兜底清场后结算。
+
+**ClientStatic / ContentStatic / ClientVerified，隐藏路线已实测**。黄金王 2011 的 Boss 过场通过 [CMD 0x002D](game/client-to-server/0x002D.md#黄金王的秘密洞穴181) 在清房前请求 (7,1)。普通路线已有实机结算记录。
+
+**ClientStatic / ContentStatic / CurrentImplementation，玩家已通关，协议细节未逐项验证**。遗忘之森精灵击杀复用 [NOTI 0x01EA](game/server-to-client/NOTI-0x01EA.md) 与 0x01E8、0x01E9。时空裂隙装置不计击杀。[NOTI 0x022D](game/server-to-client/NOTI-0x022D.md) 已证控偶计量读写，三个副本的触发均未证，未接线。
+
 ## 劳动节称号变更（#151，2026-12-24）
 
 **ClientStatic / ContentStatic / CurrentImplementation / ClientVerified（总体实机反馈）**。核对 PVF `0.4.2` 与 A21 反汇编确认两条独立路径：

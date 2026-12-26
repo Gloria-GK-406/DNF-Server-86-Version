@@ -198,7 +198,7 @@ internal sealed partial class GameMonsterDeathCommandHandler : ICommandHandler<G
             var targets = settled.Participants.Where(x => sessions.IsInWorld(x.Session))
                 .Select(x =>
                 {
-                    var frames = Frames(x, death, change.AutoKilledActorSequences,
+                    var frames = Frames(x, death, change,
                         settled.Tournament, labelProbe, change.LostLandFeverPercent,
                         change.EpicPieceShopAppeared && change.Run.ReadyParticipants.Contains(x.Session.CharacterId),
                         capturedTarget);
@@ -225,6 +225,11 @@ internal sealed partial class GameMonsterDeathCommandHandler : ICommandHandler<G
                         reporter.ConnectionId, change.Run.RunId, change.Run.CurrentRoomMapId, change.Run.RoomVersion,
                         message.ActorSequence, drop.Number, drop.ItemId, drop.Count, drop.IsEquipment,
                         death.DropOwners?.GetValueOrDefault(drop.Number) ?? death.Owner);
+            if (logger.IsEnabled(LogLevel.Debug) && change.Run.Layout.WaitsForSeizeMoneyDeaths(change.Run.CurrentCell))
+                foreach (var drop in change.AddedGroundItems)
+                    logger.LogDebug("Seize Money drop run={RunId} room={RoomId} actor={Actor} monster={Monster} number={Number} item={ItemId} count={Count}",
+                        change.Run.RunId, change.Run.CurrentRoomMapId, message.ActorSequence,
+                        change.Run.CurrentCellState.FindActor(message.ActorSequence)?.Actor.Code, drop.Number, drop.ItemId, drop.Count);
             if (clear is not null) await ProjectClearAsync(reporter, clear, ct).ConfigureAwait(false);
             if (logger.IsEnabled(LogLevel.Debug))
                 logger.LogDebug("Monster death delivered connection={ConnectionId} sequence={Sequence} run={RunId} dungeon={DungeonId} room={RoomId} version={RoomVersion} actor={Actor} participants={Count} drops={Drops} cellCleared={CellCleared} boss={IsBossRoom} clearProjected={ClearProjected} aliveBlockers={AliveBlockers} mechanismBlocks={MechanismBlocks}",
@@ -252,7 +257,7 @@ internal sealed partial class GameMonsterDeathCommandHandler : ICommandHandler<G
             targets.Where(x => x.ConnectionId != reporter.ConnectionId).ToArray()), ct);
 
     private IReadOnlyList<IGameServerMessage> Frames(MonsterDeathParticipantResult participant,
-        MonsterDeathNotification death, IReadOnlyList<ushort> autoKilled, TournamentActionResult? tournament = null,
+        MonsterDeathNotification death, DungeonActorDeathChange change, TournamentActionResult? tournament = null,
         bool labelProbe = false, byte? feverPercent = null, bool epicPieceShopAppeared = false, bool capturedTarget = false)
     {
         var award = participant.Effects.Award;
@@ -260,7 +265,8 @@ internal sealed partial class GameMonsterDeathCommandHandler : ICommandHandler<G
         var frames = new List<IGameServerMessage> { new ExperienceNotification(participant.Progress.Level,
             labelProbe ? checked(total + ExperienceDiagnostics.ProbeTotal) : total, participant.SkillPoints,
             participant.Honor, ExperienceBonusLines.Of(award), labelProbe, participant.GrowthCapsuleExperience), death };
-        frames.AddRange(autoKilled.Select(MonsterDeathNotification.Empty));
+        frames.AddRange(change.AutoKilledActorSequences.Select(MonsterDeathNotification.Empty));
+        frames.AddRange(CharacterBuffs.DungeonBuffProjection.MonsterKillFrames(change));
         if (feverPercent is { } percent) frames.Add(new DungeonFeverGaugeMessage(percent));
         if (participant.ConsumedBossBuffId is { } buffId) frames.Add(new CharacterBuffs.CharacterBuffRemoved(buffId));
         frames.AddRange(MonsterQuestFrames.Of(participant.Effects, clock.GetUtcNow()));

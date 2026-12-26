@@ -303,3 +303,15 @@ PVF 档案中不存在统一的 `[dungeon type]` 枚举（仅少数特例家族�
 - 准入取证与难度解锁：`Document/普通地下城准入规则取证-101.md`、`eacd6d279731:Document/dungeon-admission-rejections-20261007.md`、`Document/DungeonDifficultyUnlock.md`
 - 房间机关、经验与再次挑战：`Document/dungeon-room-mechanisms-20261010.md`、`eacd6d279731:Document/普通地下城70风格经验与分类结算-20260928.md`、`Document/OrdinaryDungeonRechallenge-20261020.md`、`eacd6d279731:Document/NextRoundIntegration-20261020.md`、`eacd6d279731:Document/下一个地下城按钮待实现-20260922.md`、`E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/OrdinaryDungeonRechallenge-Deployment-20261020.md`、`E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/NextRoundDeployment-20261020.md`
 - 诊断记录：`eacd6d279731:Document/DungeonDiagnostics.md`、`eacd6d279731:Document/DungeonRoomTransitionDiagnosis.md`
+
+## 时空裂隙、遗忘之森和黄金王的秘密洞穴（#181）
+
+`PvfSpecialDungeonModule` 将 `etc/gamemode/specialdungeonmodule.etc` 的装置表和精灵增益表分别冻结到 2007 与 2009 的迷宫和布局。两图沿用 `DungeonMoveRuleService` 的普通门和既有通关条件，未注册平行换房路径。独立循环图 8003、8005、8007 不继承这些配置。
+
+- 2007 的 `[InvincibleMonster]` 保留房间序号，跳过精英提升、掉落和击杀认领，不参与清房阻塞。此处只保证服务端行为，客户端受击表现待测。
+- 2009 的 `[add buff]` 每行是怪号、增益号、两段提示和颜色。已提交的击杀记录是唯一状态，按增益号去重。投影只消费提交结果，换房或死亡不删除击杀，退场清理，断线结束实例后没有角色持久化增益。见 [NOTI 0x01EA](../../../protocol/game/server-to-client/NOTI-0x01EA.md)。未另发提示文本。
+- 2011 的 17136 和 17146 均声明 Boss 69275，不能从 Boss 死亡推出曾经进入隐藏房。`[warp map condition]` 仅为 2011 保留孤立格，按 [Boss 过场换房](../../../protocol/game/client-to-server/0x002D.md#黄金王的秘密洞穴181) 处理单向请求。沙漏和金球证据边界见 [NOTI 0x022D](../../../protocol/game/server-to-client/NOTI-0x022D.md) 和[实测步骤](../../../Document/tasks/special-solo-181/acceptance.md)。
+
+### 黄金王清场
+
+仅 2011 普通模式的 17136、17146。最后一名 Boss 死亡后封闭传送，保留其余有效怪物的待掉落。PVF 的 hunt boss 与当前房间清空必须同时成立。收到最后一条有效死亡上报时立即通关。若仍有未上报的小怪，从 Boss 死亡起等待 500 ms，按副本实例、房间版本和原截止时间校验，事务内仅清理剩余可清场对象，发送空死亡通知并沿用通关投影。超时不追加击杀或掉落，已提交的击杀不重复处理。循环图 8007 与其他副本沿用原规则。见 [0x0027 实机上报顺序](../../../protocol/game/client-to-server/0x0027.md#黄金王的秘密洞穴181)。

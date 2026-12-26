@@ -41,6 +41,8 @@ public sealed class DungeonClearDomainService(
         // 70 IsClearDungeon @ 0x0822D08C: a maze with clear conditions clears on them alone, in
         // whatever room the last one is met, and only once; otherwise the boss room does, unless
         // the dungeon ignores that default.
+        // The PVF hunt condition can be met before A21 reports the other deaths in the same attack.
+        if (run.Layout.WaitsForSeizeMoneyDeaths(run.CurrentCell) && !run.IsCleared) return null;
         if (run.Layout.ClearsOnConditions)
         {
             if (run.ClearedAt is not null || !settlementRules.AreClearConditionsMet(run.Layout.ClearConditions,
