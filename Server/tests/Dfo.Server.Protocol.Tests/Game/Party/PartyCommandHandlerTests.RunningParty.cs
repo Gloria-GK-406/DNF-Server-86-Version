@@ -59,9 +59,11 @@ public sealed partial class PartyCommandHandlerTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Applying_to_a_party_is_refused_while_the_party_has_a_run(bool running)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Applying_to_a_party_requires_leader_approval_and_no_run(bool running, bool clickMember)
     {
         await TestGameplay.RunAsync(async () =>
         {
@@ -69,13 +71,15 @@ public sealed partial class PartyCommandHandlerTests
             fixture.FormParty();
             var run = running ? fixture.EnterPartyRun() : null;
 
-            // The same peer request sent by a character outside a party to a leader is an application.
-            Assert.Equal(!running, await fixture.RequestPeerAsync(Outsider, Inviter));
+            var clicked = clickMember ? Invitee : Inviter;
+            Assert.Equal(!running, await fixture.RequestPeerAsync(Outsider, clicked));
+            if (!running && clickMember)
+                Assert.False(await fixture.ResponsePeerAsync(Invitee, inviter: Outsider));
             if (running)
             {
                 Assert.Equal(PartyFailureReason.InviteNotFoundOrStale,
                     fixture.Parties.AcceptInvite(Snapshot(Inviter), Snapshot(Outsider)).Failure);
-                Assert.True(fixture.Parties.RequestInvite(Snapshot(Outsider), Snapshot(Inviter),
+                Assert.True(fixture.Parties.RequestInvite(Snapshot(Outsider), Snapshot(clicked),
                     new PartyInviteDisplayState(0, 0, 0, 0)).Succeeded);
             }
 

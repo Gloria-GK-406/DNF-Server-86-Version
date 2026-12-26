@@ -848,6 +848,8 @@ A21 在环境 24 发出第 0 页的 [加点 CMD001D](game/client-to-server/0x001
 
 能量阻截战（218）已接入[小地图分组](game/server-to-client/NOTI-0x001C.md#安徒恩能量阻截战218)、[首次进房对象](game/server-to-client/NOTI-0x001D.md#安徒恩能量阻截战218)和[电池扣减](game/client-to-server/0x0297.md#安徒恩能量阻截战218)。[破柱、门禁、领主削弱与全团同步](../Document/tasks/anton-energy-249/user-test.md)待 A21 实机。
 
+[点击队员申请入队](game/client-to-server/0x000A.md#点击队员申请入队)（子型 0）由普通队伍或安图恩小队现任队长审批。四开日志已核实修改前的请求目标和应答人，改后弹窗待实机。
+
 2026-12-20 补测。同团未编队者重连后补发 [NOTI 0009 小队名册](game/server-to-client/NOTI-0x0009.md)，供[角色菜单区分邀请与申请](game/client-to-server/0x000A.md)。隔离服 TCP 已验证受众和入队方向，新版左键菜单待实机。
 
 2026-12-20 过场补证。[025A 标题与影片](game/server-to-client/NOTI-0x025A.md) 配合 [024C](game/server-to-client/NOTI-0x024C.md) 状态 3，影片窗口开关有条件发 [00BF](game/client-to-server/0x00BF.md)，关闭也可发 [0294](game/client-to-server/0x0294.md)。首人回报触发全团开牌的时序已调整，单端未显示画面的原因待实机复查。

@@ -290,6 +290,7 @@ public sealed class PartyServiceTests
     [InlineData(5, PartyFailureReason.NotInSameTownArea)]
     [InlineData(6, PartyFailureReason.InviteNotFoundOrStale)]
     [InlineData(7, PartyFailureReason.InviteNotFoundOrStale)]
+    [InlineData(8, PartyFailureReason.InviteNotFoundOrStale)]
     public void Join_approval_rechecks_current_leader_generation_membership_expiry_capacity_and_town(int change, PartyFailureReason expected)
     {
         TestGameplay.Run(() =>
@@ -309,8 +310,8 @@ public sealed class PartyServiceTests
             switch (change)
             {
                 case 1:
-                    Assert.True(service.LeaveParty(leader.CharacterId).Succeeded);
                     Assert.True(service.LeaveParty(member.CharacterId).Succeeded);
+                    Assert.True(service.LeaveParty(leader.CharacterId).Succeeded);
                     Assert.True(service.CreateOrUpdateSettings(leader, new PartyModeRuleService().DefaultSettings, PartyTitle.Empty).Succeeded);
                     break;
                 case 2: Admit(Character(9, scope), applicant); break;
@@ -319,6 +320,11 @@ public sealed class PartyServiceTests
                 case 5: applicant = applicant with { DirectoryScope = new(11, 1, 2) }; break;
                 case 6: Assert.True(service.CleanupCharacter(applicant.CharacterId).Succeeded); break;
                 case 7: Assert.True(service.CleanupCharacter(leader.CharacterId).Succeeded); break;
+                case 8:
+                    Assert.True(service.LeaveParty(leader.CharacterId).Succeeded);
+                    Admit(member, leader);
+                    Assert.True(service.TransferLeadership(member.CharacterId, leader.CharacterId).Succeeded);
+                    break;
             }
             var before = service.FindParty(leader);
             var applicantBefore = service.FindParty(applicant);
@@ -330,8 +336,7 @@ public sealed class PartyServiceTests
     }
 
     [Fact]
-    /// <remarks>Any member may take an application, as in 70 (DisPatcher_ResPeer) and A21's request menu.</remarks>
-    public void Join_application_to_any_member_joins_their_party_and_checks_admission_before_notifying()
+    public void Join_application_to_any_member_goes_only_to_the_leader_and_checks_admission_before_notifying()
     {
         TestGameplay.Run(() =>
         {
@@ -344,8 +349,10 @@ public sealed class PartyServiceTests
 
             var request = service.RequestInvite(applicant, member, Profile(1));
             Assert.True(request.Succeeded, request.Failure.ToString());
-            Assert.Equal(member.CharacterId, request.Notifications.Invitation!.TargetCharacterId);
-            Assert.True(service.AcceptInvite(member, applicant).Succeeded);
+            Assert.Equal(leader.CharacterId, request.Notifications.Invitation!.TargetCharacterId);
+            Assert.Equal(applicant.WireUserId, request.Notifications.Invitation.InviterWireUserId);
+            Assert.Equal(PartyFailureReason.InviteNotFoundOrStale, service.AcceptInvite(member, applicant).Failure);
+            Assert.True(service.AcceptInvite(leader, applicant).Succeeded);
             var joined = service.FindParty(applicant);
             Assert.Equal(service.FindParty(leader).Key, joined.Key);
             Assert.Equal(leader.WireUserId, joined.LeaderWireUserId);
@@ -360,7 +367,7 @@ public sealed class PartyServiceTests
     }
 
     [Fact]
-    public void A_former_leader_still_in_the_party_can_approve_an_application_made_before_the_transfer()
+    public void Leadership_transfer_invalidates_applications_even_if_leadership_returns()
     {
         TestGameplay.Run(() =>
         {
@@ -372,8 +379,16 @@ public sealed class PartyServiceTests
             Assert.True(service.RequestInvite(applicant, leader, Profile(1)).Succeeded);
             Assert.True(service.TransferLeadership(leader.CharacterId, member.CharacterId).Succeeded);
 
-            Assert.True(service.AcceptInvite(leader, applicant).Succeeded);
+            Assert.False(service.AcceptInvite(member, applicant).Succeeded);
+            Assert.False(service.AcceptInvite(leader, applicant).Succeeded);
+            Assert.True(service.TransferLeadership(member.CharacterId, leader.CharacterId).Succeeded);
+            Assert.False(service.AcceptInvite(leader, applicant).Succeeded);
+            Assert.True(service.FindParty(applicant).IsVirtual);
 
+            Assert.True(service.TransferLeadership(leader.CharacterId, member.CharacterId).Succeeded);
+            var retry = service.RequestInvite(applicant, leader, Profile(1));
+            Assert.Equal(member.CharacterId, retry.Notifications.Invitation!.TargetCharacterId);
+            Assert.True(service.AcceptInvite(member, applicant).Succeeded);
             Assert.Equal(member.WireUserId, service.FindParty(applicant).LeaderWireUserId);
             Assert.Equal(3, service.FindParty(applicant).Members.Length);
         });

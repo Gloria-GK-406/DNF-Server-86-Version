@@ -149,20 +149,18 @@ public sealed partial class PartyService(
                 return PartyOperationResult.Reject(domainFailure);
             if (membership.TryGetValue(target.CharacterId, out var targetParty))
             {
-                // The same native peer request also lets an unattached character ask any member of
-                // an existing party; that member's acceptance brings the sender into the party. Any
-                // member, not only the leader: 70 joins the sender to the answering member's party
-                // (DisPatcher_ResPeer 0x81f088e), and A21 offers the request without a leader check.
+                // A21 sends the clicked member. The reply comes from the party leader.
                 if (membership.ContainsKey(inviter.CharacterId))
                     return PartyOperationResult.Reject(PartyFailureReason.TargetAlreadyInParty);
                 var admission = modeRules.ValidateAdmission(targetParty.Settings, targetParty.MemberCount);
                 if (admission != PartyModeRuleFailure.None)
                     return PartyOperationResult.Reject(MapAdmission(admission));
                 ForgetLongExpiredLocked();
-                invitations[(target.CharacterId, inviter.CharacterId)] = new PendingInvite(inviter.CharacterId, target.CharacterId,
+                var leader = targetParty.LeaderCharacterId;
+                invitations[(leader, inviter.CharacterId)] = new PendingInvite(inviter.CharacterId, leader,
                     null, clock.GetUtcNow() + InvitationLifetime, targetParty.Generation);
                 return PartyOperationResult.Success(new PartyNotificationPlan([], Invitation:
-                    new PartyInviteNotification(target.CharacterId, inviter.WireUserId, display)));
+                    new PartyInviteNotification(leader, inviter.WireUserId, display)));
             }
 
             long? inviterPartyGeneration = null;
@@ -299,14 +297,13 @@ public sealed partial class PartyService(
                 : LeaveLocked(characterId);
     }
 
-    /// <param name="leader">The member who received the request and accepts it; not necessarily the party's leader.</param>
     private PartyOperationResult AcceptJoinLocked(PartyCharacterSnapshot leader,
         PartyCharacterSnapshot applicant, PendingInvite invitation)
     {
         if (membership.ContainsKey(applicant.CharacterId))
             return PartyOperationResult.Reject(PartyFailureReason.TargetAlreadyInParty);
         if (!membership.TryGetValue(leader.CharacterId, out var party)
-            || party.Generation != invitation.JoinPartyGeneration)
+            || party.Generation != invitation.JoinPartyGeneration || !party.IsLeader(leader.CharacterId))
             return PartyOperationResult.Reject(PartyFailureReason.PartyGenerationChanged);
         var admission = modeRules.ValidateAdmission(party.Settings, party.MemberCount);
         if (admission != PartyModeRuleFailure.None)
@@ -353,6 +350,8 @@ public sealed partial class PartyService(
             }
 
             var previous = DirectoryScopeOf(party);
+            // Manual handover keeps the wire party ID, even if leadership later returns.
+            ForgetRequestsTo(currentLeaderCharacterId);
             party.TransferLeadership(nextLeaderCharacterId);
             var snapshot = Snapshot(party);
             return PartyOperationResult.Success(new PartyNotificationPlan(
@@ -496,6 +495,7 @@ public sealed partial class PartyService(
                 .Where(value => value is not null)
                 .Select(value => value!.Character.CharacterId)
                 .ToImmutableArray();
+            ForgetRequestsTo(characterId);
             party.PromoteBeforeDeparture(characterId);
         }
 

@@ -76,7 +76,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-party-directory-server-integration-audit.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/组队70差距修正方案-20261108.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/组队与社交功能盘点-20261107.md
-updated: 2026-12-17
+updated: 2026-12-26
 ---
 
 # 组队、匹配与 P2P
@@ -138,7 +138,8 @@ updated: 2026-12-17
 
 - **建队/改设置（`0x000C`）**：无队时创建单人真实队；在队时仅队长可修改设置与队名，先经 `Normalize` 再做 `Validate`。
 - **双向邀请与申请（`0x000A` / `0x000B`）**：
-  - 同一套原生请求支持两个方向：**队员邀请无队玩家**，以及**无队玩家向现有队伍任意成员发起入队申请**（非队长队员也可发起邀请或批准申请，与 70 `DisPatcher_ReqPeer`/`DisPatcher_ResPeer` 对齐，且不会合并两个已有队伍）。
+  - **主动邀请**由任意队员发起，被邀请者本人确认。两个已有队伍不能通过邀请合并。
+  - **申请入队**时，无队玩家可点击任意成员。普通队伍和安图恩小队都只向该队当前队长发送申请，按队长和申请人保存待审批关系。攻坚团长只有兼任目标小队队长时才能审批。换队长后旧申请失效，即使原队长重新接任也须重新申请。批准时复核队长、申请人状态、队伍归属及容量。
   - 待处理请求按 `(Recipient, Sender)` 成对保存，有效期 **30 秒**，避免后发请求静默覆盖先发请求。
   - 请求校验要求双方处于同一频道、同一城镇公共区（`StandingInTown`）且均未处于团本租约；批准时复检队伍代次、容量、双方在线与区域一致性。
   - **拒绝回包**：`0x000A` / `0x000B` 的失败体为 **3 字节**（`00 <reason> <reqType>`，缺第 3 字节会导致客户端越界读取）；`0x000C` / `0x000D` / `0x000E` / `0x0079` 失败体为 2 字节（`00 <reason>`）。成功路径维持无 CMD ACK。

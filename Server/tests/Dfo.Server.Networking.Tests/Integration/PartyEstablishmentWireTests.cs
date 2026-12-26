@@ -466,6 +466,35 @@ public sealed class PartyEstablishmentWireTests
     }
 
     [PvfFact]
+    public async Task Applying_through_a_member_delivers_the_request_only_to_the_leader()
+    {
+        using var timeout = new CancellationTokenSource(CharacterizationCollection.Budget);
+        var ct = timeout.Token;
+        await using var server = await CharacterizationHost.StartAsync(null, ct);
+        var (leader, member) = await TwoPlayersInTownAsync(server, ct);
+        using var first = leader;
+        using var second = member;
+        using var applicant = await server.EnterWorldAsync("applicant", "applicant-player", "Applicant", ct);
+        await applicant.MoveToSharedAreaAsync(ct);
+        await FormPartyAsync(leader, member, ct);
+
+        var leaderStart = leader.Frames.Count();
+        var memberStart = member.Frames.Count();
+        await applicant.SendAsync(0x000A, [.. U16(member.WireUserId), 0, 64, 0, 0, 0], ct);
+        await FenceAllAsync(ct, applicant, leader, member);
+        var request = Assert.Single(leader.Frames.Skip(leaderStart), frame => frame.Is(0, 0x0007));
+        Assert.Equal(applicant.WireUserId, BinaryPrimitives.ReadUInt16LittleEndian(request.Body));
+        Assert.Equal(0, request.Body[2]);
+        Assert.DoesNotContain(member.Frames.Skip(memberStart), frame => frame.Is(0, 0x0007));
+
+        await leader.SendAsync(0x000B, [.. U16(applicant.WireUserId), 0, 0, 0, 0, 0], ct);
+        await FenceAllAsync(ct, leader, applicant, member);
+        var accepted = Assert.Single(applicant.Frames, frame => frame.Is(0, 0x0008));
+        Assert.Equal(leader.WireUserId, BinaryPrimitives.ReadUInt16LittleEndian(accepted.Body));
+        Assert.Contains(member.Frames.Skip(memberStart), frame => frame.Is(0, 0x0009));
+    }
+
+    [PvfFact]
     public async Task Peer_types_outside_party_do_not_create_an_invitation_and_realtime_is_requester_only()
     {
         using var timeout = new CancellationTokenSource(CharacterizationCollection.Budget);
