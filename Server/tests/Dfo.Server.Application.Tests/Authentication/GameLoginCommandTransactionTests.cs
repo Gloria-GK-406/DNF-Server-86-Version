@@ -215,6 +215,9 @@ public sealed class GameLoginCommandTransactionTests
 
         public bool Available { get; private set; } = true;
 
+        public ValueTask<AuthenticationStatus> ChangePasswordAsync(
+            PreparedPasswordChange change, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public ValueTask<RegistrationResult> RegisterAsync(
             PreparedRegistration registration,
             CancellationToken cancellationToken) =>

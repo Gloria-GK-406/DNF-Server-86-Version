@@ -29,6 +29,9 @@ internal sealed class AuthenticationRuleService(FrozenSet<int> allowedAccountIds
     public IReadOnlyDictionary<string, string> Validate(string loginId, string password, bool registration) =>
         AuthenticationInputRules.Validate(loginId, password, registration);
 
+    public IReadOnlyDictionary<string, string> ValidatePasswordChange(string loginId, string oldPassword, string newPassword) =>
+        AuthenticationInputRules.ValidatePasswordChange(loginId, oldPassword, newPassword);
+
     private static InvalidOperationException InvalidConfiguration() =>
         new("Legacy MD5 migration requires a list of distinct positive AccountIds.");
 }

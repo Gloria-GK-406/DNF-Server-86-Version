@@ -22,18 +22,29 @@ internal sealed class AuthenticationDomainService(
         return accountId.HasValue ? new(AuthenticationStatus.Success, registration.LoginId) : new(AuthenticationStatus.AccountExists);
     }
 
-    public async ValueTask<AuthenticationResult> AuthenticateAndIssueTicketAsync(VerifiedLogin login, CancellationToken cancellationToken)
+    private async ValueTask<bool> ApplyVerifiedCredentialAsync(
+        string loginId, AccountId accountId, string verifiedRecord, string? replacement, CancellationToken cancellationToken)
     {
         await persistence.AcquireWriteIntentAsync(cancellationToken);
-        var account = await persistence.FindAsync(login.LoginId, cancellationToken);
-        if (account is null || account.AccountId != login.AccountId || account.PasswordHash != login.VerifiedRecord)
-            return new(AuthenticationStatus.CredentialChanged);
-        if (login.ReplacementRecord is { } replacement
-            && !await persistence.TryReplaceCredentialAsync(account.AccountId, login.VerifiedRecord, replacement, cancellationToken))
+        var account = await persistence.FindAsync(loginId, cancellationToken);
+        if (account is null || account.AccountId != accountId || account.PasswordHash != verifiedRecord)
+            return false;
+        return replacement is null
+            || await persistence.TryReplaceCredentialAsync(accountId, verifiedRecord, replacement, cancellationToken);
+    }
+
+    public async ValueTask<AuthenticationStatus> ChangePasswordAsync(PreparedPasswordChange change, CancellationToken cancellationToken) =>
+        await ApplyVerifiedCredentialAsync(change.LoginId, change.AccountId, change.VerifiedRecord, change.NewRecord, cancellationToken)
+            ? AuthenticationStatus.Success
+            : AuthenticationStatus.InvalidCredentials;
+
+    public async ValueTask<AuthenticationResult> AuthenticateAndIssueTicketAsync(VerifiedLogin login, CancellationToken cancellationToken)
+    {
+        if (!await ApplyVerifiedCredentialAsync(login.LoginId, login.AccountId, login.VerifiedRecord, login.ReplacementRecord, cancellationToken))
             return new(AuthenticationStatus.CredentialChanged);
         var now = clock.GetUtcNow();
         var expiresAt = now.AddSeconds(sessionOptions.InitialLifetimeSeconds);
-        var session = sessions.Issue(account.AccountId, now, expiresAt);
+        var session = sessions.Issue(login.AccountId, now, expiresAt);
         return new(AuthenticationStatus.Success, session.MId, session.Ticket, session.ExpiresAtUtc);
     }
 

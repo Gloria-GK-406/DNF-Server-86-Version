@@ -4,7 +4,7 @@
 
 ## 端点
 
-三个端点只挂在 LauncherAuth 监听面（`LauncherAuth:ListenUrl`），需要 `LauncherAuth:Enabled=true`。从 GmWeb 端口用正确的方法访问返回 404，不认证、不计数。
+所有端点只挂在 LauncherAuth 监听面（`LauncherAuth:ListenUrl`），需要 `LauncherAuth:Enabled=true`。从 GmWeb 端口用正确的方法访问返回 404，不认证、不计数。
 
 方法不匹配（如 `GET …/login`、`POST …/status`）时一律返回 405 并带 `Allow` 头，不认证、不计数。这一行为不受 token 配置和监听端口的影响：未配置 token 时、在 GmWeb 端口上，用错误的方法访问 gate 路径同样返回 405。
 
@@ -13,13 +13,15 @@
 | `GET /api/gate/v1/status` | 网关轮询服务端状态、比对 PVF；单机启动器取频道地址等 | HTTP 与游戏服务都就绪，且能取到 PVF 摘要 |
 | `POST /api/gate/v1/register` | 注册账号 | HTTP 就绪 |
 | `POST /api/gate/v1/login` | 登录，签发游戏票据 | HTTP 与游戏服务都就绪 |
+| `POST /api/gate/v1/password` | 使用旧密码修改密码，不签发票据 | HTTP 与游戏服务都就绪 |
 
-register/login 的请求体为 JSON `{loginId, password}`（不超过 8192 字节）。响应：
+三个 POST 端点均接收 JSON，请求体上限为 8192 字节（含分块传输）。register/login 的请求体为 `{loginId, password}`，password 的请求体为 `{loginId, oldPassword, newPassword}`。
 
 | 端点 | 成功 | 失败 |
 |---|---|---|
 | register | 201 `{loginId}` | 400 `invalid_request`（可带 `fieldErrors`）、409 `account_exists` |
 | login | 200 `{mId, ticket, expiresAtUtc, channel}` | 400 `invalid_request`、401 `invalid_credentials` |
+| password | 204，无响应体 | 400 `invalid_request`（字段错误带 `fieldErrors`）、401 `invalid_credentials` |
 
 错误响应体统一为 `{code, message}`，部分 400 另带 `fieldErrors`。未就绪返回 503 `service_unavailable`。
 
@@ -27,18 +29,25 @@ register/login 的请求体为 JSON `{loginId, password}`（不超过 8192 字�
 
 原启动器接口（路径前缀 `…/launcher/v1`，含 bootstrap、register、login）已删除，访问返回 404。一键启动包与旧版启动器不再能登录，需改用单机启动器并配置 token。
 
+## 修改密码
+
+- 三个字段均为必填字符串。`loginId` 沿用账号规则，`oldPassword` 沿用登录规则（1 到 128 个 Unicode 标量值），`newPassword` 沿用注册规则（8 到 128 个 Unicode 标量值，不能含 NUL）。确认新密码由调用方比对。缺失或不合规的字段按原字段名出现在 `fieldErrors` 中，例如 `{"code":"invalid_request","message":"请求字段无效。","fieldErrors":{"newPassword":"密码须为 8 至 128 个有效字符且不得含 NUL。"}}`。
+- 账号不存在时执行占位校验，和旧密码错误均返回 401 `{"code":"invalid_credentials","message":"账号或密码错误。"}`。校验后若账号或凭据已发生变化，同样返回该错误，不覆盖并发写入。
+- 成功时只更新密码哈希。204 后可立即使用新密码登录，若新旧密码不同，旧密码立即失效。与注册相同，204 不承诺断电持久性。改密本身不签发或撤销游戏票据，不断开在线连接，不重置玩家后台会话。随后登录仍按既有登录策略处理。
+- 该端点需要旧密码，不提供忘记密码找回或 GM 重置功能。
+
 ## 认证
 
 请求头 `Authorization: Bearer <token>`。scheme 不区分大小写，scheme 与 token 之间可有一个或多个空格；token 部分原样比较；HTTP 服务器会去掉头值首尾的空白。
 
 | 情况 | 响应 |
 |---|---|
-| 服务端未配置 token | 三个端点用正确的方法访问都返回 404 `not_found`，不读请求体，不计数 |
+| 服务端未配置 token | 所有端点用正确的方法访问都返回 404 `not_found`，不读请求体，不计数 |
 | token 正确 | 进入端点；不受限流影响 |
 | token 缺失、错误或用了其他认证方式 | 401 `unauthorized`，带 `WWW-Authenticate: Bearer` |
 | 同上，且来源 IP 已被限流 | 429 `too_many_requests` |
 
-login 的 401 有两种 `code`：`unauthorized` 表示 token 错误，`invalid_credentials` 表示账号或密码错误。网关原样转发服务端响应，启动器据此区分提示。
+login 和 password 的 401 有两种 `code`：`unauthorized` 表示 token 错误，`invalid_credentials` 表示账号或密码错误。网关应原样转发服务端响应，启动器据此区分提示。
 
 ## 配置
 
@@ -110,7 +119,7 @@ GmWeb 只监听本机地址时，推导出的 `admin` 对网关无用，需在 `
 
 ## 客户端 IP
 
-token 正确的请求带可解析的 `X-Forwarded-For` 时，取最后一个逗号分隔项作为客户端 IP，否则取 TCP 对端地址。客户端 IP 目前只写入 register/login 日志。token 错误的请求中的 `X-Forwarded-For` 不写日志、不参与限流。
+token 正确的请求带可解析的 `X-Forwarded-For` 时，取最后一个逗号分隔项作为客户端 IP，否则取 TCP 对端地址。客户端 IP 目前只写入 register/login/password 日志。token 错误的请求中的 `X-Forwarded-For` 不写日志、不参与限流。
 
 ## 端口暴露
 
@@ -118,7 +127,7 @@ token 正确的请求带可解析的 `X-Forwarded-For` 时，取最后一个逗�
 
 ## HTTPS
 
-服务端不按传输方式限制 register/login：token 正确的请求经明文 HTTP 访问也会处理。跨公网部署必须由运维在 LauncherAuth 监听端口上配置 HTTPS，否则口令和 token 以明文传输。
+服务端不按传输方式限制 register/login/password：token 正确的请求经明文 HTTP 访问也会处理。跨公网部署必须由运维在 LauncherAuth 监听端口上配置 HTTPS，否则口令和 token 以明文传输。
 
 - 启用 HTTPS：把 `LauncherAuth:ListenUrl` 写成 `https://` 地址，并配置 Kestrel 证书（ASP.NET Core 标准键 `Kestrel:Certificates:Default:Path`、`:Password`，与其他配置同一管线）；或者把服务端放在反向代理之后，由代理终止 TLS。
 - 放在反向代理之后时，限流按代理的 IP 计数；`X-Forwarded-For` 的最后一项是代理追加的地址，日志中的客户端 IP 因此是代理所见的上一跳。
@@ -133,9 +142,16 @@ token 正确的请求带可解析的 `X-Forwarded-For` 时，取最后一个逗�
 
 ## 联调用户测试顺序
 
-1. 按服务端流程，用当前主干数据库准备测试服务，并配置 `LauncherAuth__GateToken`。
+1. 准备隔离测试服务、临时数据库和合成账号，并配置 `LauncherAuth__GateToken`。
 2. 网关后台绑定服务端：先填错误的 token，应提示 token 错误；再填正确的 token，状态应为"健康"，PVF 一致。
 3. 联网版启动器经网关注册新账号、登录、启动游戏，应进入选人界面。退出后重新登录。
 4. 单机启动器在 `Launcher.ini` 中配置地址和 token，用已有账号登录并进入游戏。
 5. 把单机启动器的 token 改错，应提示 token 错误，而不是账号或密码错误。
 6. 回归：GM 后台登录，并查看服务端信息页。
+
+### 改密联调（待[启动器与网关 #1](https://github.com/Gloria-GK-406/DNF-JP-86-Launcher/issues/1) 接入）
+
+1. 通过网关注册合成账号并记住密码。确认网关将 `POST /api/launcher/v2/password` 转发至 `POST /api/gate/v1/password`，附上 Gate token 和 `X-Forwarded-For`，保留状态码与错误体。日志中不得记录请求体、密码或 token。
+2. 分别使用错误旧密码、不存在的账号，应得到相同的 401 `invalid_credentials`。新密码过短应返回 400 且标出 `newPassword`，原密码仍能登录。
+3. 使用正确旧密码和不同的合规新密码，确认返回 204，立即用旧密码登录应为 401，新密码应为 200。重开启动器，确认记住的密码已更新或清除。
+4. 在隔离环境验证 token 错误（401 `unauthorized`）和服务未就绪（503 `service_unavailable`）的提示与旧密码错误有别。维护或无法连通时，网关按登录的处理方式提示。

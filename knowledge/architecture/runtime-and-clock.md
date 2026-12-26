@@ -62,7 +62,7 @@ Dfo.Server.Host（Content Root = 可执行程序目录，与 shell 工作目录�
 ```
 
 - **配置加载覆盖顺序**：`appsettings.json` → `appsettings.{Environment}.json` → 环境变量（双下划线 `__`）→ 命令行 → `experience.json`（平衡配置最后覆盖）。监听开关与地址仅在启动时读取，修改需重启。
-- **开关组合**：`LauncherAuth:Enabled` 与 `GmWeb:Enabled` 任一开启才启动共同 Kestrel，二者监听独立端口、路由不跨端口。`Networking:UdpDiscoveryEnabled` 仅在游戏网络开启时生效；HTTP 开而游戏关时，gate 注册可用，status/login 返回 `503 service_unavailable`。
+- **开关组合**：`LauncherAuth:Enabled` 与 `GmWeb:Enabled` 任一开启才启动共同 Kestrel，二者监听独立端口、路由不跨端口。`Networking:UdpDiscoveryEnabled` 仅在游戏网络开启时生效；HTTP 开而游戏关时，gate 注册可用，status/login/password 返回 `503 service_unavailable`。
 - **启动顺序**：
   1. 构建容器并校验配置（`ValidateOnBuild` / `ValidateScopes`）；
   2. `GameServer` 在 `IHostedLifecycleService.StartingAsync` 记录非敏感启动摘要，执行下述 PVF 初始化与预热。

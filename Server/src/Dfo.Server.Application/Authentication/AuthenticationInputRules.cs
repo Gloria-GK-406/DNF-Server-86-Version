@@ -7,13 +7,32 @@ internal static class AuthenticationInputRules
 {
     public static IReadOnlyDictionary<string, string> Validate(string loginId, string password, bool registration)
     {
+        var errors = ValidateLoginId(loginId);
+        ValidatePassword(errors, "password", password, registration);
+        return errors;
+    }
+
+    public static IReadOnlyDictionary<string, string> ValidatePasswordChange(string loginId, string oldPassword, string newPassword)
+    {
+        var errors = ValidateLoginId(loginId);
+        ValidatePassword(errors, "oldPassword", oldPassword, registration: false);
+        ValidatePassword(errors, "newPassword", newPassword, registration: true);
+        return errors;
+    }
+
+    private static Dictionary<string, string> ValidateLoginId(string loginId)
+    {
         var errors = new Dictionary<string, string>();
         if (!ValidLoginId(loginId))
             errors["loginId"] = "账号须为 1 至 256 个 ASCII 字符，不得含问号、控制字符或首尾空白。";
+        return errors;
+    }
+
+    private static void ValidatePassword(Dictionary<string, string> errors, string field, string password, bool registration)
+    {
         var count = ScalarCount(password);
         if (count < (registration ? 8 : 1) || count > 128 || (registration && password.Contains('\0')))
-            errors["password"] = registration ? "密码须为 8 至 128 个有效字符且不得含 NUL。" : "密码须为 1 至 128 个有效字符。";
-        return errors;
+            errors[field] = registration ? "密码须为 8 至 128 个有效字符且不得含 NUL。" : "密码须为 1 至 128 个有效字符。";
     }
 
     /// <summary>The account naming rule on its own; the player portal uses it to decide what a refused login may record.</summary>

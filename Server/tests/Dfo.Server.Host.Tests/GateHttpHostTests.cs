@@ -116,6 +116,8 @@ public sealed class GateHttpHostTests
             Assert.Contains(HttpMethod.Post.Method, wrongMethod.Content.Headers.Allow);
         }
 
+        using (var password = await gate.Host.Client.SendAsync(PostCredentials(GateProbe.Password, token)))
+            Assert.Equal(HttpStatusCode.NotFound, password.StatusCode);
         using (var rightMethod = await gate.Host.Client.SendAsync(PostCredentials(Login, token)))
             Assert.Equal(HttpStatusCode.NotFound, rightMethod.StatusCode);
     }
@@ -155,7 +157,7 @@ public sealed class GateHttpHostTests
         {
             using (var status = await gate.Launcher.SendAsync(Get(Status, bearer)))
                 Assert.Equal(HttpStatusCode.NotFound, status.StatusCode);
-            foreach (var path in new[] { "/api/gate/v1/register", "/api/gate/v1/login" })
+            foreach (var path in new[] { GateProbe.Register, GateProbe.Login, GateProbe.Password })
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, path)
                 {

@@ -62,13 +62,13 @@ updated: 2026-12-13
 
 ## 三、HTTP 运维接口：Gate API 与 GM Web / 玩家自助后台
 
-[Gate 接口手册](../../Document/GateApi.md)列出请求、响应和错误码。注册要求 HTTP 就绪，登录还要求游戏服务就绪，状态查询另需 PVF 摘要。未就绪返回 503。方法错误优先返回 405 和 `Allow`，即使在 GM 端口或未配置令牌时也一样。方法正确但误投 GM 端口返回 404，两种情况均不认证、不计数。
+[Gate 接口手册](../../Document/GateApi.md)列出请求、响应和错误码。注册要求 HTTP 就绪，登录和改密还要求游戏服务就绪，状态查询另需 PVF 摘要。未就绪返回 503。方法错误优先返回 405 和 `Allow`，即使在 GM 端口或未配置令牌时也一样。方法正确但误投 GM 端口返回 404，两种情况均不认证、不计数。
 
 三类监听面物理隔离，路由互不跨端口，默认开关均为 `false`：
 
 | 监听面 | 开关与配置 | 路径与认证 | 核心运维要点 |
 |---|---|---|---|
-| **LauncherAuth（Gate）** | `LauncherAuth:Enabled` / `ListenUrl` | `/api/gate/v1/{status,register,login}`；`Authorization: Bearer <GateToken>` | `GateToken` 须 ≥32 可打印非空白 ASCII（仅放部署配置/环境变量，禁止入库或打包）；方法正确但未配置时返回 404；按 TCP 对端 IP 限流（默认 10 次/900 秒返回 429）；公网必须配 HTTPS 或反代 TLS |
+| **LauncherAuth（Gate）** | `LauncherAuth:Enabled` / `ListenUrl` | `/api/gate/v1/{status,register,login,password}`；`Authorization: Bearer <GateToken>` | `GateToken` 须 ≥32 可打印非空白 ASCII（仅放部署配置/环境变量，禁止入库或打包）；方法正确但未配置时返回 404；按 TCP 对端 IP 限流（默认 10 次/900 秒返回 429）；公网必须配 HTTPS 或反代 TLS |
 | **GmWeb（管理 + 玩家后台）** | `GmWeb:Enabled` / `ListenUrl`（默认本机 18081） | `/api/gm/v1/*`（`Dfo.Gm.Session`）、`/api/player/v1/*`（`Dfo.Player.Session`）、`/gm/*` | 首次启动通过环境变量 `GmWeb__Bootstrap__LoginName`/`Password` 初始化管理员（12–256 字符）；所有写操作校验 `X-GM-CSRF` 与同源；反代部署必须配置 `GmWeb:TrustedProxies` 单 IP 列表，避免玩家登录限流互相锁死；玩家每账号执行器在途上限 2 个请求 |
 | **Game / Channel（TCP）** | `Networking:Enabled` | Channel 7001 + Game 端口（脚本目录默认 10000+ID）+ 可选 UDP 12311/12312 | `PVF_ARCHIVE_PATH` 指定 `Script.pvf`，`Database__Path` 指定 SQLite 路径 |
 

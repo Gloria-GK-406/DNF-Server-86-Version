@@ -17,5 +17,5 @@ public enum HttpRouteOperation
     PlayerPortalSettings, PlayerPortalSettingsChange, PlayerPortalSessions, PlayerPortalKick, PlayerPortalKickAll,
     PlayerLogin, PlayerLogout, PlayerMe,
     PlayerGrantCera, PlayerOperations,
-    PlayerSendMail
+    PlayerSendMail, ChangePassword
 }

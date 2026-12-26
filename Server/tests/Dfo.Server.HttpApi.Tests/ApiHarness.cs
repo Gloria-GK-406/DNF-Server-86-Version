@@ -205,6 +205,11 @@ internal sealed class StubCredentialReader : ILauncherCredentialReader
         return ValueTask.FromResult(new RegistrationPreparation(new PreparedRegistration(loginId, "stub-record")));
     }
 
+    public ValueTask<PasswordChangePreparation> PreparePasswordChangeAsync(
+        string loginId, string oldPassword, string newPassword, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(new PasswordChangePreparation(AuthenticationStatus.Success,
+            new PreparedPasswordChange(loginId, new AccountId(1), "stub-record", "new-record")));
+
     public ValueTask<LoginVerification> VerifyLoginAsync(
         string loginId,
         string password,
@@ -251,6 +256,9 @@ internal sealed class StubArchiveIdentity : IContentArchiveIdentity
 
 internal sealed class StubAuthenticationService : IAuthenticationDomainService
 {
+    public ValueTask<AuthenticationStatus> ChangePasswordAsync(
+        PreparedPasswordChange change, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     public ValueTask<RegistrationResult> RegisterAsync(
         PreparedRegistration registration,
         CancellationToken cancellationToken) => throw new NotSupportedException();

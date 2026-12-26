@@ -15,6 +15,7 @@ internal static class GateRoutes
     public const string Prefix = "/api/gate/v1";
     public const string Status = "/status";
     public const string Register = "/register";
+    public const string Password = "/password";
     public const string Login = "/login";
 }
 

@@ -10,6 +10,7 @@ using Dfo.Server.Data.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
 
 namespace Dfo.Server.HttpApi;
@@ -51,9 +52,11 @@ public static class HttpApiApplicationExtensions
         var gate = endpoints.MapGroup(GateRoutes.Prefix).WithMetadata(GateEndpointMetadata.Instance);
         gate.MapGet(GateRoutes.Status, GateEndpoints.StatusAsync)
             .WithMetadata(new OutsideGameplay("不碰玩法状态的 HTTP 路由：配置、档案摘要与就绪标志"));
-        // Hashing runs off the executor first (RQ-007), so these two enqueue their CMD themselves.
+        // Hashing runs off the executor first (RQ-007), so credential routes enqueue their CMD themselves.
         gate.MapPost(GateRoutes.Register, RegisterAsync)
             .WithMetadata(new EnqueuesItself(GameplayCallSource.Http, HttpRouteOperation.Register));
+        gate.MapPost(GateRoutes.Password, ChangePasswordAsync)
+            .WithMetadata(new EnqueuesItself(GameplayCallSource.Http, HttpRouteOperation.ChangePassword));
         gate.MapPost(GateRoutes.Login, LoginAsync)
             .WithMetadata(new EnqueuesItself(GameplayCallSource.Http, HttpRouteOperation.Login));
     }
@@ -116,6 +119,40 @@ public static class HttpApiApplicationExtensions
         };
     }
 
+    private static async Task<IResult> ChangePasswordAsync(
+        HttpContext context,
+        HttpApiReadiness readiness,
+        ILauncherCredentialReader credentials,
+        IGameServerReadiness game,
+        ILoggerFactory loggers)
+    {
+        GateEndpoints.LogCaller(context, loggers, "password");
+        if (!readiness.IsReady || !game.IsReady) return Unavailable();
+
+        var request = await ReadCredentialBodyAsync<PasswordChangeRequest>(context).ConfigureAwait(false);
+        if (request is null)
+            return ApiResponses.Error(StatusCodes.Status400BadRequest, "invalid_request", "请求字段无效。");
+
+        var prepared = await credentials.PreparePasswordChangeAsync(
+            request.LoginId ?? "", request.OldPassword ?? "", request.NewPassword ?? "", context.RequestAborted).ConfigureAwait(false);
+        if (prepared.Status == AuthenticationStatus.InvalidRequest)
+            return ApiResponses.Error(StatusCodes.Status400BadRequest, "invalid_request", "请求字段无效。", prepared.FieldErrors);
+        if (prepared.Change is not { } change) return InvalidCredentials();
+
+        var reply = await HttpGameplay.RunAsync(context, GameplayCallSource.Http,
+            new ChangePasswordCommand(change)).ConfigureAwait(false);
+        if (reply.Error is { } failure) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        return reply.Value switch
+        {
+            AuthenticationStatus.Success => Results.NoContent(),
+            AuthenticationStatus.InvalidCredentials => InvalidCredentials(),
+            _ => throw new InvalidOperationException("The password change command returned an unsupported status."),
+        };
+    }
+
+    private static IResult InvalidCredentials() =>
+        ApiResponses.Error(StatusCodes.Status401Unauthorized, "invalid_credentials", "账号或密码错误。");
+
     private static async Task<IResult> LoginAsync(
         HttpContext context,
         HttpApiReadiness readiness,
@@ -150,10 +187,7 @@ public static class HttpApiApplicationExtensions
                 "invalid_request",
                 "请求字段无效。",
                 result.FieldErrors),
-            AuthenticationStatus.InvalidCredentials => ApiResponses.Error(
-                StatusCodes.Status401Unauthorized,
-                "invalid_credentials",
-                "账号或密码错误。"),
+            AuthenticationStatus.InvalidCredentials => InvalidCredentials(),
             _ => throw new InvalidOperationException(
                 "The authentication command returned an unsupported status."),
         };
@@ -188,17 +222,26 @@ public static class HttpApiApplicationExtensions
     private static async ValueTask<LauncherCredentialsRequest?> ReadCredentialsAsync(
         HttpContext context)
     {
-        if (!context.Request.HasJsonContentType()
-            || context.Request.ContentLength is > 8192)
+        var request = await ReadCredentialBodyAsync<LauncherCredentialsRequest>(context).ConfigureAwait(false);
+        return request is { LoginId: not null, Password: not null } ? request : null;
+    }
+
+    private static async ValueTask<T?> ReadCredentialBodyAsync<T>(HttpContext context) where T : class
+    {
+        const int limit = 8192;
+        if (!context.Request.HasJsonContentType() || context.Request.ContentLength is > limit)
         {
             return null;
         }
 
         try
         {
-            var request = await context.Request.ReadFromJsonAsync<LauncherCredentialsRequest>(
+            // Chunked requests carry no Content-Length. Enforce the same ceiling while Kestrel reads them.
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size
+                && (size.MaxRequestBodySize is null or > limit))
+                size.MaxRequestBodySize = limit;
+            return await context.Request.ReadFromJsonAsync<T>(
                 cancellationToken: context.RequestAborted).ConfigureAwait(false);
-            return request is { LoginId: not null, Password: not null } ? request : null;
         }
         catch (Exception exception) when (
             exception is JsonException or BadHttpRequestException or NotSupportedException)
@@ -266,6 +309,10 @@ internal static class ApiResponses
     }
 }
 
+internal sealed record PasswordChangeRequest(string? LoginId, string? OldPassword, string? NewPassword)
+{
+    public override string ToString() => "PasswordChangeRequest { }";
+}
 internal sealed record LauncherCredentialsRequest(string? LoginId, string? Password);
 internal sealed record RegistrationResponse(string LoginId);
 internal sealed record LoginResponse(

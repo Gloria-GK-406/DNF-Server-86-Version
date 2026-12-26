@@ -246,6 +246,7 @@ internal sealed record LauncherHost(string Directory, Uri Url, Dictionary<string
         return new(directory, url, new()
         {
             ["Networking:Enabled"] = "true",
+            ["Networking:TcpBindAddress"] = "127.0.0.1",
             ["Networking:UdpDiscoveryEnabled"] = "false",
             ["Networking:ChannelPort"] = channel.ToString(),
             ["Networking:GamePorts:0"] = game.ToString(),
