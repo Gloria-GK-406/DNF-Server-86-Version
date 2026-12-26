@@ -17,8 +17,9 @@ public sealed record RecipePlan(ImmutableArray<RecipeAmount> Required, Immutable
     /// <summary>Category and difficulty declared by a new-equipment drawing, independent of character level.</summary>
     public ItemMakingRequirement? ItemMaking { get; init; }
 
-    /// <summary>Probabilistic recipes (<c>[success rate]</c>); null for ordinary recipes, which always succeed.</summary>
+    /// <summary>Probabilistic recipes (<c>[success rate]</c>). Null for deterministic recipes.</summary>
     public RecipeChance? Chance { get; init; }
+    public RecipeEquipmentChange? EquipmentChange { get; init; }
 
     /// <summary><c>[broadcast type]</c> is set: a successful craft is told to the whole server.</summary>
     public bool Broadcast { get; init; }
@@ -33,10 +34,14 @@ public sealed record RecipePlan(ImmutableArray<RecipeAmount> Required, Immutable
 /// <param name="MaintainAbility"><c>[maintain ability] normal</c>: an equipment input passes its upgrades to the product.</param>
 public sealed record RecipeChance(int SuccessPerTenThousand, ImmutableArray<RecipeAmount> FailOutputs, bool MaintainAbility);
 
-/// <summary>
-/// A probabilistic recipe that upgrades one equipment piece into another template (requiem → liberated drawings):
-/// the piece is an input, changes template in place on success and is handed back unchanged on failure.
-/// </summary>
+/// <summary>Deterministic equipment conversion. Null tables mean [maintain ability] normal.</summary>
+public sealed record RecipeEquipmentChange(RecipeAdjustmentTables? Tables, bool RemovesForging,
+    string? MakingCategory, int MakingLevel);
+
+/// <summary>32 rows indexed by the original upgrade level, each with 32 output weights per million.</summary>
+public sealed record RecipeAdjustmentTables(bool Second, ImmutableArray<int> Reinforcement, ImmutableArray<int> Amplification);
+
+/// <summary>One equipment input changes template in place on success and stays untouched on failure.</summary>
 /// <param name="FailGrants">The fail outputs other than the returned piece.</param>
 public sealed record RecipeEquipmentUpgrade(int SourceItemId, int OutputItemId, bool OutputSealed, ushort? OutputMaxDurability,
     ushort? SourceMaxDurability, int SuccessPerTenThousand, ImmutableArray<RecipeAmount> FailGrants);
@@ -54,7 +59,7 @@ public interface IRecipeContentSource
 public interface IRecipeCraftRuleService
 {
     ValueTask<RecipePlan> GetResultAsync(int drawingId, CancellationToken cancellationToken);
-    /// <summary>The equipment-upgrade reading of a probabilistic plan; throws when the plan is not one this server supports.</summary>
+    /// <summary>Resolves the unique equipment pair and checks the template constraints of this upgrade.</summary>
     ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken cancellationToken);
     /// <summary>Whether this piece may be the equipment input; <see cref="OpeningRejection.None"/> when it may.</summary>
     OpeningRejection AdmitUpgradeInput(RecipeEquipmentUpgrade upgrade, ItemSnapshot piece);

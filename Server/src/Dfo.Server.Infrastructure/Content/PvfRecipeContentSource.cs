@@ -9,7 +9,7 @@ using System.Collections.Immutable;
 
 namespace Dfo.Server.Infrastructure.Content;
 
-internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRecipeContentSource, Dfo.Server.Abstractions.Content.IContentWarmup
+internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider) : IRecipeContentSource, Dfo.Server.Abstractions.Content.IContentWarmup
 {
     private static class Fields
     {
@@ -77,6 +77,11 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
         if (type is null || type.Values.Count != 2 || !type.Values[0].IsString
             || archive.ResolveString(type.Values[0].Value) != "[recipe]"
             || type.Values[1].Kind != PvfTokenKind.Int32 || type.Values[1].Value is not (0 or 1)) return null;
+        if (type.Values[1].Value == 1 && !sections.Any(s => s.Name == Fields.SuccessRateField.Name)
+            && (IsLegacyArmorDrawing(id) || sections.Any(s => s.Name is MaintainAbilityField or "[use 2nd upgrade table]"
+                || s.Name == Fields.InputItemField.Name && s.Values.Where((_, index) => index % 2 == 0)
+                    .Any(t => !paths.ContainsKey(t.Value)))))
+            return ReadEquipmentChange(id, archive, sections, paths, Rows(Fields.InputItemField.Name), Rows(Fields.OutputItemField.Name));
         // Professional and conditional recipes require their own semantics; never silently grant success.
         if (sections.Any(s => s.Name == Fields.FailureItemField.Name || s.Name == Fields.FailItemField.Name
             || s.Name == "[expertjob only]"

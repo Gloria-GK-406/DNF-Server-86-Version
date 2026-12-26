@@ -57,8 +57,8 @@ public sealed class PvfRecipeContentSourceTests
         Assert.True((await recipes.GetAsync(7089, default))?.SingleAttempt);
         Assert.Equal(9, (await recipes.GetAsync(9405, default))?.DisjointerLevel);
         Assert.Null(plain.ItemMaking);
-        foreach (var id in new[] { 2652000, 10002594, 10002152, 2600054, 5800, 10006448, 5001, 5200,
-            10093316, 10096050, 2647000, 2654516, 2655005, 5384, 5385 })
+        foreach (var id in new[] { 2651300, 10002594, 10002152, 2600054, 5800, 10003594, 5001, 5200,
+            2654516, 2655005, 5384, 5385 })
             Assert.Null(await recipes.GetAsync(id, default));
     }
 
@@ -107,7 +107,7 @@ public sealed class PvfRecipeContentSourceTests
             var sections = PvfDocument.TryOpen(archive, "stackable/" + path, PvfPreamble.Ignore)?.Sections;
             if (sections is null || !sections.Any(s => s.Name == "[minimum itemmaking level]")) continue;
             var plan = await recipes.GetAsync(id, default);
-            if (plan is null)
+            if (plan is null || plan.EquipmentChange is not null)
             {
                 Assert.DoesNotContain(id, drops);
                 continue;

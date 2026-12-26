@@ -24,7 +24,10 @@ internal sealed class RecipeCraftRuleService(IRecipeContentSource content, IEqui
     /// </remarks>
     public async ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken ct)
     {
-        if (plan.Chance is not { MaintainAbility: true } chance) throw Unsupported("Not an equipment upgrade recipe.");
+        var chance = plan.Chance;
+        if (plan.EquipmentChange is null && chance is not { MaintainAbility: true }
+            || plan.EquipmentChange is not null && chance is not null)
+            throw Unsupported("Not an equipment upgrade recipe.");
         var pieces = new List<RecipeAmount>();
         foreach (var input in plan.Required)
             if (await equipment.GetEquipmentAsync(input.ItemId, ct).ConfigureAwait(false) is not null) pieces.Add(input);
@@ -32,8 +35,11 @@ internal sealed class RecipeCraftRuleService(IRecipeContentSource content, IEqui
             throw Unsupported("An upgrade recipe needs one equipment input and one product.");
         var from = await equipment.GetEquipmentAsync(source.ItemId, ct).ConfigureAwait(false);
         var to = await equipment.GetEquipmentAsync(product.ItemId, ct).ConfigureAwait(false);
-        var returned = chance.FailOutputs.Where(x => x.ItemId == source.ItemId).ToArray();
-        if (from is null || to is null || returned is not [{ Count: 1 }])
+        if (from is null || to is null || source.ItemId == product.ItemId)
+            throw Unsupported("Missing or identical equipment templates.");
+        if (plan.EquipmentChange is { } change)
+            return RecipeEquipmentConversion.Resolve(change, source.ItemId, from, product.ItemId, to);
+        if (chance is null || chance.FailOutputs.Where(x => x.ItemId == source.ItemId).ToArray() is not [{ Count: 1 }])
             throw Unsupported("An upgrade recipe must hand its equipment back on failure.");
         return new(source.ItemId, product.ItemId, to.AttachType == "sealing", to.MaxDurability, from.MaxDurability,
             chance.SuccessPerTenThousand, chance.FailOutputs.Where(x => x.ItemId != source.ItemId).ToImmutableArray());
@@ -93,7 +99,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         }
         if (!plan.MaterialsOnly && useRule.IsConsumedOnUse && source.Count < quantity)
             throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "Insufficient drawing count.");
-        if (plan.Chance is not null)
+        if (plan.Chance is not null || plan.EquipmentChange is not null)
             return await UpgradeAsync(session, drawing, source, useRule, plan, quantity, now, footprint, ct).ConfigureAwait(false);
         return await CraftStackablesAsync(session, plan, quantity, now, footprint, new(drawing, source), useRule, ct)
             .ConfigureAwait(false);
@@ -169,8 +175,8 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
     }
 
     /// <summary>
-    /// One attempt of an equipment-upgrade drawing. The drawing and the other inputs are spent either way; on success the
-    /// piece changes template in place, on failure it stays as it was and the remaining fail outputs are granted.
+    /// One equipment conversion. Only the requiem family rolls for success and has failure grants.
+    /// The input piece is transformed in place, outside the stackable cost and reward lists.
     /// </summary>
     private async ValueTask<RecipeCraftReceipt> UpgradeAsync(SelectedSessionIdentity session, BusinessSlot drawing,
         ItemReference source, ItemUseRule useRule, RecipePlan plan, int quantity, DateTimeOffset now,
@@ -211,7 +217,10 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         }
         var others = plan with { Required = plan.Required.Where(x => x.ItemId != upgrade.SourceItemId).ToImmutableArray() };
         var costs = plans.RecipeCosts(others, source.ItemId, useRule, 1, standing, now);
-        var succeeded = rolls.Next() < upgrade.SuccessPerTenThousand;
+        var succeeded = plan.Chance is null || rolls.Next() < upgrade.SuccessPerTenThousand;
+        var convert = plan.EquipmentChange is { } change
+            ? RecipeEquipmentConversion.Prepare(change, upgrade, piece.Snapshot, change.Tables is null ? 0 : rolls.Next())
+            : null;
         var grants = succeeded || upgrade.FailGrants.IsDefaultOrEmpty ? ImmutableArray<OpeningPreparedGrant>.Empty
             : await rewards.PrepareAsync(upgrade.FailGrants.Select(x => new OpeningReward(x.ItemId, x.Count)).ToArray(), now, ct).ConfigureAwait(false);
         var effects = plans.Build(source.ItemId, useRule, costs.Items, grants, [], now)
@@ -221,13 +230,12 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Crafting receipt exceeds the wire limit.");
         if (!succeeded) return new(applied, costs.Items);
 
-        // Reinforcement, amplification, forging and enchantment stay with the piece ([maintain ability] normal);
-        // the drawing promises a sealed product, so seal it; the new template sets the durability ceiling.
-        var after = (await instance.TransformAsync(upgrade.OutputItemId, transformed => transformed with
+        // Only the probabilistic requiem drawing explicitly promises a newly sealed product.
+        var after = (await instance.TransformAsync(upgrade.OutputItemId, convert ?? (transformed => transformed with
         {
             SealFlag = upgrade.OutputSealed ? (byte)1 : transformed.SealFlag,
             Durability = upgrade.OutputMaxDurability ?? transformed.Durability,
-        }, ct).ConfigureAwait(false)).Snapshot;
+        }), ct).ConfigureAwait(false)).Snapshot;
         var display = new OpeningRewardDisplay(pieceSlot, after.ItemId, 1, after.Durability, 0, after.ExpireTime, after);
         if (plan.Broadcast)
             await events.EnqueueAsync(new RecipeCraftAnnounced(session.CharacterId, after.ItemId, after.ReinforcementLevel), ct)
