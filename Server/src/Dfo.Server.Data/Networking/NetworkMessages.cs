@@ -115,6 +115,7 @@ public enum ClientMessageType
     GameInvestAmplifyOption = 0x0001_00CD,
     GameSeparateUpgrade = 0x0001_01B7,
     GameDeleteItem = 0x0001_0012,
+    GameDropItem = 0x0001_002F,
     GameCrystalContract = 0x0001_0218,
     GameLearnSkill = 0x0001_001D,
     GameChangeSkillSlot = 0x0001_001C,
@@ -712,6 +713,7 @@ public enum ServerMessageType
     GameSeparateUpgrade = 0x0001_01B7,
     GameDecreaseDurability = 0x0001_0030,
     GameDeleteItem = 0x0001_0012,
+    GameDropItem = 0x0001_002F,
     GameCrystalContract = 0x0001_0218,
     GameChangeCharacterMood = 0x0001_00FE,
     GameLearnSkill = 0x0001_001D,
@@ -1117,6 +1119,7 @@ public enum ServerMessageType
     // Whether the item was picked up, and where it landed. See Game/GroundPickup.
     GameGetItem = 0x0001_002B,
     GameGroundPickup = 0x0000_0027,
+    GamePlayerDrop = 0x0000_0028,
 
     // Whether the tutorial's level was granted. See Game/TutorialLevelUp.
     GameTutorialLevelUp = 0x0001_01E4,

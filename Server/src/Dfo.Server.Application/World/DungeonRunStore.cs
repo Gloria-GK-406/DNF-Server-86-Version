@@ -157,6 +157,7 @@ internal sealed partial class DungeonRunStore : IDungeonRunQueryDomainService, I
         participation.ReleaseCommitted(characterId, new(DungeonParticipationMode.Ordinary, aggregate.RunId.Value));
         weakness.For(characterId).ResumeRecovery();
         creatures.ChangeCombat(characterId, false);
+        aggregate.LastDrops.Remove(characterId);
         aggregate.ReadyParticipants.Remove(characterId);
         aggregate.DeadParticipants.Remove(characterId);
         aggregate.EntryRevision++;

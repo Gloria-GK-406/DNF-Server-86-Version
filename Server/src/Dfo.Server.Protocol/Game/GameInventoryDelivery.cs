@@ -390,7 +390,7 @@ internal static class GameInventoryDelivery
     /// <summary>The main list's first virtual slot, where the client draws carried gold.</summary>
     private const int CarriedGoldSlot = 0;
 
-    private static InventoryItemCoreState CarriedGoldCore(int carried) =>
+    internal static InventoryItemCoreState CarriedGoldCore(int carried) =>
         VirtualResourceCore(0, carried);
 
     private static InventoryItemCoreState VirtualResourceCore(int itemId, int value) =>

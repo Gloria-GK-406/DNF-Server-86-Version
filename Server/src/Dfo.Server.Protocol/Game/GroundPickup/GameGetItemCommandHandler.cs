@@ -123,7 +123,8 @@ internal sealed partial class GameGetItemCommandHandler : ICommandHandler<GameGe
         {
             var recipients = FindRecipients(session, run.RunId);
             if (!recipients.Contains(session)
-                || await TryOpenEpicLootAsync(run, session, groundDropNumber, recipients, token).ConfigureAwait(false))
+                || run.CurrentCellState.FindGroundItem(groundDropNumber)?.Source.CustodyId is null
+                    && await TryOpenEpicLootAsync(run, session, groundDropNumber, recipients, token).ConfigureAwait(false))
                 return;
 
             if (request.RollRequested && floor.DrawSharedEquipment(run, groundDropNumber, session.CharacterId,

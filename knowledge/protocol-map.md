@@ -90,6 +90,7 @@
 | `0x002D` | [0x002D.md](../protocol/game/client-to-server/0x002D.md) | [地下城与副本域总览](domains/dungeon/README.md), [特殊副本模式（深渊、塔、循环、异界与团本）](domains/dungeon/special-modes.md) |
 | `NOTI-0x002D` | [NOTI-0x002D.md](../protocol/game/server-to-client/NOTI-0x002D.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `NOTI-0x002E` | [NOTI-0x002E.md](../protocol/game/server-to-client/NOTI-0x002E.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
+| `0x002F` | [0x002F.md](../protocol/game/client-to-server/0x002F.md) | [背包与物品总览](domains/inventory/README.md) |
 | `NOTI-0x002F` | [NOTI-0x002F.md](../protocol/game/server-to-client/NOTI-0x002F.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `NOTI-0x0030` | [NOTI-0x0030.md](../protocol/game/server-to-client/NOTI-0x0030.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `NOTI-0x0031` | [NOTI-0x0031.md](../protocol/game/server-to-client/NOTI-0x0031.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |

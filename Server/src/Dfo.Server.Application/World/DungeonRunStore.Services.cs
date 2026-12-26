@@ -99,7 +99,7 @@ internal sealed partial class DungeonRunStore
     }
 
     /// <summary>Ground items and their pickup claims.</summary>
-    internal sealed partial class GroundDropService : IDungeonRunGroundDropDomainService
+    internal sealed partial class GroundDropService : IDungeonRunGroundDropDomainService, IPlayerFloor
     {
         private readonly DungeonRunStore store;
         private readonly IDomainTransactionAccessor transactions;

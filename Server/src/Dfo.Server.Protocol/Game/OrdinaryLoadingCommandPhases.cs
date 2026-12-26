@@ -77,6 +77,20 @@ internal sealed partial class GameMapLoadingCommandHandler
 
         // The direct response belongs to this frozen generation too; it follows the validation above.
         await outbox.RegisterExplicitAsync(connectionId, new([new LoadingCompleteNotification()], []), cancellationToken).ConfigureAwait(false);
+        if (firstReadyInRoom)
+        {
+            foreach (var piece in current!.CurrentCellState.GroundItems)
+            {
+                // A21 retains drops across visits. Only catch up peers still loading when this drop was created.
+                if (piece.Source.Display is not { } display || display.CreatedRoomVersion != current.RoomVersion)
+                    continue;
+                var item = new Dfo.Server.Data.Inventory.InventoryItemState(null, display.SourceSlot,
+                    display.Core ?? GameInventoryDelivery.CarriedGoldCore(piece.Count));
+                await outbox.RegisterSessionNotiAsync(session, new DropItem.PlayerDropNotification(
+                    display.Actor, display.X, display.Y, piece.Number, item, clock.GetUtcNow()), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
         if (firstReadyInRoom && current!.EpicPieceShopAvailable)
             await outbox.RegisterSessionNotiAsync(session, new EpicPieceShopAppearance(), cancellationToken).ConfigureAwait(false);
         if (firstReadyInRoom && current!.ModeState is DungeonRunModeState.MoroLaboratory { Won: null } defense)

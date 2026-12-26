@@ -64,6 +64,8 @@ public sealed class DungeonOwnerRoutingSourceTests(ITestOutputHelper output)
     private static readonly IReadOnlyList<Site> Allowed =
     [
         new(Rule.Stale, "Game/GameRequestFreshness.cs", "IsStale", 1, "the one definition of a stale frame"),
+        new(Rule.Stale, "Game/DropItem/GameDropItemCommand.cs", "HandleAsync", 1,
+            "a repeated player drop must never debit the source twice"),
         new(Rule.Stale, "Game/Achievements/GameAchievementTriggerCommand.cs", "HandleAsync", 1,
             "0x01A1 may return saved progress but a replay must not count another client-reported clear"),
         new(Rule.Stale, "Game/AntonRaid/AntonRaidCommand.cs",

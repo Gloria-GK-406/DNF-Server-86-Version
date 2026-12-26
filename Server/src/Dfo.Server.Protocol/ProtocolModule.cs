@@ -107,6 +107,7 @@ using Dfo.Server.Protocol.Game.ContentsPlayInfo;
 using Dfo.Server.Protocol.Game.CreateCharacter;
 using Dfo.Server.Protocol.Game.DeleteCharacter;
 using Dfo.Server.Protocol.Game.DeleteItem;
+using Dfo.Server.Protocol.Game.DropItem;
 using Dfo.Server.Protocol.Game.DungeonEntry;
 using Dfo.Server.Protocol.Game.YundyRunActivity;
 using Dfo.Server.Protocol.Game.Dungeons;
@@ -383,6 +384,7 @@ public sealed class ProtocolModule : IServerModule
         services.AddEquipmentLockSlice();
         services.AddEquipmentDurabilitySlice();
         services.AddDeleteItemSlice();
+        services.AddDropItemSlice();
         services.AddCrystalContractSlice();
         services.AddTownProjectionSlice();
         services.AddAccountRosterSlice();

@@ -27,7 +27,7 @@ internal sealed class GroundPickupAlgorithmDriver
     {
         floor = new(runs, characters, epicBook ?? ProtocolAlgorithmFixture.Default<IEpicBookDomainService>(),
             containers, grants, progress, new NothingNotable(),
-            ProtocolAlgorithmFixture.Default<Dfo.Server.Abstractions.DomainEvents.IEventService>(), new());
+            ProtocolAlgorithmFixture.Default<Dfo.Server.Abstractions.DomainEvents.IEventService>(), new(), TestRequired.Absent<IPlayerDropRecovery>());
         command = ProtocolAlgorithmFixture.Create<GameGetItemCommandHandler>(runs, floor, new NoProjectionOutbox());
     }
 
