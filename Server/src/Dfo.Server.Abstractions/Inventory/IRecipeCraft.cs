@@ -6,8 +6,17 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Abstractions.Inventory;
 
 public sealed record RecipeAmount(int ItemId, int Count);
+public sealed record ItemMakingRequirement(string Category, int Level)
+{
+    /// <summary>Whether this equipment template participates in the drawing's reinforcement roll.</summary>
+    public bool RollReinforcement { get; init; }
+}
+
 public sealed record RecipePlan(ImmutableArray<RecipeAmount> Required, ImmutableArray<RecipeAmount> Produced)
 {
+    /// <summary>Category and difficulty declared by a new-equipment drawing, independent of character level.</summary>
+    public ItemMakingRequirement? ItemMaking { get; init; }
+
     /// <summary>Probabilistic recipes (<c>[success rate]</c>); null for ordinary recipes, which always succeed.</summary>
     public RecipeChance? Chance { get; init; }
 

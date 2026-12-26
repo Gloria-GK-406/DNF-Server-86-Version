@@ -2,7 +2,9 @@ using Dfo.Pvf.Schema;
 using Dfo.Pvf;
 using Dfo.Pvf.Tokens;
 using Dfo.Server.Abstractions.Inventory;
+using Dfo.Server.Abstractions.World;
 using Dfo.Server.Data.Events;
+using Dfo.Server.Data.Inventory;
 using System.Collections.Immutable;
 
 namespace Dfo.Server.Infrastructure.Content;
@@ -16,6 +18,9 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
 
         internal static readonly PvfField<IReadOnlyList<PvfToken>> StackableTypeField = PvfField.Tokens("[stackable type]", optional: true);
         internal static readonly PvfField<IReadOnlyList<PvfToken>> NeedSkillField = PvfField.Tokens("[need skill]", optional: true);
+        internal static readonly PvfField<IReadOnlyList<PvfToken>> ItemMakingField = PvfField.Tokens("[minimum itemmaking level]", optional: true);
+        internal static readonly PvfField<int> RarityField = PvfField.Int32("[rarity]");
+        internal static readonly PvfField<IReadOnlyList<PvfToken>> EquipmentTypeField = PvfField.Tokens("[equipment type]");
         internal static readonly PvfField<IReadOnlyList<int>> IntDataField = PvfField.Int32List("[int data]", optional: true);
         internal static readonly PvfField<IReadOnlyList<PvfToken>> SuccessRateField = PvfField.Tokens("[success rate]", optional: true);
         internal static readonly PvfField<IReadOnlyList<PvfToken>> FailureItemField = PvfField.Tokens("[failure item]", optional: true);
@@ -29,6 +34,7 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
     private readonly Lock gate = new();
     private readonly Dictionary<int, RecipePlan?> cache = [];
     private IReadOnlyDictionary<int, string>? paths;
+    private IReadOnlyDictionary<int, string>? equipment;
     public string Name => "recipe-index";
 
     public ValueTask<int> WarmAsync(CancellationToken cancellationToken)
@@ -73,11 +79,25 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
             || type.Values[1].Kind != PvfTokenKind.Int32 || type.Values[1].Value is not (0 or 1)) return null;
         // Professional and conditional recipes require their own semantics; never silently grant success.
         if (sections.Any(s => s.Name == Fields.FailureItemField.Name || s.Name == Fields.FailItemField.Name
-            || s.Name is "[expertjob only]" or "[minimum itemmaking level]"
+            || s.Name == "[expertjob only]"
             || s.Name == Fields.NeedSkillField.Name && s.Values.Count != 0)) return null;
         var encoded = sections.Where(s => s.Name == Fields.IntDataField.Name).ToArray();
         var ordinary = sections.All(s => s.Name is not (FailOutputField or MaintainAbilityField
             or "[success rate]" or "[use 2nd upgrade table]" or "[custom upgrade type]" or "[action type]"));
+        ItemMakingRequirement? itemMaking = null;
+        var making = sections.Where(s => s.Name == Fields.ItemMakingField.Name).ToArray();
+        if (making.Length != 0)
+        {
+            // A21 also marks some transformations with a difficulty. Never send them to either
+            // ordinary crafting or the requiem branch. The second upgrade table is an item category.
+            if (!ordinary || type.Values[1].Value != 1 || sections.Any(s => s.Name == "[item category]")
+                || making is not [{ Values: [{ IsString: true } category, { Kind: PvfTokenKind.Int32, Value: >= 1 and <= 8 } level] }])
+                return null;
+            var name = archive.ResolveString(category.Value);
+            if (name is not ("weapon" or "cloth" or "leather" or "larmor" or "harmor" or "plate"
+                or "amulet" or "wrist" or "ring" or "support" or "magic stone")) return null;
+            itemMaking = new(name, level.Value);
+        }
         if (encoded.Length != 0)
         {
             if (!ordinary || encoded.Length != 1 || sections.Any(s => s.Name is "[input item]" or "[output item]" or "[item category]"))
@@ -109,10 +129,21 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
             // Equipment inputs can transfer or adjust attributes. They need a separate settlement.
             if (costs.Any(x => !paths.ContainsKey(x.ItemId)) || products is not [{ Count: > 0 }]
                 || products[0].Count != 1 && !paths.ContainsKey(products[0].ItemId)) return null;
+            var makingRequirement = itemMaking;
+            if (makingRequirement is not null)
+            {
+                equipment ??= PvfListFile.Paths(archive, "equipment/equipment.lst", prefix: "equipment/");
+                if (products[0].Count != 1 || paths.ContainsKey(products[0].ItemId)
+                    || !equipment.TryGetValue(products[0].ItemId, out var template) || costs.Any(x => equipment.ContainsKey(x.ItemId))
+                    || RollReinforcement(archive, template) is not { } roll)
+                    return null;
+                makingRequirement = makingRequirement with { RollReinforcement = roll };
+            }
             return new(costs, products)
             {
-                // 9405 explicitly requires a level-nine disassembler in its A21 description.
-                DisjointerLevel = id == 9405 ? 9 : 0,
+                ItemMaking = makingRequirement,
+                // The A21 descriptions specify a disassembler level in addition to other requirements.
+                DisjointerLevel = id switch { 9404 => 5, 9405 => 9, _ => 0 },
                 SingleAttempt = !paths.ContainsKey(products[0].ItemId),
             };
         }
@@ -141,6 +172,24 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
                 || rows[0].Values.Any(t => t.Kind != PvfTokenKind.Int32 || t.Value <= 0)) return [];
             return rows[0].Values.Chunk(2).Select(pair => new RecipeAmount(pair[0].Value, pair[1].Value)).ToImmutableArray();
         }
+    }
+
+    private static bool? RollReinforcement(PvfArchive archive, string template)
+    {
+        // The output owns the rarity and slot. Chronicle templates such as 510013 can omit
+        // [minimum level], which is required by the general equipment upgrade reader.
+        var root = PvfDocument.TryOpen(archive, template, PvfPreamble.Ignore)?.AtRoot().Sections;
+        if (root is null
+            || root.Where(s => s.Name == Fields.RarityField.Name).ToArray() is not
+                [{ Values: [{ Kind: PvfTokenKind.Int32, Value: >= 0 and <= 6 } rarity] }]
+            || root.Where(s => s.Name == Fields.EquipmentTypeField.Name).ToArray() is not [{ Values: var type }]
+            || type.Count is < 1 or > 2 || !type[0].IsString
+            || type.Count == 2 && type[1] is not { Kind: PvfTokenKind.Int32, Value: >= 0 }
+            || !PvfEquipmentSlots.BusinessByName.TryGetValue(archive.ResolveString(type[0].Value), out var slot)
+            || slot.Space != BusinessInventorySpace.WornEquipment)
+            return null;
+        // The 70 reference excludes Chronicle pieces and titles. Both A21 title names share a slot.
+        return rarity.Value != (int)DropRarity.Chronicle && slot != PvfEquipmentSlots.BusinessByName["[title name]"];
     }
 
     private RecipePlan? ReadMaterialCompound(PvfArchive archive, int materialId, int productId)
