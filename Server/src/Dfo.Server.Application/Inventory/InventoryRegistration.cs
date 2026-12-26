@@ -107,6 +107,8 @@ internal static class InventoryRegistration
         services.TryAddSingleton<ICeraShopDomainService, CeraShopDomainService>();
         services.TryAddSingleton<IRecipeCraftRuleService, RecipeCraftRuleService>();
         services.TryAddSingleton<IRecipeChanceRollSource, RecipeChanceRollSource>();
+        services.TryAddSingleton<ItemMakingRuleService>();
+        services.TryAddSingleton<ItemMakingDomainService>();
         services.TryAddSingleton<IRecipeCraftDomainService, RecipeCraftDomainService>();
         services.TryAddSingleton<IPackageOpeningRuleService, PackageOpeningRuleService>();
         services.TryAddSingleton<IServiceItemRewardRuleService, ServiceItemRewardRuleService>();

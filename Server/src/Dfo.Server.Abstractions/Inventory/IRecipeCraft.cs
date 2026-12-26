@@ -62,6 +62,7 @@ public interface IRecipeCraftRuleService
 public sealed record RecipeCraftReceipt(OpeningInventoryReceipt Inventory,
     ImmutableArray<OpeningSlotConsumption> Consumed)
 {
+    public ItemMakingChange? ItemMaking { get; init; }
     /// <summary>The equipment piece a successful upgrade recipe converted in place; its product row is display-only.</summary>
     public BusinessSlot? Upgraded { get; init; }
 }

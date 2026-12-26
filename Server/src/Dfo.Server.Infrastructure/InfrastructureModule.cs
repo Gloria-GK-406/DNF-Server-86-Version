@@ -202,6 +202,7 @@ public sealed class InfrastructureModule : IServerModule
         services.TryAddSingleton<INpcFavorDefinitionSource, PvfNpcFavorDefinitionSource>();
         services.TryAddSingleton<ICeraShopDefinitionSource, PvfCeraShopDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Inventory.IVendingMachineDefinitionSource, PvfVendingMachineDefinitionSource>();
+        services.TryAddSingleton<IItemMakingDefinitionSource, PvfItemMakingDefinitionSource>();
         services.TryAddSingleton<IRecipeContentSource, PvfRecipeContentSource>();
         services.TryAddSingleton<PvfPackageOpeningDefinitionSource>();
         services.TryAddSingleton<IPackageOpeningDefinitionSource>(provider => provider.GetRequiredService<PvfPackageOpeningDefinitionSource>());

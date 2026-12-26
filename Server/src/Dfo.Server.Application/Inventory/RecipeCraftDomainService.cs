@@ -57,7 +57,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
     IRecipeCraftRuleService rules, IPackageOpeningRuleService rewards,
     ICharacterBusinessInventoryDomainService bags, IBusinessInventorySlotDomainService slots, IOpeningEffectPlanRuleService plans,
     IEquipmentDomainService equipments, IRecipeChanceRollSource rolls, IEventService events,
-    IExpertJobQueryDomainService jobs) : IRecipeCraftDomainService
+    IExpertJobQueryDomainService jobs, ItemMakingDomainService making) : IRecipeCraftDomainService
 {
     public async ValueTask<RecipeCraftReceipt> RefreshAsync(RecipeCraftReceipt receipt, CancellationToken ct)
     {
@@ -69,7 +69,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             var item = await slots.Get(session.CharacterId, slot).Container.GetAsync(slot.Index, ct).ConfigureAwait(false);
             if (item is null) cleared.Add(slot); else updated.Add(new(slot, item.ItemUid, item.Snapshot));
         }
-        return receipt with { Inventory = receipt.Inventory with { Updates = updated.ToImmutable(), Cleared = cleared.ToImmutable() } };
+        return receipt with { ItemMaking = null, Inventory = receipt.Inventory with { Updates = updated.ToImmutable(), Cleared = cleared.ToImmutable() } };
     }
 
     public async ValueTask<RecipeCraftReceipt> CraftAsync(SelectedSessionIdentity session, BusinessSlot drawing,
@@ -138,7 +138,19 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             : plans.RecipeCosts(plan, drawing!.Item.ItemId, useRule!, quantity, standing, now);
         var outputs = plan.Produced.GroupBy(x => x.ItemId)
             .Select(g => new OpeningReward(g.Key, checked((int)(g.Sum(x => (long)x.Count) * quantity)))).ToArray();
+        ItemMakingDecision? decision = null;
+        if (plan.ItemMaking is { } requirement)
+        {
+            if (drawing is null || plan.MaterialsOnly || !plan.SingleAttempt || quantity != 1
+                || outputs is not [{ Count: 1 }] || useRule is not { IsConsumedOnUse: true })
+                throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid equipment drawing.");
+            decision = await making.PrepareAsync(session.CharacterId, requirement, ct).ConfigureAwait(false);
+            outputs[0] = outputs[0] with { Upgrade = decision.Upgrade };
+        }
         var grants = await rewards.PrepareAsync(outputs, now, ct).ConfigureAwait(false);
+        if (decision is not null && grants is not [{ Reward.Count: 1, Item.Placement.WorldClass: ItemWorldClass.Equipment,
+            Item.Placement.Destination.Space: BusinessInventorySpace.CarriedEquipment }])
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Drawing must produce one carried equipment piece.");
         if (grants.Any(g => g.Item.PremiumType != 0 || g.Item.Placement.Destination.Space == BusinessInventorySpace.SharedMaterial
             || g.Item.Placement.WorldClass is ItemWorldClass.Avatar or ItemWorldClass.Creature
             || g.Item.Placement.Destination.Space == BusinessInventorySpace.VirtualResource))
@@ -151,7 +163,9 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var receipt = applied.Inventory;
         if (costs.Items.Length > byte.MaxValue || receipt.Rewards.Length > byte.MaxValue)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Crafting receipt exceeds the wire limit.");
-        return new(receipt, costs.Items);
+        if (decision is not null)
+            await making.ApplyAsync(session.CharacterId, decision, ct).ConfigureAwait(false);
+        return new(receipt, costs.Items) { ItemMaking = decision?.Change };
     }
 
     /// <summary>

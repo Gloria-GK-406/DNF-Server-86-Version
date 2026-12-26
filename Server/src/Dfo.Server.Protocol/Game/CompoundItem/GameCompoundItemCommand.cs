@@ -1,4 +1,5 @@
 using Dfo.Server.Abstractions.DomainEvents;
+using Dfo.Server.Protocol.Game.StateSynchronization;
 using Dfo.Server.Abstractions.Effects;
 using System.Buffers.Binary;
 using Dfo.Server.Abstractions.Inventory;
@@ -88,7 +89,10 @@ public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService
         {
             logger.LogInformation("Compound committed character={Character} mode={Mode} source={Source} count={Count}",
                 session.CharacterId, message.SourceMode, message.Source, message.Count);
-            await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]), new OpeningCompleted(result.Inventory, [new CompoundItemResponse(result)]), ct).ConfigureAwait(false);
+            var completed = new OpeningCompleted(result.Inventory, [new CompoundItemResponse(result)],
+                FollowingMessages: result.ItemMaking is { } change ? [new ItemMakingPointMessage(change)] : null);
+            await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]), completed, ct)
+                .ConfigureAwait(false);
         }
         return result is not null;
     }
