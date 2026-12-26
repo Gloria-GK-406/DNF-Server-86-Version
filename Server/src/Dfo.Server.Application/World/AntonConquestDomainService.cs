@@ -111,7 +111,7 @@ internal sealed class AntonConquestDomainService(
 
     public async ValueTask<IReadOnlyList<RolledDrop>> PrepareDailyMonsterDropsAsync(
         DungeonActorDeathClaim death,
-        IReadOnlyDictionary<CharacterId, byte> levels,
+        IReadOnlySet<CharacterId> participants,
         CancellationToken ct)
     {
         var run = death.Run;
@@ -123,41 +123,26 @@ internal sealed class AntonConquestDomainService(
             return [];
 
         var key = UsageQuotaKey.AntonConquestMonsterDrop(plan.SequenceKey, monster.Code, plan.EntryDay);
-        var claimed = ImmutableArray.CreateBuilder<CharacterId>();
-        var result = new List<RolledDrop>();
+        var eligible = ImmutableArray.CreateBuilder<MonsterDropParticipant>();
         foreach (var member in run.Participants.OrderBy(member => member.Slot))
         {
-            if (!levels.TryGetValue(member.CharacterId, out var level)
-                || await quotas.ReadAsync(member.CharacterId, key, ct).ConfigureAwait(false) is not null)
-                continue;
-
-            var context = new MonsterDropContext(
-                run.RunId,
-                run.Layout.DungeonId,
-                run.Layout.Seed,
-                death.Actor.Cell,
-                run.CurrentRoomMapId,
-                run.Difficulty,
-                death.Actor.Sequence,
-                run.Layout.LevelOf(monster.Level),
-                monster.ActorType,
-                member.CharacterId,
-                [new(member.AccountId, member.CharacterId)],
-                run.CurrentCellState.DrawMultipliers);
-            var generated = drops.GeneratePersonalIndependent(monster.Code, context, level, member.Slot, ct);
-            if (generated.Count == 0)
-                continue;
-
-            claimed.Add(member.CharacterId);
-            foreach (var drop in generated)
-                result.Add(drop with { OwnerCharacterId = member.CharacterId });
+            if (participants.Contains(member.CharacterId)
+                && await quotas.ReadAsync(member.CharacterId, key, ct).ConfigureAwait(false) is null)
+                eligible.Add(new(member.AccountId, member.CharacterId));
         }
+        if (eligible.Count == 0) return [];
 
-        if (claimed.Count > 0)
+        // PVF already scales trials by party size. Quotas limit who contributes, not who can pick up.
+        var context = new MonsterDropContext(
+            run.RunId, run.Layout.DungeonId, run.Layout.Seed, death.Actor.Cell, run.CurrentRoomMapId,
+            run.Difficulty, death.Actor.Sequence, run.Layout.LevelOf(monster.Level), monster.ActorType,
+            eligible[0].CharacterId, eligible.ToImmutable(), run.CurrentCellState.DrawMultipliers);
+        var result = await drops.GenerateIndependentAsync(monster.Code, context, ct).ConfigureAwait(false);
+        if (result.Count > 0)
         {
             await eventBus.DirectAsync(
-                new AntonConquestMonsterDropRecorded(plan.SequenceKey, monster.Code, plan.EntryDay, claimed.ToImmutable()),
-                ct).ConfigureAwait(false);
+                new AntonConquestMonsterDropRecorded(plan.SequenceKey, monster.Code, plan.EntryDay,
+                    [.. eligible.Select(member => member.CharacterId)]), ct).ConfigureAwait(false);
         }
 
         return result;

@@ -139,13 +139,13 @@ internal sealed partial class GameGetItemCommandHandler
         }
     }
 
-    internal ValueTask RefuseInventoryFullAsync(
-        SelectedSessionIdentity requester,
-        CancellationToken cancellationToken) =>
-        outbox.RegisterExplicitAsync(
-            requester.ConnectionId,
-            new GameExplicitMessageDelivery([new GetItemResponse(Accepted: false)], []),
-            cancellationToken);
+    private ValueTask RefusePickupAsync(SelectedSessionIdentity requester, bool inventoryFull, CancellationToken token)
+    {
+        if (!sessions.IsInWorld(requester)) return ValueTask.CompletedTask;
+        var reason = inventoryFull ? GetItemResponse.InventoryFull : GetItemResponse.Unavailable;
+        return outbox.RegisterExplicitAsync(requester.ConnectionId,
+            new GameExplicitMessageDelivery([new GetItemResponse(false, reason)], []), token);
+    }
 
 
     internal static ValueTask<DungeonClearChange?> EvaluateClearAsync(IDungeonClearDomainService clearEvaluator,

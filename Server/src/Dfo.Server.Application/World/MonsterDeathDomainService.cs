@@ -160,8 +160,8 @@ public sealed class MonsterDeathDomainService(IDomainTransactionAccessor transac
         }
         else if (kill.IsMonster && run.Layout.Mode is DungeonRunMode.AntonConquest)
         {
-            var levels = result.ToDictionary(member => member.Session.CharacterId, member => member.Progress.Level);
-            pending.DeathTimeLoot = await antonConquest.PrepareDailyMonsterDropsAsync(death, levels, ct).ConfigureAwait(false);
+            var participants = result.Select(member => member.Session.CharacterId).ToHashSet();
+            pending.DeathTimeLoot = await antonConquest.PrepareDailyMonsterDropsAsync(death, participants, ct).ConfigureAwait(false);
         }
         if (clearsMap && run.IsBossRoom && clearHooksByKind.TryGetValue(run.Layout.Mode.Kind, out var clearHook))
             await clearHook.CompleteClearAsync(death, request.Participants, ct).ConfigureAwait(false);

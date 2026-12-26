@@ -31,6 +31,20 @@ public sealed partial class DungeonOwnerRoutingCharacterizationTests
     public static TheoryData<RoutingPlace> FreshPlaces => new() { RoutingPlace.NoSession, RoutingPlace.Boss, RoutingPlace.Illusion, RoutingPlace.Town };
 
     [Theory]
+    [InlineData(RoutingPlace.Boss)]
+    [InlineData(RoutingPlace.Illusion)]
+    public async Task Missing_tower_drop_refuses_without_a_full_bag_message(RoutingPlace place)
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            var world = new DungeonOwnerRoutingWorld();
+            var connection = world.PlaceConnection(place);
+            await world.SendAsync(connection, new GetItemRequest(GameMessageMetadata.Empty, 9));
+            Assert.Equal(new GetItemResponse(false, 0x15), Assert.Single(world.Outbox.To(connection)));
+        });
+    }
+
+    [Theory]
     [MemberData(nameof(FreshPlaces))]
     public async Task Pickup_is_owned_by_the_requesters_place(RoutingPlace place)
     {
@@ -59,7 +73,7 @@ public sealed partial class DungeonOwnerRoutingCharacterizationTests
                 default:
                     AssertNoTower(world);
                     Assert.Equal(["pick-up-ground-drop"], world.Units.Names);
-                    Assert.Empty(world.Outbox.Frames);
+                    Assert.Equal(new GetItemResponse(false, 0x15), Assert.Single(world.Outbox.To(connection)));
                     break;
             }
         });
@@ -322,6 +336,9 @@ public sealed partial class DungeonOwnerRoutingCharacterizationTests
             Assert.Equal(world.Outbox.Frames.Count, world.Outbox.To(current).Count);
             switch (type)
             {
+                case 0x002B:
+                    Assert.Equal(new GetItemResponse(false, 0x15), Assert.Single(world.Outbox.To(current)));
+                    break;
                 case 0x0027 or ObjectDestruction:
                     Assert.Equal(MonsterDeathNotification.Empty(7), Assert.Single(world.Outbox.Frames).Message);
                     break;
