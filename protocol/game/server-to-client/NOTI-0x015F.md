@@ -50,6 +50,12 @@ BodyLength = 未知（字段集合已知不完整）
 
 <!-- rks:machine:end -->
 
+## A21 制作点数全量同步
+
+- **WireCaptured / Confirmed**　[A21 参照入场第 86 帧](../../patterns/data/traces/a21-reference-entry-bytes-20260825.md) 的 body 为 `00`，只覆盖空列表。
+- **ClientStatic / High**　上方接收入口 `0x01F97740` 可见计数和每项两次读取。非空列表按 `u8 count + count × (u8 category, u16 points)` 解释，类别与具体装备种类的对应、非空实帧及界面效果待实机核对。
+- **CurrentImplementation / Confirmed**　选角（含重登）和转职刷新由 `SkillPointSlotStateMessage` 编码角色的 `SkillPointSlots`。按类别 0～10 升序发送非零累计点数，每类至多一项。技能页刷新 `0x0013` 不发送本列表。同号的[公会拒绝申请 CMD](../client-to-server/0x015F.md) 独立处理。
+
 <!-- rks:a12:begin -->
 
 > **本区结论得出于 A12 客户端**（SHA-256 `F78F0AEA…`），**A21 上尚未复核**。
