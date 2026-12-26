@@ -335,6 +335,8 @@ public sealed class GameplayWriteEntryTableTests
         ["TimerService.StageLostLandCompletion(LostLandCompletion, DateTimeOffset, Boolean)"] = W,
         ["TimerService.FindExpiredLostLandFevers(DateTimeOffset)"] = R,
         ["TimerService.StageLostLandFeverExpiry(LostLandFeverExpiry, DateTimeOffset)"] = W,
+        ["TimerService.PendingSeizeMoney()"] = R,
+        ["TimerService.StageSeizeMoneyExpiry(SeizeMoneyDeadline, DateTimeOffset)"] = W,
         ["TimerService.PendingMoroLaboratoryDefenses()"] = R,
         ["TimerService.StageMoroLaboratoryDefense(MoroLaboratoryDefenseDeadline, DateTimeOffset)"] = W,
         ["EntryService.StageActivation(CharacterId, DungeonRunId, Int64)"] = W,
