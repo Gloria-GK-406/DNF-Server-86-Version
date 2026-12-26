@@ -32,6 +32,7 @@ public sealed class HostOutputWiringSourceTests
     private static readonly IReadOnlyDictionary<string, string> Starters =
         new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["Dfo.Server.Persistence.Tests/Database/SqliteLedgerTests.cs"] = "the isolated SQLite batch rollback probe",
         ["Dfo.Server.Host.Tests/EndToEndHostHarness.cs"] = "the packaged Host behind the end-to-end and GM tests",
         ["Dfo.Server.Host.Tests/LauncherHttpHostStartupTests.cs"] = "the packaged Host with and without its launcher HTTP listener",
         ["Dfo.Server.Host.Tests/ChannelHostStartupTests.cs"] = "the packaged Host from an unrelated working directory",
