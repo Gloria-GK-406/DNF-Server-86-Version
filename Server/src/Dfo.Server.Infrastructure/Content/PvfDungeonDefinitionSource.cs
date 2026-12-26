@@ -1002,10 +1002,15 @@ internal sealed class PvfDungeonDefinitionSource : IDungeonDefinitionSource, IDu
         }
         if (cells.Count == 0)
             configurationErrors.Add("maze contains no occupied cells");
-        foreach (var spawn in draft.InitialObjectSpawns.Concat(draft.RandomObjectGroups.SelectMany(group => group.Candidates)))
+        foreach (var spawn in draft.InitialObjectSpawns)
         {
             if (!cells.ContainsKey(spawn.Cell))
-                configurationErrors.Add($"maze object {spawn.ObjectId} declared outside occupied maze cells at ({spawn.Cell.X},{spawn.Cell.Y})");
+                configurationErrors.Add($"ridable object {spawn.ObjectId} declared outside occupied maze cells at ({spawn.Cell.X},{spawn.Cell.Y})");
+        }
+        foreach (var spawn in draft.RandomObjectGroups.SelectMany(group => group.Candidates))
+        {
+            if (!cells.ContainsKey(spawn.Cell))
+                configurationErrors.Add($"random object {spawn.ObjectId} declared outside occupied maze cells at ({spawn.Cell.X},{spawn.Cell.Y})");
         }
         mazes.Add(new MazeDefinition(draft.Index, draft.Width, draft.Height,
             new System.Collections.ObjectModel.ReadOnlyDictionary<MazeCell, DungeonCellDefinition>(cells),
