@@ -96,6 +96,8 @@ public sealed class ActivityAdmissionSourceTests(ITestOutputHelper output)
             "card rewards act on the actor's own run"),
         new(Shape.RunPresence, "Game/CharacterDeath/GameUseRevivalCoinCommandHandler.cs", 1, Use.OwnerFlow,
             "a revival coin is spent inside the payer's own run"),
+        new(Shape.RunPresence, "Game/DropItem/GameDropItemCommand.cs", 1, Use.OwnerFlow,
+            "publish a committed player drop only to ready members of the same room generation"),
         new(Shape.RunPresence, "Game/GroundPickup/GameGetItemCommandHandler.EpicLoot.cs", 1, Use.OwnerFlow,
             "an epic loot ballot belongs to the actor's own run"),
         new(Shape.RunPresence, "Game/StateSynchronization/LostLandCompletionCommands.cs", 1, Use.OwnerFlow,

@@ -9,7 +9,7 @@ public sealed record DropItemRequest(GameMessageMetadata Metadata, ushort X, ush
     public ClientMessageType MessageType => ClientMessageType.GameDropItem;
 }
 
-public sealed record DropItemResponse(InventoryContainerType Space) : IGameCmdMessage
+public sealed record DropItemResponse(InventoryContainerType Space, ushort Slot = 0, int Count = 0) : IGameCmdMessage
 {
     public ServerMessageType MessageType => ServerMessageType.GameDropItem;
 }

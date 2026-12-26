@@ -1119,6 +1119,7 @@ public enum ServerMessageType
     // Whether the item was picked up, and where it landed. See Game/GroundPickup.
     GameGetItem = 0x0001_002B,
     GameGroundPickup = 0x0000_0027,
+    GamePlayerDrop = 0x0000_0028,
 
     // Whether the tutorial's level was granted. See Game/TutorialLevelUp.
     GameTutorialLevelUp = 0x0001_01E4,

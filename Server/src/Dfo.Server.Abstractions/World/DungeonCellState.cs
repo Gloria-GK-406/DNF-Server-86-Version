@@ -13,12 +13,18 @@ public enum DungeonGroundItemSourceKind
     PlayerDrop,
 }
 
+public sealed record PlayerDropDisplay(ushort Actor, ushort X, ushort Y, ushort SourceSlot,
+    Dfo.Server.Data.Inventory.InventoryItemCoreState? Core);
+
 /// <summary>The stable protocol identity carried by one cell-owned ground item.</summary>
 public readonly record struct DungeonGroundItemSource(
     DungeonGroundItemSourceKind Kind,
     byte? ObjectIndex = null,
     ushort? ActorSequence = null)
 {
+    public Guid? CustodyId { get; init; }
+    public PlayerDropDisplay? Display { get; init; }
+
     public static DungeonGroundItemSource Declared(byte objectIndex) =>
         new(DungeonGroundItemSourceKind.DeclaredObject, ObjectIndex: objectIndex);
 

@@ -92,6 +92,8 @@ public sealed record GroundPickupOutcome(
     DungeonPickupCommit? PendingCommit = null,
     EpicPieceAddition? EpicPiece = null)
 {
+    public Dfo.Server.Data.Inventory.BusinessSlot? RestoredSlot { get; init; }
+
     public static GroundPickupOutcome Refused(GroundPickupStatus status, int itemId = 0) =>
         new(status, itemId);
 }

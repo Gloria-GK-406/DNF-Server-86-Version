@@ -111,6 +111,7 @@ public sealed class CommandHandlerArchitectureTests
                 typeof(GameProtocol.GameMapLoadingCommandHandler),
                 typeof(GameProtocol.GameMonsterDeathCommandHandler),
                 typeof(GameProtocol.GamePartyTransitionCommandHandler),
+                typeof(GameProtocol.DropItem.GameDropItemCommandHandler),
                 typeof(GameProtocol.GroundPickup.GameGetItemCommandHandler),
                 typeof(GameProtocol.HerasTrial.GameHerasTrapCommandHandler),
                 typeof(GameProtocol.QuestCompletion.GameFinishQuestCommandHandler),

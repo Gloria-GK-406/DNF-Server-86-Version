@@ -76,7 +76,7 @@ internal sealed partial class DungeonRunStore
             new(seed, createdAt, this.AllocateGroundItemNumbers, this.materialization);
 
         // An exhausted run stops materializing rather than failing a kill.
-        private (int First, int Granted) AllocateGroundItemNumbers(int count)
+        public (int First, int Granted) AllocateGroundItemNumbers(int count)
         {
             var granted = this.materialization.AdmitGroundItemNumbers(this.nextGroundItemNumber, count);
             var first = this.nextGroundItemNumber;
@@ -151,6 +151,7 @@ internal sealed partial class DungeonRunStore
         public ImmutableHashSet<MazeCell> VisitedCells { get; set; }
         public Dictionary<CharacterId, DungeonKillExperienceSummary> KillExperiences { get; } = [];
 
+        public Dictionary<CharacterId, (Dfo.Server.Data.Networking.NetworkConnectionId, ushort)> LastDrops { get; } = [];
         public RunClaims Claims { get; } = new();
         public HashSet<ParticipantEffectKey> CompletedKillEffects { get; } = [];
         // Derived from committed deaths: no second mutable element-state container to drift.
@@ -608,11 +609,11 @@ internal sealed partial class DungeonRunStore
         }
 
         public IReadOnlyList<DungeonGroundItem> AppendGroundItems(
-            IReadOnlyList<DungeonGroundItemDraft> items)
+            IReadOnlyList<DungeonGroundItemDraft> items, ushort? reserved = null)
         {
             if (items.Any(draft => draft.Count <= 0))
                 throw new ArgumentOutOfRangeException(nameof(items), "Ground item count must be positive.");
-            var (first, granted) = this.allocateGroundItemNumbers(items.Count);
+            var (first, granted) = reserved is { } number ? ((int)number, 1) : this.allocateGroundItemNumbers(items.Count);
 
             var added = new List<DungeonGroundItem>(granted);
             for (var index = 0; index < granted; index++)

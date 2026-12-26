@@ -1,3 +1,5 @@
+using Dfo.Server.Abstractions.Scheduling;
+using Dfo.Server.Application.Scheduling;
 using Dfo.Server.Application.Events;
 using Dfo.Server.Application.Administration;
 using Dfo.Server.Abstractions.Benefits;
@@ -69,6 +71,13 @@ internal static class DungeonDropsRegistration
         // The seams the command handlers reach the rules through, so that none of them holds a
         // rule service of its own.
         services.TryAddSingleton<GroundPickupDiceRuleService>();
+        services.TryAddSingleton<PlayerDropRuleService>();
+        services.TryAddSingleton<PlayerDropDomainService>();
+        services.TryAddSingleton<IPlayerDropRecovery>(sp => sp.GetRequiredService<PlayerDropDomainService>());
+        services.TryAddSingleton<IPlayerDropDomainService>(sp => sp.GetRequiredService<PlayerDropDomainService>());
+        services.AddScoped<PlayerDropReturnTask>();
+        services.AddScheduledTask(new("player-drop.return", new IntervalTaskSchedule(TimeSpan.FromMinutes(1)), typeof(PlayerDropReturnTask))
+        { MissedRun = ScheduledTaskMissedRunPolicy.RunOnce });
         services.TryAddSingleton<IGroundPickupDomainService, GroundPickupDomainService>();
         services.TryAddSingleton<EpicLootRuleService>();
         services.TryAddSingleton<IEpicLootDomainService, EpicLootDomainService>();

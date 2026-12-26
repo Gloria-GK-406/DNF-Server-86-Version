@@ -13,6 +13,7 @@ internal static class DropItemRegistration
     internal static IServiceCollection AddDropItemSlice(this IServiceCollection services)
     {
         services.AddGameCmdMessageDecoder<DropItemMessageDecoder>(ClientMessageType.GameDropItem);
+        services.AddGameNotiMessageEncoder<PlayerDropNotification, PlayerDropEncoder>();
         services.AddGameCmdMessageEncoder<DropItemResponse, DropItemResponseEncoder>();
         services.AddProtocolCommandHandler<GameDropItemCommand, bool, GameDropItemCommandHandler>(
             new ProtocolCommandMessageBinding(ClientMessageType.GameDropItem, typeof(DropItemRequest)));

@@ -22,7 +22,7 @@ internal sealed class GroundPickupAlgorithmDriver(IDungeonRunDomainService runs,
         runs, new Dfo.Server.Application.World.GroundPickupDomainService(runs, characters,
             epicBook ?? ProtocolAlgorithmFixture.Default<IEpicBookDomainService>(), containers, grants, progress,
             new NothingNotable(),
-            ProtocolAlgorithmFixture.Default<Dfo.Server.Abstractions.DomainEvents.IEventService>(), new()),
+            ProtocolAlgorithmFixture.Default<Dfo.Server.Abstractions.DomainEvents.IEventService>(), new(), TestRequired.Absent<IPlayerDropRecovery>()),
         new NoProjectionOutbox());
     internal ValueTask<GroundPickupResult> PickUpAsync(GroundPickupInput input, CancellationToken ct) =>
         command.PickUpAsync(input, ct);

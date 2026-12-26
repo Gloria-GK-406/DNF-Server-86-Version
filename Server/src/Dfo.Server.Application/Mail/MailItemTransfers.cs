@@ -129,6 +129,29 @@ internal sealed class MailItemTransfers(IItemPlacementRuleService placements,
         return changes;
     }
 
+    // A21 GET_ITEM projects a single target. Leave custody intact if the whole pile cannot fit.
+    internal async ValueTask<BusinessSlot?> ReceiveOneAsync(CharacterId character, ItemRecord record, CancellationToken ct)
+    {
+        var placement = await placements.PlacementForAsync(record.ItemId, ct).ConfigureAwait(false);
+        if (placement is null || placement.ItemKind == 0
+            || record.IsPile != (placement.WorldClass == ItemWorldClass.Interchangeable)
+            || !record.IsPile && placement.WorldClass is not (ItemWorldClass.Equipment or ItemWorldClass.Avatar or ItemWorldClass.Creature))
+            throw Error(MailFailure.InvalidItem, "Unsupported mailed item.");
+        var containers = await ContainersAsync(character, placement, ct).ConfigureAwait(false);
+        var target = containers.Single(value => value.Space == placement.Destination.Space);
+        placement = InventoryCapacityPlacement.Limit(placement,
+            await target.OpenSlotCountAsync(ct).ConfigureAwait(false));
+        if (placement is null) return null;
+        var arrival = await ItemContainerOperations.PlanArrivalAsync(arrivals, containers, placement,
+            record.Snapshot, record.Count, ct).ConfigureAwait(false);
+        if (arrival is ItemArrival.NoRoom) return null;
+        var (slot, amount) = ItemContainerOperations.ArrivalTarget(arrival);
+        if (amount != record.Count) return null;
+        var receiving = containers.Single(value => value.Space == slot.Space);
+        await ItemContainerOperations.ReceiveArrivalAsync(receiving, arrival, record, lifecycle, ct).ConfigureAwait(false);
+        return slot;
+    }
+
     private async ValueTask<IReadOnlyList<IBusinessItemContainer>> ContainersAsync(CharacterId character,
         ItemPlacement placement, CancellationToken ct)
     {

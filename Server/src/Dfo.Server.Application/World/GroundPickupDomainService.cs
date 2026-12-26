@@ -27,7 +27,7 @@ internal sealed class GroundPickupDomainService(
     IQuestProgressDomainService questProgress,
     IServerBroadcastRuleService broadcasts,
     IEventService events,
-    GroundPickupDiceRuleService diceRules) : IGroundPickupDomainService
+    GroundPickupDiceRuleService diceRules, IPlayerDropRecovery playerDrops) : IGroundPickupDomainService
 {
     public ValueTask<GroundPiece?> FindOnFloorAsync(
         DungeonRunState run, ushort groundDropNumber, CancellationToken cancellationToken)
@@ -42,6 +42,7 @@ internal sealed class GroundPickupDomainService(
         CharacterId picker, IReadOnlySet<CharacterId> currentMembers)
     {
         if (run.CurrentCellState.FindGroundItem(groundDropNumber) is not { } item
+            || item.Source.Kind == DungeonGroundItemSourceKind.PlayerDrop
             || !diceRules.CanRoute(run.PartyKey.Kind, item))
             return null;
 
@@ -72,6 +73,37 @@ internal sealed class GroundPickupDomainService(
         if ((piece.OwnerCharacterId is { } owner && owner != request.CharacterId)
             || (piece.RequiresOrdinaryDimensionEntry && !run.Layout.Mode.UsedOrdinaryDimensionEntry(request.CharacterId)))
             return GroundPickupOutcome.Refused(GroundPickupStatus.NotOwner, piece.ItemId);
+
+        if (run.CurrentCellState.FindGroundItem(request.GroundDropNumber) is { Source.CustodyId: { } key } held)
+        {
+            if (held.OwnerCharacterId != request.CharacterId)
+                return GroundPickupOutcome.Refused(GroundPickupStatus.NotOwner, piece.ItemId);
+            var claim = runs.TryClaimGroundDrop(request.CharacterId, run.RunId, run.RoomVersion, held.Number);
+            if (claim is null) return GroundPickupOutcome.Refused(GroundPickupStatus.AlreadyTaken);
+            try
+            {
+                var custody = new PlayerDropKey(key, run.RunId, request.CharacterId);
+                var slot = held.IsGold ? null : await playerDrops.RestoreAsync(custody, held, cancellationToken).ConfigureAwait(false);
+                var balance = held.IsGold ? await playerDrops.RecoverGoldAsync(custody, held.Count, cancellationToken).ConfigureAwait(false) : null;
+                if (slot is null && balance is null)
+                {
+                    runs.ReleaseGroundDrop(claim);
+                    return GroundPickupOutcome.Refused(GroundPickupStatus.InventoryFull, held.ItemId);
+                }
+                var progress = await questProgress.ReportAsync(request.AccountId, request.CharacterId,
+                    [new QuestHoldingsChanged()], cancellationToken).ConfigureAwait(false);
+                var staged = runs.StageGroundDrop(claim, held.IsGold ? DungeonPickupKind.Gold : DungeonPickupKind.Item);
+                return new GroundPickupOutcome(held.IsGold ? GroundPickupStatus.Banked : GroundPickupStatus.PickedUp,
+                    held.ItemId, Amount: held.IsGold ? held.Count : 0, Total: balance ?? 0, Change: staged.Change,
+                    QuestProgress: progress.NotificationSnapshot, PendingCommit: staged.IsDeferred ? staged : null)
+                    { RestoredSlot = slot };
+            }
+            catch
+            {
+                runs.ReleaseGroundDrop(claim);
+                throw;
+            }
+        }
 
         // Gold goes onto the character and never touches a bag, so it is claimed and credited
         // before a container is even looked for -- a character with no bag bound can still pick up

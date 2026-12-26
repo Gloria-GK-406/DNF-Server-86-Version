@@ -5,6 +5,21 @@ namespace DbMigrate.Tests;
 
 public sealed class SchemaVersionTests
 {
+    [Fact]
+    public void Player_drop_upgrade_matches_fresh_schema()
+    {
+        var path = Unversioned.NewPath("drop-111");
+        try
+        {
+            _ = Unversioned.Open(path);
+            var fresh = ShapeOf(path);
+            Execute(path, "DROP TABLE player_drop_custody; PRAGMA user_version=113;");
+            Migrator.Migrate(path, backup: false);
+            Assert.Equal(fresh, ShapeOf(path));
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+
     [Theory]
     [InlineData(63, "")]
     [InlineData(64, "daily")]

@@ -372,6 +372,7 @@ public sealed class GameplayWriteEntryTableTests
         ["ParticipantService.StageDungeonBuff(CharacterId, DungeonRunId)"] = W,
         ["CombatService.StageDynamicCell(DungeonRunId, Int64, Int64, IReadOnlyList<DungeonCellActorState>, Boolean)"] = W,
         ["CombatService.StageLostLandRespawn(DungeonRunId, Int64, Int64, IReadOnlyList<DungeonCellActorState>, LostLandSummonKey, DateTimeOffset)"] = W,
+        ["GroundDropService.Reserve(CharacterId, DungeonRunState, DungeonGroundItemDraft, NetworkConnectionId, UInt16)"] = W,
         ["GroundDropService.StageGroundDrop(DungeonGroundDropClaim, DungeonPickupKind)"] = W,
         ["ParticipantService.StageRevival(CharacterId, CharacterId, DungeonRunId)"] = W,
         ["EntryService.TryAbortEntry(DungeonRunId, Int64, IReadOnlyList<CharacterId>)"] = W,
