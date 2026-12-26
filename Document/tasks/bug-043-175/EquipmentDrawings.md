@@ -26,9 +26,9 @@
 - **CurrentImplementation / Confirmed**　模式 0 在原有工作单元执行。装备栏仅有一件匹配才允许，拒绝锁定、过期、镜像、未修理、未净化和不一致的增幅状态。目标不能封装时拒绝有封装或再封历史的输入，避免丢失。可封装目标保留原封装状态。原位转换沿用 EquipmentInstances.TransformAsync 清武器特效符文的统一规则，依据为 2682369。已有释魂分支仍单独抽成功率、失败返还、成功封装。成功件通过原有 Replaced、Updates 和显示行投影，不重复发放。
 - **上游参照 / High**　ServerS4A21 的 InventoryCompoundItemRecipeService 只取第一组输入作为转换候选，再复制实例。10093316 的装备在第二组，不能照搬。请求未携带源装备槽，沿用本仓唯一候选校验，见 [0x0019](../../../protocol/game/client-to-server/0x0019.md)。
 
-## 熟练度对接建议
+## 熟练度对接
 
-**70Reference / High**　0x08671659 进入装备调整，普通新制强化另在 0x086717FA。两者都由 0x08672DA2 的制作核心调用返回，成功后 0x08672F36 检查 GetNeedLevel 非零，0x08672F68 调用 GainItemMakingSkillPoint。该函数在 0x085453EE、0x085453FC 再读 GetUpSkillType 和 GetNeedLevel。故建议对 619 张有分类和难度的确定性转换，在同一事务成功后按普通图成长规则记一次点数。不要再运行普通图随机强化。726 张无标注确定性图及 31 张释魂不加点。本分支只提供 RecipePlan.EquipmentChange.MakingCategory 和 MakingLevel，未接入成长服务。A21 是否同步、低熟练能否点击和成长增量仍需实测。
+**70Reference / High**　0x08671659 进入装备调整，普通新制强化另在 0x086717FA。两者都由 0x08672DA2 的制作核心调用返回，成功后 0x08672F36 检查 GetNeedLevel 非零，0x08672F68 调用 GainItemMakingSkillPoint。该函数在 0x085453EE、0x085453FC 再读 GetUpSkillType 和 GetNeedLevel。**CurrentImplementation**。619 张有分类和难度的确定性转换在同一事务成功后按普通图成长规则记一次点数，跳过普通图随机强化。726 张无标注确定性图及 31 张释魂不加点。对已有魔封词条或变更状态的源件，未证实继承或清除规则，扣料前拒绝。重点回归 2651000 至 2651027。A21 是否同步、低熟练能否点击和成长增量仍需实测。
 
 ## 验证与实机顺序
 

@@ -338,6 +338,7 @@ public sealed class InfrastructureModule : IServerModule
         .AddContentWarmup<IItemUseRuleDefinitionSource>()
         .AddContentWarmup<IMailItemDefinitionSource>()
         .AddContentWarmup<INpcShopDefinitionSource>()
+        .AddContentWarmup<IItemMakingDefinitionSource>()
         .AddContentWarmup<IRecipeContentSource>()
         .AddContentWarmup<IStackableActionDefinitionSource>()
         .AddContentWarmup<ITeleportConsumableDefinitionSource>()

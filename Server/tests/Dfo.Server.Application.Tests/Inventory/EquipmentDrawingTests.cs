@@ -98,6 +98,25 @@ public sealed class EquipmentDrawingTests
     }
 
     [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_conversion_cannot_transfer_or_erase_magic_options(bool pending)
+    {
+        using var f = Create(0);
+        var (_, pair, piece) = await Seed(f, 2651000, amplified: false);
+        Assert.Equal(101030266, pair.SourceItemId);
+        await f.SeedCore(9, pending ? piece with { RandomOptionChangedIndex = 1, RandomOptionChangeState = 1 }
+            : piece with { RandomOption0 = new(1, 2, 3) });
+        var before = await Read(f);
+        var refused = await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f));
+        Assert.Equal(OpeningRejection.ItemUnusable, refused.Reason);
+        Assert.Equal(before.Snapshot, (await Read(f)).Snapshot);
+        Assert.Equal(1, f.Count(2651000));
+        Assert.Equal(525, f.Count(3167));
+        Assert.Equal(0, f.Count(pair.OutputItemId));
+    }
+
+    [SkippableTheory]
     [InlineData("ambiguous", OpeningRejection.InvalidChoice)]
     [InlineData("locked", OpeningRejection.ItemUnusable)]
     [InlineData("expired", OpeningRejection.ItemUnusable)]

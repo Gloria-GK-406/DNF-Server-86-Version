@@ -4,7 +4,7 @@ using Dfo.Server.Abstractions.Inventory;
 
 namespace Dfo.Server.Infrastructure.Content;
 
-internal sealed class PvfItemMakingDefinitionSource(PvfArchiveProvider provider) : IItemMakingDefinitionSource
+internal sealed class PvfItemMakingDefinitionSource(PvfArchiveProvider provider) : IItemMakingDefinitionSource, Dfo.Server.Abstractions.Content.IContentWarmup
 {
     private const string Path = "etc/itemmakingskill.etc";
     private static readonly PvfField<IReadOnlyList<int>> Limits = PvfField.Int32List("[itemmaking exp limit]");
@@ -13,6 +13,14 @@ internal sealed class PvfItemMakingDefinitionSource(PvfArchiveProvider provider)
     private static readonly PvfField<IReadOnlyList<int>> Upgrades = PvfField.Int32List("[upgrade with compound]");
 
     private readonly Lazy<ItemMakingTable> table = new(() => Parse(PvfDocument.Open(provider.Archive, Path)));
+    public string Name => "item-making-levels";
+
+    public ValueTask<int> WarmAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Load().Levels.Length);
+    }
+
     public ItemMakingTable Load() => table.Value;
 
     internal static ItemMakingTable Parse(PvfDocument document)

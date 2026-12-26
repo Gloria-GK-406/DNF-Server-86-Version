@@ -3007,3 +3007,7 @@ CurrentImplementation + 自动测试，待实机。
 ### 2026-12-25 设计图 #175
 
 ContentStatic / CurrentImplementation。[0x0019](game/client-to-server/0x0019.md) 补充零尾编码和无继承的显式设计图。职业配方继续走 [0x00EE](game/client-to-server/0x00EE.md)。[覆盖与实测步骤](../Document/tasks/bug-043-175/Activity.md)，新增形状待 A21 验证。
+
+### 2026-12-26 设计图熟练度与装备转换 #175
+
+**CurrentImplementation**。[制作请求](game/client-to-server/0x0019.md) 接入带级装备与转换，角色分类进度由 [015F 快照](game/server-to-client/NOTI-0x015F.md) 恢复，成功结算后用 [0160 增量](game/server-to-client/NOTI-0x0160.md) 通知。新增路径未标 ClientVerified。见[集成验收](../Document/tasks/bug-043-175/Integration.md)。

@@ -25,6 +25,7 @@ public enum ReplayProjectionNeeds
     StoryBook = 2097152,
     LostLandQuota = 4194304,
     PvpRecord = 8388608,
+    ItemMaking = 16777216,
     // UI recovery is opt-in for an actual compound request, never part of a generic full snapshot.
     All = Inventory | Pets | Skills | Quests | Experience | Fatigue | ItemUsage | Premium | CharacterAppearance | TownLocation | ManagedEventStates | EpicBook | CollectionBox,
 }
@@ -36,7 +37,7 @@ public sealed record ReplayProjectionRequest(ReplayProjectionNeeds Needs, Immuta
     public void Validate()
     {
         const ReplayProjectionNeeds compounds = ReplayProjectionNeeds.AvatarCompound | ReplayProjectionNeeds.AvatarCompoundPlus;
-        if ((Needs & ~(ReplayProjectionNeeds.All | ReplayProjectionNeeds.PvpRecord | compounds | ReplayProjectionNeeds.HerasQuota | ReplayProjectionNeeds.DimensionQuota | ReplayProjectionNeeds.LostLandQuota | ReplayProjectionNeeds.MarriageLovePoints | ReplayProjectionNeeds.MarriageHousing | ReplayProjectionNeeds.CoupleCapsules | ReplayProjectionNeeds.Rental | ReplayProjectionNeeds.StoryBook)) != 0 || TouchedSlots.IsDefault)
+        if ((Needs & ~(ReplayProjectionNeeds.All | ReplayProjectionNeeds.ItemMaking | ReplayProjectionNeeds.PvpRecord | compounds | ReplayProjectionNeeds.HerasQuota | ReplayProjectionNeeds.DimensionQuota | ReplayProjectionNeeds.LostLandQuota | ReplayProjectionNeeds.MarriageLovePoints | ReplayProjectionNeeds.MarriageHousing | ReplayProjectionNeeds.CoupleCapsules | ReplayProjectionNeeds.Rental | ReplayProjectionNeeds.StoryBook)) != 0 || TouchedSlots.IsDefault)
             throw new InvalidDataException("Unknown replay projection flags or unavailable slot collection.");
         if ((Needs & compounds) != 0 && !Needs.HasFlag(ReplayProjectionNeeds.Inventory))
             throw new InvalidDataException("Compound UI recovery requires a current inventory snapshot.");
@@ -147,6 +148,7 @@ public sealed record ReplayStateSnapshot(SelectedSessionIdentity Session, Replay
     ImmutableArray<ItemUsageState> ItemUsage, ImmutableArray<AccountPremiumEntryState> Premiums,
     ImmutableArray<CharacterPremiumUsageSlotState> PremiumUsage, ReplayCharacterState? Appearance)
 {
+    public ImmutableArray<CharacterSkillPointSlotState> ItemMaking { get; init; }
     public AccountHonorLevel Honor { get; init; } = AccountHonorLevel.Initial;
     public uint GrowthCapsuleExperience { get; init; }
     public Dfo.Server.Abstractions.Rental.EquipmentRentalPanel? Rental { get; init; }

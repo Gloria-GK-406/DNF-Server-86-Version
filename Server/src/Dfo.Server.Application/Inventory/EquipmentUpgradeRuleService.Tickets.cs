@@ -27,7 +27,7 @@ internal sealed partial class EquipmentUpgradeRuleService
         }
         else if ((!random && core.SealFlag != 0) || core.AmplifyType != 0)
             return new(EquipmentReinforcementRejection.CannotReinforce, IsTicket: true);
-        var equipment = await equipmentDefinitions.GetEquipmentAsync(core.ItemId, ct).ConfigureAwait(false);
+        var equipment = await equipmentDefinitions.GetForModificationAsync(core.ItemId, ct).ConfigureAwait(false);
         if (equipment is null || WeightIndex(equipment.EquipmentType) is null or 1
             || equipment.ImpossibleContents.Contains("upgrade")
             || ticket.AllowedTargetItemIds is { } allowedTargets && !allowedTargets.Contains(core.ItemId)

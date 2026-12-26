@@ -86,7 +86,8 @@ internal sealed class Sources(PvfArchiveProvider provider, PvfItemPlacementDefin
             var attempts = row.Fields.Skip(8).Take(4).ToArray();
             void Add(int item, string weight)
             {
-                var excluded = drops.Items.GetValueOrDefault(item) is null ? "缺元数据"
+                var excluded = drops.DisabledRecipeIds.Contains(item) ? "disabled recipe"
+                    : drops.Items.GetValueOrDefault(item) is null ? "缺元数据"
                     : chances.Max() <= 0 || attempts.Max() <= 0 || row.Fields[12] <= 0 ? "无正抽取"
                     : row.MinimumLevel > 86 || row.MaximumLevel > 0 && row.MaximumLevel < row.MinimumLevel ? "等级范围" : "";
                 rows.Add(new(item, "independent", $"{row.SourceType}/{row.SourceId}/{row.Ordinal}",

@@ -34,7 +34,7 @@ internal sealed class EquipmentQualityRuleService(IEquipmentDefinitionSource equ
         if (randomSeed <= 0 || EquipmentQualitySeeds.IsFixed(randomSeed)) throw new ArgumentOutOfRangeException(nameof(randomSeed));
         var box = await materials.FindAsync(materialId, ct).ConfigureAwait(false);
         if (box is null) return null;
-        var definition = await equipment.GetEquipmentAsync(equipmentId, ct).ConfigureAwait(false);
+        var definition = await equipment.GetForModificationAsync(equipmentId, ct).ConfigureAwait(false);
         if (definition is null || definition.EquipmentType is not ("weapon" or "title name" or "coat" or "shoulder"
             or "pants" or "shoes" or "waist" or "amulet" or "wrist" or "ring" or "support" or "magic stone")
             || weaponOnly && definition.EquipmentType != "weapon"

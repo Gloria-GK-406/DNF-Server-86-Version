@@ -14,7 +14,7 @@ internal sealed partial class EquipmentUpgradeRuleService
             return new(EquipmentReinforcementRejection.UnsupportedContent);
         if (!ticket.Levels.TryGetValue(core.ReinforcementLevel, out var weights))
             return new(EquipmentReinforcementRejection.CannotReinforce);
-        var equipment = await equipmentDefinitions.GetEquipmentAsync(core.ItemId, ct).ConfigureAwait(false);
+        var equipment = await equipmentDefinitions.GetForModificationAsync(core.ItemId, ct).ConfigureAwait(false);
         if (equipment is null || WeightIndex(equipment.EquipmentType) is null or 1
             || equipment.ImpossibleContents.Contains("upgrade") || !ticket.AllowedRarities.Contains(equipment.Rarity))
             return new(EquipmentReinforcementRejection.CannotReinforce);

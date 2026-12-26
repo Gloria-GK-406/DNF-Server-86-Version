@@ -10,7 +10,7 @@ internal sealed partial class EquipmentUpgradeRuleService
         ushort durability, byte oldLevel, int materialItemId, Func<int, int> draw,
         CancellationToken ct, EquipmentForgingMode mode = EquipmentForgingMode.Ordinary, byte sealFlag = 0)
     {
-        var definition = await equipmentDefinitions.GetEquipmentAsync(equipmentItemId, ct)
+        var definition = await equipmentDefinitions.GetForModificationAsync(equipmentItemId, ct)
             .ConfigureAwait(false);
         if (definition is null)
             return new(EquipmentForgingRejection.UnsupportedContent);

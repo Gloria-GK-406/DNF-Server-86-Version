@@ -38,6 +38,9 @@ public sealed class ItemMakingCraftTests
         foreach (var cost in plan.Required)
             Assert.Equal(0, AccountMaterialCatalog.ContainsItem(cost.ItemId) ? f.SharedCount(cost.ItemId) : f.Count(cost.ItemId));
         await Send(f, false);
+        var restored = Assert.Single(Assert.Single(f.Sender.Messages.OfType<SkillPointSlotStateMessage>()).Slots);
+        Assert.Equal(0, restored.SlotIndex);
+        Assert.Equal(19 + gain.Gain, restored.Value);
         Assert.Single(f.Sender.Messages.OfType<ItemMakingPointMessage>());
         Assert.Equal(19 + gain.Gain, Read(f, 0));
         f.Select(2);
@@ -53,6 +56,16 @@ public sealed class ItemMakingCraftTests
         Assert.Equal(510013, Assert.Single(receipt.Inventory.Rewards).ItemId);
         Assert.Equal(0, Assert.Single(receipt.Inventory.Updates.Where(x => x.Core.ItemId == 510013)).Core.ReinforcementLevel);
         Assert.InRange(Read(f, 0), 1, 3);
+        var item = Assert.Single(receipt.Inventory.Updates.Where(x => x.Core.ItemId == 510013)).Core;
+        var template = f.Services.GetRequiredService<IEquipmentDefinitionSource>();
+        Assert.Null(await template.GetForModificationAsync(item.ItemId, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => template.GetEquipmentAsync(item.ItemId, default).AsTask());
+        var quote = await f.Services.GetRequiredService<IEquipmentUpgradeRuleService>()
+            .QuoteReinforcementAsync(item with { SealFlag = 0 }, default);
+        Assert.Equal(EquipmentReinforcementRejection.UnsupportedContent, quote.Rejection);
+        const int box = 490001723;
+        Assert.NotNull(await f.Services.GetRequiredService<IEquipmentQualityDefinitionSource>().FindAsync(box, default));
+        Assert.Null(await f.Services.GetRequiredService<IEquipmentQualityRuleService>().RollAsync(item.ItemId, box, 456789, default));
     }
 
     [SkippableFact]
@@ -63,6 +76,26 @@ public sealed class ItemMakingCraftTests
         var refusal = await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f));
         Assert.Equal(OpeningRejection.MissingMaterial, refusal.Reason);
         Assert.Equal(1, f.Count(10087140));
+        Assert.Equal(0, Read(f, 0));
+    }
+
+    [SkippableFact]
+    public async Task Full_equipment_bag_preserves_the_drawing_materials_and_progress()
+    {
+        using var f = Create();
+        const int drawing = 10087140;
+        var plan = await Supply(f, drawing);
+        var product = Assert.Single(plan.Produced).ItemId;
+        for (var slot = 9; slot < 41; slot++)
+            await f.SeedCore(slot, StackableItemCore.Create(1, product, 10000 + slot));
+        Assert.Equal(32, f.Count(product));
+
+        var refusal = await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f));
+        Assert.Equal(OpeningRejection.NoRoom, refusal.Reason);
+        Assert.Equal(1, f.Count(drawing));
+        Assert.Equal(32, f.Count(product));
+        foreach (var cost in plan.Required)
+            Assert.Equal(cost.Count, AccountMaterialCatalog.ContainsItem(cost.ItemId) ? f.SharedCount(cost.ItemId) : f.Count(cost.ItemId));
         Assert.Equal(0, Read(f, 0));
     }
 

@@ -88,7 +88,7 @@ internal sealed partial class EquipmentUpgradeRuleService
         }
         else if (core.SealFlag != 0 || core.AmplifyType != 0)
             return new(EquipmentReinforcementRejection.CannotReinforce);
-        var equipment = await equipmentDefinitions.GetEquipmentAsync(core.ItemId, ct).ConfigureAwait(false);
+        var equipment = await equipmentDefinitions.GetForModificationAsync(core.ItemId, ct).ConfigureAwait(false);
         var table = medal ? await definitions.GetGuildMedalTableAsync(ct).ConfigureAwait(false)
             : kind == EquipmentUpgradeKind.Amplification
             ? await definitions.GetAmplificationTableAsync(ct).ConfigureAwait(false)

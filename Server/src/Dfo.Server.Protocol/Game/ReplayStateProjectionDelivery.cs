@@ -125,6 +125,11 @@ internal sealed class ReplayStateProjectionDelivery(SelectedSessionSafety safety
         }
         var pets = state.Pets.Select(x => x.ToState()).ToImmutableArray();
         if (needs.HasFlag(ReplayProjectionNeeds.Pets)) messages.Add(new CreatureListMessage(pets));
+        if (needs.HasFlag(ReplayProjectionNeeds.ItemMaking))
+        {
+            if (state.ItemMaking.IsDefault) throw Missing("ItemMaking");
+            messages.Add(new SkillPointSlotStateMessage(state.ItemMaking));
+        }
         var skills = state.Skills?.ToState();
         if (needs.HasFlag(ReplayProjectionNeeds.Skills))
         {

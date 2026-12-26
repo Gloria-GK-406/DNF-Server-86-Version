@@ -35,7 +35,13 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
         }
     }
 
-    public ValueTask<EquipmentDefinition?> GetEquipmentAsync(int itemId, CancellationToken cancellationToken)
+    public ValueTask<EquipmentDefinition?> GetEquipmentAsync(int itemId, CancellationToken cancellationToken) =>
+        ResolveAsync(itemId, false, cancellationToken);
+
+    public ValueTask<EquipmentDefinition?> GetForModificationAsync(int itemId, CancellationToken cancellationToken) =>
+        ResolveAsync(itemId, true, cancellationToken);
+
+    private ValueTask<EquipmentDefinition?> ResolveAsync(int itemId, bool modification, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (gate)
@@ -46,7 +52,8 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
             if (!equipmentCache.TryGetValue(itemId, out var definition))
             {
                 // Failed reads throw before assignment, so they cannot become negative cache entries.
-                definition = ReadEquipment(provider.Archive, itemId, path);
+                definition = ReadEquipment(provider.Archive, itemId, path, modification);
+                if (definition is null) return ValueTask.FromResult<EquipmentDefinition?>(null);
                 equipmentCache.Add(itemId, definition);
             }
             return ValueTask.FromResult<EquipmentDefinition?>(definition);
@@ -76,10 +83,15 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
         return PvfListFile.Paths(archive, IndexPath, prefix: "equipment/");
     }
 
-    private static EquipmentDefinition ReadEquipment(PvfArchive archive, int itemId, string path)
+    private static EquipmentDefinition? ReadEquipment(PvfArchive archive, int itemId, string path, bool modification)
     {
         var file = RequireScript(archive, itemId, path, "template");
         var sections = ReadSections(archive, itemId, path, file);
+        // A21 Chronicle drawings such as 2631000 yield rarity-5 templates with no minimum level.
+        // Do not price or authorize modifications at an invented level. Keep the strict reader intact.
+        if (modification && !sections.ContainsKey(Fields.MinimumLevelField.Name)
+            && RequiredInt(archive, sections, itemId, path, Fields.RarityField, 0, 6) == 5)
+            return null;
         var minimumLevel = RequiredInt(archive, sections, itemId, path, Fields.MinimumLevelField, 0, int.MaxValue);
         var grade = RequiredInt(archive, sections, itemId, path, Fields.GradeField, 0, int.MaxValue);
         var rarity = RequiredInt(archive, sections, itemId, path, Fields.RarityField, 0, 6);

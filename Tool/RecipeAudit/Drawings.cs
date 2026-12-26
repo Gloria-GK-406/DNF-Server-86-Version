@@ -69,6 +69,10 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
                 production is not null ? [production.Product] : decoded.Outputs;
             var settlement = plan?.Chance is { } chance
                 ? $"chance={chance.SuccessPerTenThousand}/10000 maintain={chance.MaintainAbility} fail={Amounts(chance.FailOutputs)}"
+                : plan?.EquipmentChange is { } change
+                    ? $"table={change.Tables?.Second switch { true => 2, false => 1, null => 0 }} removeForging={change.RemovesForging} making={change.MakingCategory}/{change.MakingLevel}"
+                : plan?.ItemMaking is { } making
+                    ? $"making={making.Category}/{making.Level} reinforcement={making.RollReinforcement} single={plan.SingleAttempt} disjointer={plan.DisjointerLevel} broadcast={plan.Broadcast}"
                 : plan is not null ? $"single={plan.SingleAttempt} disjointer={plan.DisjointerLevel} broadcast={plan.Broadcast}"
                 : production is not null ? $"level={production.RequiredLevel} gold={production.GoldCost}"
                 : card is not null ? $"level={card.RequiredLevel} cardOptions={card.BeadsByCardId.Count} beadCosts={Amounts(card.BeadMaterials)}" : "";
@@ -88,7 +92,7 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
             {
                 var p = await placements.GetAsync(a.ItemId, default);
                 if (p is null) issues.Add($"材料无位置/{a.ItemId}");
-                else if (plan is { Chance: null } && p.WorldClass != ItemWorldClass.Interchangeable
+                else if (plan is { Chance: null, EquipmentChange: null } && p.WorldClass != ItemWorldClass.Interchangeable
                     && !fields.Contains("[maintain ability]") && category != "use 2nd upgrade table")
                     issues.Add($"特殊实例输入/{a.ItemId}/{p.WorldClass}");
             }

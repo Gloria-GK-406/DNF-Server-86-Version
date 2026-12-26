@@ -23,6 +23,12 @@ internal static class RecipeEquipmentConversion
             || piece.SealFlag > 1 || !upgrade.OutputSealed && (piece.SealFlag != 0 || piece.ResealCount != 0)
             || piece.EquipmentUnlockAt is not null)
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Unresolved equipment state.");
+        // There is no rule for transferring or discarding rolled magic options on a template change.
+        if (piece.RandomOption0 is not (0, 0, 0) || piece.RandomOption1 is not (0, 0, 0)
+            || piece.RandomOption2 is not (0, 0, 0) || piece.RandomOptionChange is not (0, 0, 0)
+            || piece.RandomOptionState != 0 || piece.RandomOptionChangeState != 0
+            || piece.RandomOptionChangedIndex != byte.MaxValue)
+            throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Unresolved magic seal options.");
         var durability = upgrade.OutputMaxDurability ?? piece.Durability;
         if (change.Tables is not { } tables) return next => next with { Durability = durability };
 

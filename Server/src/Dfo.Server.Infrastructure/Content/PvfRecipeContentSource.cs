@@ -44,6 +44,7 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
         {
             var archive = provider.Archive;
             PathsIndex(archive);
+            equipment ??= PvfListFile.Paths(archive, "equipment/equipment.lst", prefix: "equipment/");
             return ValueTask.FromResult(paths.Count);
         }
     }

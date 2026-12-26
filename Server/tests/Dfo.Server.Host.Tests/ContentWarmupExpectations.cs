@@ -144,6 +144,7 @@ internal static class ContentWarmupExpectations
         Direct<IQuestParameterSource>("quest-parameters", Infra("PvfQuestParameterSource")),
         Participant<IQuestDefinitionSource>("quests", Quests,
             new Cache(Quests, typeof(IQuestDefinitionSource), "_catalog", Infra("PvfQuestDefinitionSource+Catalog"))),
+        Direct<Abstractions.Inventory.IItemMakingDefinitionSource>("item-making-levels", Infra("PvfItemMakingDefinitionSource")),
         Direct<Abstractions.Inventory.IRecipeContentSource>("recipe-index", Infra("PvfRecipeContentSource")),
         Direct<Abstractions.World.ISaoTowerContentSource>("sao-tower", Infra("PvfSaoTowerContentSource")),
         Direct<IStackableActionDefinitionSource>("stackable-action-index", Infra("PvfStackableActionDefinitionSource")),
