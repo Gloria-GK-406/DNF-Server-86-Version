@@ -23,6 +23,8 @@ register/login 的请求体为 JSON `{loginId, password}`（不超过 8192 字�
 
 错误响应体统一为 `{code, message}`，部分 400 另带 `fieldErrors`。未就绪返回 503 `service_unavailable`。
 
+注册返回 201 后即可用同一账号密码登录 Gate 或已开启的玩家后台，无需延时。登录在执行器外读取凭据前会等待先前的账本批次提交，密码重哈希也适用。201 本身不承诺断电持久性。
+
 原启动器接口（路径前缀 `…/launcher/v1`，含 bootstrap、register、login）已删除，访问返回 404。一键启动包与旧版启动器不再能登录，需改用单机启动器并配置 token。
 
 ## 认证

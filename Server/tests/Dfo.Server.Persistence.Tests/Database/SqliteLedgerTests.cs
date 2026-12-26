@@ -191,6 +191,27 @@ public sealed class SqliteLedgerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task DisposingWithAnUnsettledUseCaseCancelsVisibilityWaiters()
+    {
+        var scope = TestRequired.TransactionScope();
+        await using var database = new SqliteDatabase(this.path, scope, keepConnections: true);
+        Task? pending = null;
+        var failure = await Record.ExceptionAsync(() => TestGameplay.RunAsync(async () =>
+        {
+            await CommitLevelAsync(scope, database, 42);
+            _ = scope.Begin();
+            await SetLevelAsync(database, 7);
+            pending = database.WaitCommittedAsync(default).AsTask();
+            await database.DisposeAsync();
+        }));
+
+        Assert.NotNull(failure);
+        Assert.NotNull(pending);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(10L, this.External(ReadLevel));
+    }
+
+    [Fact]
     public async Task DisposingTheDatabaseWritesOutTheOpenBatch()
     {
         var scope = TestRequired.TransactionScope();
