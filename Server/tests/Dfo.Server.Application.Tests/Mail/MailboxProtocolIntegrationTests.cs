@@ -185,6 +185,30 @@ public sealed class MailboxProtocolIntegrationTests
 
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_the_receivers_block_refuses_player_mail_before_any_asset_changes(bool multi)
+    {
+        using var shop = CreateShop();
+        await shop.Seed(121, 1000, 20, 3);
+        var request = new PlayerMailRequest("shop2"u8.ToArray(), 100, "blocked",
+            [new(new(BusinessInventorySpace.Material, 0), 1000, 3)]);
+        var send = new MailboxSendRequest(GameMessageMetadata.Empty, multi, request);
+        shop.Sql("INSERT INTO character_relations(owner_id,target_id,kind,created_at) VALUES(2,1,2,1)");
+        await MailboxTestWire.Dispatch(shop, send);
+        Assert.Equal(90, Assert.IsType<MailboxSendResponse>(Assert.Single(shop.Sender.Messages)).Error);
+        Assert.Equal(20, shop.Count(1000));
+        Assert.Equal(100000, shop.Gold);
+        Assert.Empty(await Mail(shop).InboxAsync(new(2)));
+
+        shop.Sql("UPDATE character_relations SET owner_id=1,target_id=2 WHERE owner_id=2 AND target_id=1 AND kind=2");
+        await MailboxTestWire.Dispatch(shop, send);
+        Assert.Equal(17, shop.Count(1000));
+        Assert.Equal(99900, shop.Gold);
+        Assert.Single(await Mail(shop).InboxAsync(new(2)));
+    }
+
     [Fact]
     public async Task Player_send_rolls_back_materials_when_gold_is_insufficient()
     {

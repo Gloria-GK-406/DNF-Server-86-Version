@@ -374,7 +374,7 @@ public sealed class CharacterRosterCommandFlowTests
         public ValueTask<Dfo.Server.Abstractions.Relations.CharacterRelationPurge> PurgeAsync(CharacterId character, CancellationToken cancellationToken)
         {
             trace.Add("purge:" + (transactions.Current is not null));
-            return ValueTask.FromResult(new Dfo.Server.Abstractions.Relations.CharacterRelationPurge([]));
+            return ValueTask.FromResult(new Dfo.Server.Abstractions.Relations.CharacterRelationPurge([], []));
         }
         public ValueTask<Dfo.Server.Abstractions.Relations.CharacterRelationAddOutcome> AddAsync(CharacterId owner, CharacterId target,
             Dfo.Server.Abstractions.Relations.CharacterRelationKind kind, CancellationToken cancellationToken) => throw new NotSupportedException();

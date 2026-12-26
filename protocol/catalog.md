@@ -1,5 +1,9 @@
 # 协议清单
 
+## 角色关系与邀请（#69，本服候选，待实机）
+
+[普通组队、交易、决斗邀请](game/client-to-server/0x000A.md)与[接受](game/client-to-server/0x000B.md)按双方黑名单检查。[玩家发信](game/client-to-server/0x005E.md)和[多附件发信](game/client-to-server/0x013B.md)按收件人单向检查。[删角](game/client-to-server/0x0006.md)后在线拉黑方也刷新[黑名单](game/client-to-server/0x0078.md)，[最近伙伴](game/client-to-server/0x02A3.md)下次查询重建。[原有实测与本轮验收](../Document/tasks/issue-69/user-test.md)。
+
 ## 未开放设计图的客户端入口（#175，2026-12-27）
 
 A21 抽测 11 张。[0x0019](game/client-to-server/0x0019.md) 收到金币配方、旧附魔卷轴 5800 和装备升级样本。[0x002C](game/client-to-server/0x002C.md) 收到 10002594。10090324 显示活动未开放。后续金币材料复测确认 10002152 和 5103 均能提交、产出并同步余额。

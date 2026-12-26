@@ -190,7 +190,7 @@ public sealed class CharacterRelationDomainServiceTests
     }
 
     [Fact]
-    public async Task Purging_a_character_clears_both_directions_of_both_kinds_and_names_its_friend_observers()
+    public async Task Purging_a_character_clears_every_kind_and_identifies_friend_and_blacklist_owners()
     {
         await using var f = new RelationFixture();
         Assert.Equal(Added, await f.AddAsync(A, C, Friend));
@@ -202,6 +202,8 @@ public sealed class CharacterRelationDomainServiceTests
         Assert.Equal(Added, await f.AddAsync(A, B, Friend));
         Assert.Equal(Added, await f.AddAsync(E, A, Blacklist));
 
+        await RecordAsync(f, [B, C], 144, DateTimeOffset.UnixEpoch.AddDays(1));
+
         // The deleting use case marks the character deleted and purges in one transaction; the
         // observers must still be read once the character itself is no longer live.
         var purge = await f.WriteAsync(async relations =>
@@ -211,6 +213,8 @@ public sealed class CharacterRelationDomainServiceTests
         });
 
         Assert.Equal([A, B], purge.FriendObservers.OrderBy(x => x.Value));
+        Assert.Equal([A, E], purge.BlacklistOwners.OrderBy(x => x.Value));
+        Assert.Empty(await f.Query.ListAsync(B, RecentPartner, default));
         Assert.Equal(0, f.Rows($"owner_id={C.Value} OR target_id={C.Value}"));
         Assert.Equal(2, f.Rows());
         foreach (var owner in new[] { A, B, E })

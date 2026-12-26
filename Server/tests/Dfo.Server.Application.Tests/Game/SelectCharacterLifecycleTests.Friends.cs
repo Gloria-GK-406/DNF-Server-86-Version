@@ -126,8 +126,31 @@ public sealed partial class SelectCharacterLifecycleTests
     }
 
     /// <summary>Who keeps which character as a friend; nobody keeps or lists anyone else.</summary>
+    [Theory]
+    [InlineData(CharacterRelationKind.Friend)]
+    [InlineData(CharacterRelationKind.RecentPartner)]
+    public async Task One_observer_lookup_failure_preserves_entry_and_the_other_presence_hint(CharacterRelationKind failed)
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            var observers = new Observers { Failed = failed };
+            var fixture = await Fixture.CreateAsync(relations: observers);
+            var selected = fixture.Result.Character.Identity.CharacterId;
+            var observer = EnterWorld(fixture, 4243, "Game:observer");
+            observers.Of[selected] = observers.Recent[selected] = [observer.CharacterId];
+
+            await fixture.Handler.HandleAsync(fixture.Context, fixture.Command, CancellationToken.None);
+
+            Assert.Equal(failed != CharacterRelationKind.Friend,
+                fixture.Notifications.Published.Any(entry => entry.Notification is FriendCameOnline));
+            Assert.Equal(failed != CharacterRelationKind.RecentPartner,
+                fixture.Notifications.Published.Any(entry => entry.Notification is RecentPartnerPresenceChanged));
+        });
+    }
+
     private sealed class Observers : ICharacterRelationQueryDomainService
     {
+        public CharacterRelationKind? Failed { get; init; }
         public Dictionary<CharacterId, IReadOnlyList<CharacterId>> Of { get; } = [];
         public Dictionary<CharacterId, IReadOnlyList<CharacterId>> Recent { get; } = [];
 
@@ -135,7 +158,7 @@ public sealed partial class SelectCharacterLifecycleTests
             ValueTask.FromResult<IReadOnlyList<CharacterRelation>>([]);
 
         public ValueTask<IReadOnlyList<CharacterId>> ObserversOfAsync(CharacterId target, CharacterRelationKind kind, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(kind switch
+            kind == Failed ? throw new IOException("observer read") : ValueTask.FromResult(kind switch
             {
                 CharacterRelationKind.Friend => Of.GetValueOrDefault(target) ?? [],
                 CharacterRelationKind.RecentPartner => Recent.GetValueOrDefault(target) ?? [],

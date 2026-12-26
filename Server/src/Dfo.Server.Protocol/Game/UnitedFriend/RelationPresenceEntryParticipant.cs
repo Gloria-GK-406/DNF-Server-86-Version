@@ -1,4 +1,6 @@
 using Dfo.Server.Abstractions.Notifications;
+using Dfo.Server.Data.Characters;
+using Microsoft.Extensions.Logging;
 using Dfo.Server.Abstractions.Relations;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Protocol.Game.SelectCharacter.Entry;
@@ -14,23 +16,38 @@ namespace Dfo.Server.Protocol.Game.UnitedFriend;
 /// The observers are read outside any transaction, as a read needs none.
 /// </remarks>
 internal sealed class RelationPresenceEntryParticipant(ICharacterRelationQueryDomainService relations,
-    ISelectedSessionDomainService sessions) : ISessionEntryParticipant
+    ISelectedSessionDomainService sessions, ILogger<RelationPresenceEntryParticipant> logger) : ISessionEntryParticipant
 {
     public SessionEntrySlot Slot => SessionEntrySlots.RelationPresence;
 
     public async ValueTask EnterAsync(ISessionEntryContext context, CancellationToken cancellationToken)
     {
         var session = context.Session;
-        var observers = await FriendObservers.InWorldAsync(session.CharacterId, relations, sessions, cancellationToken)
-            .ConfigureAwait(false);
+        var observers = await ReadObserversAsync(CharacterRelationKind.Friend).ConfigureAwait(false);
         if (observers.Count > 0 && sessions.IsInWorld(session))
             await context.Frames.NotifyAsync(new NotificationAudience.TheseCharacters(observers),
                 new FriendCameOnline(session.CharacterId), cancellationToken).ConfigureAwait(false);
 
-        var recent = FriendObservers.InWorld(await relations.ObserversOfAsync(session.CharacterId,
-            CharacterRelationKind.RecentPartner, cancellationToken).ConfigureAwait(false), session.CharacterId, sessions);
+        var recent = await ReadObserversAsync(CharacterRelationKind.RecentPartner).ConfigureAwait(false);
         if (recent.Count > 0 && sessions.IsInWorld(session))
             await context.Frames.NotifyAsync(new NotificationAudience.TheseCharacters(recent),
                 new RecentPartnerPresenceChanged(session.CharacterId), cancellationToken).ConfigureAwait(false);
+
+        async ValueTask<IReadOnlyList<CharacterId>> ReadObserversAsync(CharacterRelationKind kind)
+        {
+            IReadOnlyList<CharacterId> owners;
+            try
+            {
+                owners = await relations.ObserversOfAsync(session.CharacterId, kind, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (SessionEntryFailures.CanUseFallback(error))
+            {
+                // Publication already succeeded. Only the affected presence hint may be missed.
+                logger.LogWarning(error, "Cannot read {Kind} observers for entering character {CharacterId}",
+                    kind, session.CharacterId);
+                return [];
+            }
+            return FriendObservers.InWorld(owners, session.CharacterId, sessions);
+        }
     }
 }

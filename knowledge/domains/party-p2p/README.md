@@ -76,7 +76,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-party-directory-server-integration-audit.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/组队70差距修正方案-20261108.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/组队与社交功能盘点-20261107.md
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # 组队、匹配与 P2P
@@ -140,6 +140,7 @@ updated: 2026-12-26
 - **双向邀请与申请（`0x000A` / `0x000B`）**：
   - **主动邀请**由任意队员发起，被邀请者本人确认。两个已有队伍不能通过邀请合并。
   - **申请入队**时，无队玩家可点击任意成员。普通队伍和安图恩小队都只向该队当前队长发送申请，按队长和申请人保存待审批关系。攻坚团长只有兼任目标小队队长时才能审批。换队长后旧申请失效，即使原队长重新接任也须重新申请。批准时复核队长、申请人状态、队伍归属及容量。
+  - 普通邀请与入队申请在发起、接受时检查发起者与实际收件人的[双向黑名单](../guild-social/README.md)。申请入队按现任队长检查，点击的队员只用于定位队伍。命中仅撤销本方向的请求，不发送手动拒绝提示。
   - 待处理请求按 `(Recipient, Sender)` 成对保存，有效期 **30 秒**，避免后发请求静默覆盖先发请求。
   - [普通邀请的手动拒绝](../../../protocol/game/client-to-server/0x000B.md) 和入队申请的拒绝只消耗应答者与发起者之间该方向的请求。仅未过期且双方队伍代次匹配时向发起方的当前会话提示一次。重复、陈旧或无法识别的拒绝不产生提示，也不进入建队或攻坚小队接受流程。
   - 请求校验要求双方处于同一频道、同一城镇公共区（`StandingInTown`）且均未处于团本租约；批准时复检队伍代次、容量、双方在线与区域一致性。

@@ -1,5 +1,6 @@
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Mail;
+using Dfo.Server.Abstractions.Relations;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Data.Characters;
@@ -9,7 +10,7 @@ namespace Dfo.Server.Application.Mail;
 internal sealed class MailboxSendDomainService(IMailboxDomainService mailbox, IMailboxQueryDomainService query,
     IItemDomainStore items, IDomainTransactionAccessor transactions, IItemPlacementRuleService placements, IMailboxRepository repository,
     ICharacterBusinessInventoryDomainService inventories,
-    TimeProvider clock) : IMailboxSendDomainService
+    ICharacterRelationQueryDomainService relations, TimeProvider clock) : IMailboxSendDomainService
 {
     public async ValueTask<PlayerMailReceipt> SendAsync(CharacterId sender, PlayerMailRequest request, CancellationToken token)
     {
@@ -19,6 +20,8 @@ internal sealed class MailboxSendDomainService(IMailboxDomainService mailbox, IM
         var recipient = await query.FindRecipientAsync(request.RecipientName, token)
             ?? throw new MailException(MailFailure.CharacterNotFound, "Recipient not found.");
         if (recipient.CharacterId == sender) throw new MailException(MailFailure.InvalidMail, "Cannot send mail to self.");
+        if (await relations.ExistsAsync(recipient.CharacterId, sender, CharacterRelationKind.Blacklist, token).ConfigureAwait(false))
+            throw new MailException(MailFailure.Blacklisted, "Recipient blocked player mail.");
         var session = items.SessionIn(transactions.Current ?? throw new InvalidOperationException("Sending mail requires a command transaction."));
         var builder = new MailBuilder(MailSource.FromCharacter(sender), recipient.CharacterId)
             .WithText(string.Empty, request.Body).ExpiresAt(clock.GetUtcNow().AddDays(30));

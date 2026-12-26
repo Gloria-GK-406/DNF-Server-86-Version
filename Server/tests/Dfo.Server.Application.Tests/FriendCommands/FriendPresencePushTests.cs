@@ -161,6 +161,47 @@ public sealed class FriendPresencePushTests
     }
 
     [Fact]
+    public async Task The_next_recent_partner_query_after_deletion_loses_only_the_deleted_row()
+    {
+        using var w = new PushWorld();
+        w.AddCharacter(201, "doomed");
+        w.AddCharacter(202, "other");
+        w.Fixture.Sql("INSERT INTO character_relations(owner_id,target_id,kind,created_at,dungeon_id) VALUES(1,201,3,100,144),(1,202,3,99,145)");
+        w.AddDeletingAccount(201);
+        await w.QueryRecentAsync();
+        var before = Assert.Single(w.Bodies(w.Observer));
+        Assert.StartsWith("0102000000", before);
+        Assert.Contains(Counted("doomed"), before);
+
+        await w.DeleteAsync("doomed");
+        Assert.Single(w.Bodies(w.Observer));
+        await w.QueryRecentAsync();
+        var after = w.Bodies(w.Observer).Last();
+        Assert.StartsWith("0101000000", after);
+        Assert.Contains(Counted("other"), after);
+        Assert.DoesNotContain(Counted("doomed"), after);
+    }
+
+    [Fact]
+    public async Task Deletion_resets_blacklist_only_owners_and_refreshes_overlapping_observers_once()
+    {
+        using var w = new PushWorld();
+        w.AddCharacter(201, "doomed");
+        w.AddCharacter(202, "both");
+        w.Blacklist(201);
+        w.Blacklist(201, owner: 202);
+        w.Friend(201, owner: 202);
+        w.AddDeletingAccount(201);
+        var both = w.EnterWorld(202, 10100);
+
+        await w.DeleteAsync("doomed");
+
+        Assert.Equal([FullList(), EmptyBlacklist], w.Bodies(w.Observer));
+        Assert.Equal(["02000000" + "01000000" + "01" + Counted("doomed"), FullList(), EmptyBlacklist],
+            w.Bodies(both.ConnectionId));
+    }
+
+    [Fact]
     public async Task Deleting_a_character_tells_its_online_observers_it_is_gone_then_sends_their_lists()
     {
         using var w = new PushWorld();
@@ -353,17 +394,24 @@ public sealed class FriendPresencePushTests
             });
 
         /// <summary>CMD 0x0006 from the deleting connection, through the real decoder and dispatcher.</summary>
-        public async Task DeleteAsync(string name)
+        public Task DeleteAsync(string name)
         {
             var bytes = Encoding.UTF8.GetBytes(name);
             byte[] body = [.. BitConverter.GetBytes((ushort)0), .. BitConverter.GetBytes(bytes.Length), .. bytes];
+            return DispatchAsync(new NetworkConnectionContext(DeletingConnection, NetworkEndpointKind.Game, 10011), 0x0006, body);
+        }
+
+        public Task QueryRecentAsync() => DispatchAsync(Fixture.Connection, 0x02A3, []);
+
+        private async Task DispatchAsync(NetworkConnectionContext connection, ushort type, byte[] body)
+        {
             var next = ++sequence;
-            var metadata = new GameMessageMetadata(1, 0x0006, 0, next) { InboundOrdinal = next, SequenceIsFresh = true }.WithRawBody(body);
-            var registration = Services.GetServices<GameMessageDecoderRegistration>().Single(x => x.Selector == 1 && x.Type == 0x0006);
+            var metadata = new GameMessageMetadata(1, type, 0, next) { InboundOrdinal = next, SequenceIsFresh = true }.WithRawBody(body);
+            var registration = Services.GetServices<GameMessageDecoderRegistration>().Single(x => x.Selector == 1 && x.Type == type);
             var decoded = ((IGameMessageDecoder)Services.GetRequiredService(registration.DecoderType)).Decode(metadata, body)
                 ?? throw new InvalidOperationException("The decoder declined the body.");
             await Services.GetRequiredService<INetworkMessageDispatcher>().DispatchAsync(
-                new NetworkDispatchContext(new NetworkConnectionContext(DeletingConnection, NetworkEndpointKind.Game, 10011)), decoded, default);
+                new NetworkDispatchContext(connection), decoded, default);
         }
 
         private IReadOnlyList<byte[]> Frames(NetworkConnectionId connection) =>

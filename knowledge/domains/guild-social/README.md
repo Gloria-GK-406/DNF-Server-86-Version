@@ -277,10 +277,22 @@ updated: 2026-12-27
 | **黑名单 (`Blacklist`)** | 单向（角色拉黑角色） | 64 | 增 `0x0076`、删 `0x0077`、列 `0x0078` |
 | **最近伙伴 (`RecentPartner`)** | 副本通关自动双向记录，按时间裁剪 | 15 | 列表 `0x02A3`、上下线 `NOTI-0x025F`；禁止手动 `AddAsync`，仅由副本通关写入 `RecordRecentPartnersAsync` |
 
-- **按接收方过滤**：[聊天投递](../../../Server/src/Dfo.Server.Protocol/Game/SendChat/GameSendChatCommand.cs)跳过拉黑发言者的收件人，含已开窗的会话消息和喇叭。喇叭先扣道具。公会邀请也在被邀请人拉黑邀请人时拒绝。
-- **任一方拉黑即拒绝**：[1:1 开窗](../../../Server/src/Dfo.Server.Protocol/Game/OneToOneChat/ConversationCommands.cs)（结果码 77）、[玩家交易](../../../Server/src/Dfo.Server.Application/Trade/PlayerTradeDomainService.cs)、[决斗房间邀请](../../../Server/src/Dfo.Server.Application/Pvp/PvpRoomDomainService.cs)与[城镇 PK 邀请](../../../Server/src/Dfo.Server.Application/Pvp/StreetAssaultInvitationDomainService.cs)均检查双向关系。
-- **未接入**：组队邀请、接受邀请及邮件发送尚未检查黑名单，见 [#69](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/69)。上述范围按主干服务端调用点核对，不能据此认定各入口均已实机验收。
-- **推送时序硬约束**：A21 客户端收到全量 `NOTI-0x0111`（subcmd 0）会清空本地黑名单节点，因此每次推全量好友列表后必须补发黑名单状态恢复；角色删除（`PurgeAsync`）与选角/回选人/断线三处出口均同步通知观察者。
+黑名单按角色保存。关系查询按调用方传入的方向读，以下为本服实现，实机验收范围见 [#69 验收](../../../Document/tasks/issue-69/user-test.md)。单向好友和频道跟随不受拉黑限制，好友与黑名单允许重叠。
+
+| 入口 | 检查方向与时机 | 拒绝后的状态 |
+|---|---|---|
+| [聊天投递](../../../Server/src/Dfo.Server.Protocol/Game/SendChat/GameSendChatCommand.cs) | 按接收方过滤，含已开窗的会话消息和喇叭 | 跳过拉黑发言者的收件人，喇叭先扣道具 |
+| [1:1 开窗](../../../Server/src/Dfo.Server.Protocol/Game/OneToOneChat/ConversationCommands.cs) | 任一方拉黑 | 拒绝开窗（结果码 77） |
+| [普通组队邀请、申请入队](../party-p2p/README.md) | 发起和接受均检查双方，申请入队按申请人与当前队长检查 | 不组队，撤销同一发送者到接收者的待处理请求。团本编队走独立流程 |
+| [面对面交易](../../../Server/src/Dfo.Server.Application/Trade/PlayerTradeDomainService.cs) | 任一方拉黑，邀请、接受和结算前检查 | 不开交易或不交换资产，详见[面交](../shop/trade-and-private-store.md) |
+| [自由决斗房间邀请](../../../Server/src/Dfo.Server.Application/Pvp/PvpRoomDomainService.cs)、[街头决斗](../../../Server/src/Dfo.Server.Application/Pvp/StreetAssaultInvitationDomainService.cs) | 任一方拉黑，邀请和接受均检查 | 不凭该邀请入座或开战。自由房间接受时先核对令牌与会话，命中黑名单撤销邀请 |
+| [玩家发信](../mail/README.md) | 仅收件人拉黑发件人，单封和多附件发信均在扣款前检查 | 不创建邮件或扣资产，不拦系统投递、查名和既有邮件 |
+| 公会邀请 | `GuildInvitationSessionDomainService` 检查接收方是否拉黑邀请者 | 按公会邀请自身规则处理 |
+
+- A21 收到全量好友列表后清空本地黑名单节点，每次全量推送后都须补发黑名单。选角、回选人和断线同步通知观察者。
+- 选角发布后分别查好友、最近伙伴观察者。某一类查询失败记警告，保留另一类提示与已完成的入场。取消、事务结果不确定和参与者边界错误继续传播。
+- 删角与 `PurgeAsync` 在同一事务清理三种关系的两个方向。提交后仅好友观察者收到移除行，在线好友观察者与拉黑方取并集，每人收到一次全量 `NOTI-0x0111`（清除旧黑名单节点）和紧随的 `CMD 0x0078`（合并幸存项）。离线角色下次入场读取现状。
+- 最近伙伴来自共同通关，未把聊天、交易或单向好友当成同玩。删除后下次打开伙伴窗口由 `0x02A3` 重建，`NOTI-0x025F` 仅更新已有行频道。原生日服留存规则与删角时已开窗口即时刷新仍待取证。见 [#69 验收](../../../Document/tasks/issue-69/user-test.md)。
 
 ---
 

@@ -180,7 +180,7 @@ public sealed class PvpRoomInviteTests
             SendAsync(new GameRequestPeerCommandHandler(rooms.Sessions, ProtocolAlgorithmFixture.Default<ITownAreaDomainService>(), Parties,
                     ProtocolAlgorithmFixture.Default<IPartyMemberStatusDomainService>(), Projections,
                     ProtocolAlgorithmFixture.Default<IPartyProjectionStateDomainService>(),
-                    ProtocolAlgorithmFixture.Default<IOutboundOrdering>(), ProtocolAlgorithmFixture.PartyAdmission(rooms.Sessions, Activities),
+                    ProtocolAlgorithmFixture.Default<IOutboundOrdering>(), ProtocolAlgorithmFixture.UnblockedPartyInvitations(), ProtocolAlgorithmFixture.PartyAdmission(rooms.Sessions, Activities),
                     DefaultAnswers.Create<Dfo.Server.Abstractions.Raids.IAntonRaidDomainService>(), Outbox, Rooms, rooms.Views, ProtocolAlgorithmFixture.Default<ICommandWorkUnits>(),
                     NullLogger<GameRequestPeerCommandHandler>.Instance, ProtocolAlgorithmFixture.Default<Dfo.Server.Protocol.Game.AntonRaid.AntonRaidSquadProjection>(), DefaultAnswers.Create<IPlayerTradeDomainService>(), DefaultAnswers.Create<Dfo.Server.Abstractions.Pvp.IStreetAssaultInvitationDomainService>()),
                 new GameRequestPeerCommand(PvpRoomCommandTests.Dispatch(from),
@@ -189,7 +189,7 @@ public sealed class PvpRoomInviteTests
         public Task<bool> RespondAsync(SelectedSessionIdentity from, SelectedSessionIdentity inviter, byte type, int peer, byte[]? tail = null) =>
             SendAsync(new GameResponsePeerCommandHandler(rooms.Sessions, ProtocolAlgorithmFixture.Default<ITownAreaDomainService>(), Parties,
                     Projections, ProtocolAlgorithmFixture.Default<IPartyProjectionStateDomainService>(),
-                    ProtocolAlgorithmFixture.Default<IOutboundOrdering>(), ProtocolAlgorithmFixture.PartyAdmission(rooms.Sessions, Activities),
+                    ProtocolAlgorithmFixture.Default<IOutboundOrdering>(), ProtocolAlgorithmFixture.UnblockedPartyInvitations(), ProtocolAlgorithmFixture.PartyAdmission(rooms.Sessions, Activities),
                     DefaultAnswers.Create<Dfo.Server.Abstractions.Raids.IAntonRaidDomainService>(), Outbox, Rooms, rooms.Lobby, rooms.Views, DefaultAnswers.Create<IOnlineCharacterRuntimeDomainService>(),
                     ProtocolAlgorithmFixture.NoOnline(), DefaultAnswers.Create<IGameSessionEndpointDomainService>(),
                     ProtocolAlgorithmFixture.Default<IWeaknessDomainService>(), ProtocolAlgorithmFixture.Default<ICommandWorkUnits>(),

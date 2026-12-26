@@ -428,6 +428,7 @@ public sealed class GameplayWriteEntryTableTests
         ["PartyService.Return(PartyLease)"] = W,
         ["PartyService.AcceptInvite(PartyCharacterSnapshot, PartyCharacterSnapshot)"] = W,
         ["PartyService.DeclineInvite(CharacterId, CharacterId)"] = W,
+        ["PartyService.CancelInvitation(CharacterId, CharacterId)"] = W,
         ["PartyService.CleanupCharacter(CharacterId)"] = W,
         ["PartyService.CreateOrUpdateSettings(PartyCharacterSnapshot, PartySettings, PartyTitle)"] = W,
         ["PartyService.FindByKey(PartyKey)"] = R,
@@ -437,6 +438,7 @@ public sealed class GameplayWriteEntryTableTests
         ["PartyService.LeaveParty(CharacterId)"] = W,
         ["PartyService.Query(PartyDirectoryQuery)"] = R,
         ["PartyService.RemoveMember(CharacterId, CharacterId)"] = W,
+        ["PartyService.RequestRecipient(CharacterId, CharacterId)"] = R,
         ["PartyService.RequestInvite(PartyCharacterSnapshot, PartyCharacterSnapshot, PartyInviteDisplayState)"] = W,
         ["PartyService.TransferLeadership(CharacterId, CharacterId)"] = W,
         ["PartyService.Dfo.Server.Abstractions.Parties.IPartyAncientGateInterestDomainService.Add(PartyKey, Decimal)"] =

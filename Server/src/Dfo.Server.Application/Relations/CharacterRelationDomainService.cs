@@ -87,7 +87,9 @@ internal sealed class CharacterRelationDomainService(ICharacterRelationDomainSto
     public async ValueTask<CharacterRelationPurge> PurgeAsync(CharacterId character, CancellationToken cancellationToken)
     {
         RequireWritable();
-        return new(await store.PurgeAsync(character, cancellationToken).ConfigureAwait(false));
+        var blockers = await store.OwnersOfAsync(character, CharacterRelationKind.Blacklist, cancellationToken)
+            .ConfigureAwait(false);
+        return new(await store.PurgeAsync(character, cancellationToken).ConfigureAwait(false), blockers);
     }
 
     private CharacterRelationKind Known(CharacterRelationKind kind)

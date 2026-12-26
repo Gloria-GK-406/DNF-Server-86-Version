@@ -462,6 +462,23 @@ public sealed class PvpRoomDomainServiceTests
         Assert.Equal(PvpRoomChangeKind.InviteAccepted, accepted.Kind);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_intervening_block_invalidates_the_room_invitation(bool ownerBlocks)
+    {
+        var f = new PvpRoomFixture();
+        var (owner, target) = (f.Join(1), f.Join(2));
+        await f.CreateAsync(owner);
+        await f.Commit(rooms => rooms.InviteAsync(owner, target, default));
+        if (ownerBlocks) f.Relations.Add(owner, target);
+        else f.Relations.Add(target, owner);
+
+        await AssertRefused(f, PvpRoomRefusal.Blacklisted, rooms => rooms.AcceptInviteAsync(target, owner.CharacterId, default));
+        await AssertRefused(f, PvpRoomRefusal.InviteMissing, rooms => rooms.AcceptInviteAsync(target, owner.CharacterId, default));
+        Assert.False(f.Rooms.IsSeated(target.CharacterId));
+    }
+
     [Fact]
     public async Task An_invitation_expires_after_thirty_seconds()
     {

@@ -1,7 +1,6 @@
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Chat;
 using Dfo.Server.Abstractions.DomainEvents;
-using Dfo.Server.Abstractions.Mail;
 using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Relations;
@@ -35,7 +34,7 @@ public sealed record GameOpenConversationCommand(NetworkDispatchContext Dispatch
 internal sealed class GameOpenConversationCommandHandler(
     ISelectedSessionDomainService sessions,
     ICharacterDomainService characters,
-    IMailboxQueryDomainService directory,
+    ICharacterIdentityQueryDomainService directory,
     IChatConversationDomainService conversations,
     ICharacterRelationQueryDomainService relations,
     ICommandWorkUnits units,
@@ -74,13 +73,13 @@ internal sealed class GameOpenConversationCommandHandler(
     private async ValueTask<OpeningMembers> ReadMembersAsync(
         SelectedSessionIdentity requester, byte[] targetName, CancellationToken ct)
     {
-        if (await directory.FindRecipientAsync(targetName, ct).ConfigureAwait(false) is not { } target
-            || target.CharacterId == requester.CharacterId
-            || !sessions.TryGetInWorld(target.CharacterId, out var targetSession))
+        if (await directory.FindByNameAsync(targetName, ct).ConfigureAwait(false) is not { } target
+            || target.Character == requester.CharacterId
+            || !sessions.TryGetInWorld(target.Character, out var targetSession))
             return OpeningMembers.None;
         // Either direction refuses: the owner's side would drop every line of the other, which is no conversation.
-        if (await relations.ExistsAsync(requester.CharacterId, target.CharacterId, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false)
-            || await relations.ExistsAsync(target.CharacterId, requester.CharacterId, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false))
+        if (await relations.ExistsAsync(requester.CharacterId, target.Character, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false)
+            || await relations.ExistsAsync(target.Character, requester.CharacterId, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false))
             return OpeningMembers.Refused;
         var ownName = await NameOfAsync(requester, ct).ConfigureAwait(false);
         var peerName = await NameOfAsync(targetSession, ct).ConfigureAwait(false);

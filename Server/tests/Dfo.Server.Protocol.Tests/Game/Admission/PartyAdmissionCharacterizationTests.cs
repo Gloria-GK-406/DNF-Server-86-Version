@@ -1,6 +1,7 @@
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.World;
 using Dfo.Server.Protocol.Game.Party;
+using Dfo.Server.Protocol.Game.Trade;
 using World = Dfo.Server.Protocol.Tests.Game.Admission.ProtocolAdmissionCharacterizationServer;
 
 namespace Dfo.Server.Protocol.Tests.Game.Admission;
@@ -57,6 +58,101 @@ public sealed class PartyAdmissionCharacterizationTests
     {
         Assert.Equal(new RequestPeerRefusal(code, 0), Assert.Single(sent.Reply));
         Assert.Empty(sent.To(invitee));
+    }
+
+    [Fact]
+    public async Task Application_through_a_member_checks_the_leader_and_only_the_leader_can_consume_it()
+    {
+        await using var world = new World();
+        var leader = world.Join();
+        var member = world.Join();
+        var applicant = world.Join();
+        world.Party(leader, member);
+        AssertInvited(await world.SendAsync(applicant, RequestPeer, Peer(member)), leader);
+
+        world.Sql($"INSERT INTO character_relations(owner_id,target_id,kind,created_at) VALUES({leader.CharacterId.Value},{applicant.CharacterId.Value},2,1)");
+        var blocked = await world.SendAsync(applicant, RequestPeer, Peer(member));
+        AssertInviteRefused(blocked, leader, Refused);
+        Assert.Empty(blocked.To(member));
+        world.Sql($"DELETE FROM character_relations WHERE owner_id={leader.CharacterId.Value} AND target_id={applicant.CharacterId.Value} AND kind=2");
+
+        var late = await world.SendAsync(leader, ResponsePeer, Peer(applicant));
+        Assert.Equal(new ResponsePeerRefusal(Refused, 0), Assert.Single(late.Reply));
+        Assert.Empty((await world.SendAsync(leader, ResponsePeer, [.. Peer(applicant), 0x85, 0])).Messages);
+        Assert.Empty(world.PartyMembers(applicant));
+
+        AssertInvited(await world.SendAsync(applicant, RequestPeer, Peer(member)), leader);
+        var declined = await world.SendAsync(leader, ResponsePeer, [.. Peer(applicant), 0x85, 0]);
+        Assert.Equal(new ResponsePeerRefusal(0x85, 0), Assert.Single(declined.To(applicant)));
+        Assert.Empty((await world.SendAsync(leader, ResponsePeer, [.. Peer(applicant), 0x85, 0])).Messages);
+
+        world.Sql($"INSERT INTO character_relations(owner_id,target_id,kind,created_at) VALUES({member.CharacterId.Value},{applicant.CharacterId.Value},2,1)");
+        AssertInvited(await world.SendAsync(applicant, RequestPeer, Peer(member)), leader);
+        var wrong = await world.SendAsync(member, ResponsePeer, Peer(applicant));
+        Assert.Equal(new ResponsePeerRefusal(Refused, 0), Assert.Single(wrong.Reply));
+        await world.SendAsync(leader, ResponsePeer, Peer(applicant));
+        Assert.Equal([leader.CharacterId, member.CharacterId, applicant.CharacterId], world.PartyMembers(leader));
+    }
+
+    [Theory]
+    [InlineData(Side.Inviter)]
+    [InlineData(Side.Invitee)]
+    public async Task Either_blacklist_direction_blocks_requests_and_voids_an_invitation_on_acceptance(Side blocker)
+    {
+        await using var world = new World();
+        var inviter = world.Join(World.DuelPort);
+        var invitee = world.Join(World.DuelPort);
+        var (owner, target) = blocker == Side.Inviter ? (inviter, invitee) : (invitee, inviter);
+        void Block() => world.Sql($"INSERT INTO character_relations(owner_id,target_id,kind,created_at) VALUES({owner.CharacterId.Value},{target.CharacterId.Value},2,1)");
+        void Unblock() => world.Sql($"DELETE FROM character_relations WHERE owner_id={owner.CharacterId.Value} AND target_id={target.CharacterId.Value} AND kind=2");
+
+        Block();
+        AssertInviteRefused(await world.SendAsync(inviter, RequestPeer, Peer(invitee)), invitee, Refused);
+        Unblock();
+        AssertInvited(await world.SendAsync(inviter, RequestPeer, Peer(invitee)), invitee);
+        Block();
+        var refused = await world.SendAsync(invitee, ResponsePeer, Peer(inviter));
+        Assert.Equal(new ResponsePeerRefusal(Refused, 0), Assert.Single(refused.Reply));
+        Assert.Empty(refused.To(inviter));
+        Unblock();
+        var replay = await world.SendAsync(invitee, ResponsePeer, Peer(inviter));
+        Assert.Equal(new ResponsePeerRefusal(Refused, 0), Assert.Single(replay.Reply));
+        Assert.Empty(world.PartyMembers(inviter));
+        Assert.Empty(world.PartyMembers(invitee));
+        Assert.Empty((await world.SendAsync(invitee, ResponsePeer, [.. Peer(inviter), 0x85, 0])).Messages);
+
+        AssertInvited(await world.SendAsync(inviter, RequestPeer, Peer(invitee)), invitee);
+        await world.SendAsync(invitee, ResponsePeer, Peer(inviter));
+        Assert.Equal([inviter.CharacterId, invitee.CharacterId], world.PartyMembers(inviter));
+    }
+
+    [Theory]
+    [InlineData(Side.Inviter)]
+    [InlineData(Side.Invitee)]
+    public async Task Trade_checks_both_directions_before_inviting_and_before_opening(Side blocker)
+    {
+        await using var world = new World();
+        var inviter = world.Join();
+        var invitee = world.Join();
+        var (owner, target) = blocker == Side.Inviter ? (inviter, invitee) : (invitee, inviter);
+        var invitation = Peer(invitee);
+        invitation[2] = 1;
+        var acceptance = Peer(inviter);
+        acceptance[2] = 1;
+        void Block() => world.Sql($"INSERT INTO character_relations(owner_id,target_id,kind,created_at) VALUES({owner.CharacterId.Value},{target.CharacterId.Value},2,1)");
+
+        Block();
+        var blocked = await world.SendAsync(inviter, RequestPeer, invitation);
+        Assert.Equal<byte>([0, 19, 1], Assert.IsType<TradePeerReply>(Assert.Single(blocked.Reply)).Body);
+        Assert.Empty(blocked.To(invitee));
+
+        world.Sql($"DELETE FROM character_relations WHERE owner_id={owner.CharacterId.Value} AND target_id={target.CharacterId.Value} AND kind=2");
+        var sent = await world.SendAsync(inviter, RequestPeer, invitation);
+        Assert.Equal(0x0007, Assert.IsType<TradeNotice>(Assert.Single(sent.To(invitee))).Type);
+        Block();
+        var refused = await world.SendAsync(invitee, ResponsePeer, acceptance);
+        Assert.Empty(refused.Reply);
+        Assert.Equal<byte>([0, 0x85, 1], Assert.IsType<TradePeerReply>(Assert.Single(refused.To(inviter))).Body);
     }
 
     // ---- Q1 / Q5: the duel seat (A6) --------------------------------------------------------------------------------

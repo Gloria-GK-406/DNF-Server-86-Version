@@ -2,6 +2,7 @@ using Dfo.Server.Abstractions.Activities;
 using Dfo.Server.Abstractions.Execution;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Relations;
+using Dfo.Server.Application.Relations;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.Trade;
 using Dfo.Server.Abstractions.World;
@@ -226,7 +227,6 @@ internal sealed class PlayerTradeDomainService(
         && towns.Find(right.CharacterId) is { } b && b.Session == right
         && channels.AreOnSameChannel(left, right);
 
-    private async ValueTask<bool> BlockedAsync(SelectedSessionIdentity left, SelectedSessionIdentity right, CancellationToken ct) =>
-        await relations.ExistsAsync(left.CharacterId, right.CharacterId, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false)
-        || await relations.ExistsAsync(right.CharacterId, left.CharacterId, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false);
+    private ValueTask<bool> BlockedAsync(SelectedSessionIdentity left, SelectedSessionIdentity right, CancellationToken ct) =>
+        relations.IsBlockedPairAsync(left.CharacterId, right.CharacterId, ct);
 }

@@ -115,7 +115,7 @@ public sealed class GameMailboxCommandHandler(ISelectedSessionDomainService sess
         if (failure is MailException rejected)
         {
             error = (byte)(operation == MailboxOperation.Send ? rejected.Reason switch
-            { MailFailure.CharacterNotFound => 8, MailFailure.InsufficientAssets => 10, MailFailure.InvalidMail => 7, _ => 3 }
+            { MailFailure.Blacklisted => 90, MailFailure.CharacterNotFound => 8, MailFailure.InsufficientAssets => 10, MailFailure.InvalidMail => 7, _ => 3 }
                 : rejected.Reason switch { MailFailure.NoCapacity => 4, MailFailure.GoldLimit => 10, MailFailure.InvalidMail when operation == MailboxOperation.Query => 7, _ => 21 });
             logger.LogInformation("Mailbox rejected character={Character} operation={Operation} id={Id} reason={Reason}", session.CharacterId, operation, wireId, rejected.Reason);
         }

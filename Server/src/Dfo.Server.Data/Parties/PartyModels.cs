@@ -259,6 +259,7 @@ public enum PartyFailureReason
     UnknownPartyCategory,
     InvalidPartyModeTarget,
     RaidRecruiting,
+    Blacklisted,
 }
 
 public sealed record PartyOperationResult(
