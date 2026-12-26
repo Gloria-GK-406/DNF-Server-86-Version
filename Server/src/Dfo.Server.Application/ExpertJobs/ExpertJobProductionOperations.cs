@@ -38,7 +38,8 @@ internal sealed class ExpertJobProductionOperations(IExpertJobStateStore states,
             || drawing.Snapshot.SortLockFlag != 0 || drawing.Snapshot.Lifetime.IsExpired(context.At))
             return new(ExpertJobProductionRejection.InvalidItem);
         var state = await states.ReadAsync(owner, ct).ConfigureAwait(false);
-        if (state.Type != type)
+        if (state.Type != type || state.LearnedRecipeIds.Contains(drawing.ItemId)
+            || state.LearnedRecipeIds.Count >= byte.MaxValue)
             return new(ExpertJobProductionRejection.InvalidItem);
         var definition = await rules.FindAsync(type, ct).ConfigureAwait(false);
         if (definition is null)
@@ -55,12 +56,9 @@ internal sealed class ExpertJobProductionOperations(IExpertJobStateStore states,
         if (rejection != ExpertJobProductionRejection.None)
             return new(rejection);
         var applied = await effects.ApplyAsync(context, plan, ct).ConfigureAwait(false);
-        if (!state.LearnedRecipeIds.Contains(drawing.ItemId))
-        {
-            state = state with { LearnedRecipeIds = state.LearnedRecipeIds.Append(drawing.ItemId).Order().ToArray() };
-            footprint.DemandEffects(context.Owner);
-            await states.WriteAsync(owner, state, ct).ConfigureAwait(false);
-        }
+        state = state with { LearnedRecipeIds = state.LearnedRecipeIds.Append(drawing.ItemId).Order().ToArray() };
+        footprint.DemandEffects(context.Owner);
+        await states.WriteAsync(owner, state, ct).ConfigureAwait(false);
         return new(ExpertJobProductionRejection.None, applied.Changes<ContainerConsumptionChange>().Single().RemainingCount);
     }
 
@@ -96,7 +94,8 @@ internal sealed class ExpertJobProductionOperations(IExpertJobStateStore states,
 
         var plan = costs.Items.Select(cost => (DomainEffect)new ConsumeFromContainerEffect(cost.Slot, cost.ItemId, cost.Count)).ToList();
         if (outcome.GoldCost > 0) plan.Add(new SpendGoldEffect(outcome.GoldCost));
-        if (outcome.Rewards.Length > 0 && !await AddGrantsAsync(plan, outcome.Rewards, context.At, ct).ConfigureAwait(false))
+        // A full inventory must not selectively settle losing rolls and reject successful ones.
+        if (!await AddGrantsAsync(plan, [outcome.MaximumReward], context.At, ct).ConfigureAwait(false))
             return new(ExpertJobProductionRejection.InvalidRecipe);
 
         var rejection = await PreviewAsync(context, plan, limitRewards: false, ct).ConfigureAwait(false);
@@ -104,6 +103,7 @@ internal sealed class ExpertJobProductionOperations(IExpertJobStateStore states,
             return new(ExpertJobProductionRejection.InsufficientGold);
         if (rejection != ExpertJobProductionRejection.None)
             return new(rejection);
+        ApplySuccessCount(plan, outcome.AttemptedOutput.Count, outcome.Successes);
         var receipt = await SettleAsync(context, plan, definition, state, outcome.ExperienceGain, ct).ConfigureAwait(false);
         return new(ExpertJobProductionRejection.None, receipt,
             outcome.AttemptedOutput, outcome.Successes, outcome.Failures, outcome.ExtractorProduct);
@@ -164,26 +164,27 @@ internal sealed class ExpertJobProductionOperations(IExpertJobStateStore states,
         if (rejection != ExpertJobProductionRejection.None) return new(rejection);
 
         var outcome = enchantmentRules.RollBatch(rollRule, attempts, Random.Shared.Next());
-        if (outcome.Successes == 0)
-        {
-            plan.RemoveAt(plan.Count - 1);
-        }
-        else if (outcome.Successes < attempts)
-        {
-            var grant = (GrantPreparedItemEffect)plan[^1];
-            plan[^1] = grant with
-            {
-                Grant = grant.Grant with
-                {
-                    Reward = product.Reward with { Count = checked(product.Reward.Count * outcome.Successes) },
-                },
-            };
-        }
+        ApplySuccessCount(plan, product.Reward.Count, outcome.Successes);
         var receipt = await SettleAsync(context, plan, definition, state, outcome.ExperienceGain, ct).ConfigureAwait(false);
-        // A21 (0x011398d0 -> 0x024ca6a0) and 70 (CUser::compound_item) treat output.Count as per-attempt yield,
-        // displaying (successes + bonus) * output.Count.
         return new(ExpertJobProductionRejection.None, receipt, new(product.Reward.ItemId, product.Reward.Count),
             outcome.Successes, outcome.Failures);
+    }
+
+    // Both production paths end the preflight plan with one grant for the full batch.
+    private static void ApplySuccessCount(List<DomainEffect> plan, int yieldPerSuccess, int successes)
+    {
+        if (successes == 0)
+        {
+            plan.RemoveAt(plan.Count - 1);
+            return;
+        }
+        var grant = (GrantPreparedItemEffect)plan[^1];
+        var reward = grant.Grant.Reward;
+        var count = checked(yieldPerSuccess * successes);
+        if (count != reward.Count)
+        {
+            plan[^1] = grant with { Grant = grant.Grant with { Reward = reward with { Count = count } } };
+        }
     }
 
     private async ValueTask<ExpertJobExtractionResult> ExtractAsync(CharacterId owner, ExpertJobType type,

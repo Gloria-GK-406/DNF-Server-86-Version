@@ -830,7 +830,7 @@ A21 在环境 24 发出第 0 页的 [加点 CMD001D](game/client-to-server/0x001
 | `0x01` | `0x0264` | `EnchanterStoreDecoder` | CurrentImplementation，待 A21 实机 | [0x0264](game/client-to-server/0x0264.md) |
 | `0x01` CMD | `0x00EB` | `DisjointMachineReply` | CurrentImplementation，待 A21 实机 | [0x00EB](game/client-to-server/0x00EB.md) |
 | `0x01` CMD | `0x00EC` | `DisjointMachineReply` | CurrentImplementation，待 A21 实机 | [0x00EC](game/client-to-server/0x00EC.md) |
-| `0x01` CMD | `0x00EE` | `ExpertJobProductionReply` | CurrentImplementation，炼金与控偶产物 ClientVerified，原帧待补 | [0x00EE](game/client-to-server/0x00EE.md) |
+| `0x01` CMD | `0x00EE` | `ExpertJobProductionReply` | CurrentImplementation，批量回执为单次成功产量，炼金与控偶产物 ClientVerified，原帧待补 | [0x00EE](game/client-to-server/0x00EE.md) |
 | `0x01` CMD | `0x00EF` | `ExpertJobGiveUpAcknowledgement` | CurrentImplementation，待 A21 实机 | [0x00EF](game/client-to-server/0x00EF.md) |
 | `0x01` CMD | `0x00F0` | `DisjointMachineReply` | CurrentImplementation，待 A21 实机 | [0x00F0](game/client-to-server/0x00F0.md) |
 | `0x01` CMD | `0x01A0` | `ExpertJobProductionReply` | CurrentImplementation，ClientStatic 未净化装备用错误码 | [0x01A0](game/client-to-server/0x01A0.md) |
@@ -2210,7 +2210,7 @@ seq 只在真正发送时递增（第五次会话少发一帧，其后每个 seq
 | `0x01` | `0x0029` | `UseRevivalCoinDecoder` | 仅证明 decoder 已注册 | [0x0029](game/client-to-server/0x0029.md) |
 | `0x01` | `0x002A` | `GiveUpGameDecoder` | 仅证明 decoder 已注册 | [0x002A](game/client-to-server/0x002A.md) |
 | `0x01` | `0x002B` | `GetItemDecoder` | A21 勇者确认与掷点已有双端实帧。本服组队掷点经双 A21 验收，已见队友获胜 | [0x002B](game/client-to-server/0x002B.md) |
-| `0x01` | `0x002C` | `UseStackableDecoder` | 仅证明 decoder 已注册 | [0x002C](game/client-to-server/0x002C.md) |
+| `0x01` | `0x002C` | `UseStackableDecoder` | CurrentImplementation，副职业图纸首次学习扣图、已学拒绝，重复学习提示待验 | [0x002C](game/client-to-server/0x002C.md) |
 | `0x01` | `0x002D` | `MoveMapDecoder` | 仅证明 decoder 已注册 | [0x002D](game/client-to-server/0x002D.md) |
 | `0x01` | `0x002E` | `SetPlayResultDecoder` | 仅证明 decoder 已注册 | [0x002E](game/client-to-server/0x002E.md) |
 | `0x01` | `0x002F` | `DropItemMessageDecoder` | WireCaptured 12B，固定拒绝 | [0x002F](game/client-to-server/0x002F.md) |

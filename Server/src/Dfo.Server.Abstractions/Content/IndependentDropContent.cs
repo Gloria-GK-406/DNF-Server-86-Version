@@ -23,6 +23,7 @@ public sealed record IndependentDropTable(ImmutableArray<IndependentDropRow> Row
 {
     public ImmutableHashSet<int> BossEquipmentIds { get; init; } = [];
     public ImmutableHashSet<int> MagicStoneBeadIds { get; init; } = [];
+    public ImmutableHashSet<int> DisabledRecipeIds { get; init; } = [];
     // Conservative server policy: explicit special dungeon declarations are excluded.
     public ImmutableHashSet<int> GrowthBonusDungeonIds { get; init; } = [];
 }

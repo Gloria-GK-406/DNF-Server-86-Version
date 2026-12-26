@@ -70,6 +70,8 @@ internal sealed class IndependentDropRuleService(
             {
                 var id = row.PoolMode == 0 ? row.ItemId : row.Choices[
                     IndependentDropRules.Select(prepared.Ends, random.Next(prepared.Ends[^1]) - 1)].ItemId;
+                // Retired drawings keep their original weight. Never redistribute it to other rewards.
+                if (cache.Value.Table.DisabledRecipeIds.Contains(id)) continue;
                 if (cache.Value.Table.Items[id] is { } item)
                     result.Add(item with { Count = 1 });
                 else

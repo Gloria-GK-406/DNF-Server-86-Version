@@ -74,6 +74,35 @@ public sealed class PvfEquipmentEnchantContentSourceTests
     }
 
     [SkippableFact]
+    public async Task Every_live_enchanter_card_mapping_resolves_both_sides_at_base_rank()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var source = new PvfEquipmentEnchantContentSource(provider);
+        var mappings = PvfExpertJobDefinitionSource.ReadExpertBeadCards(provider.Archive);
+        var templates = PvfListFile.Paths(provider.Archive, "stackable/stackable.lst");
+        var missing = new List<(int Card, int Bead)>();
+        foreach (var (bead, cards) in mappings)
+        {
+            foreach (var card in cards)
+            {
+                var valid = await source.ValidateExpertCardAsync(card, 0, null, default);
+                var product = await source.ResolveExpertBeadAsync(bead, 0, null, default);
+                if (!templates.ContainsKey(card) && !templates.ContainsKey(bead))
+                {
+                    Assert.False(valid);
+                    Assert.Null(product);
+                    missing.Add((card, bead));
+                    continue;
+                }
+                Assert.True(valid && product is not null, $"{card} -> {bead}");
+            }
+        }
+        Assert.Equal([(10096284, 10096290), (10096285, 10096291), (10096286, 10096292)], missing.Order());
+        Assert.Equal(321, mappings.Sum(pair => pair.Value.Count));
+    }
+
+    [SkippableFact]
     public async Task Monster_card_upgrade_and_expert_enchant_accept_the_same_declared_ranks()
     {
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);

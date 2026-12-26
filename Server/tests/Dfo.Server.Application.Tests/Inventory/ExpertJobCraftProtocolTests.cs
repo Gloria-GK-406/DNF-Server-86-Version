@@ -71,12 +71,14 @@ public sealed class ExpertJobCraftProtocolTests
     [Theory]
     [InlineData(ExpertJobType.Alchemist, 193)]
     [InlineData(ExpertJobType.DollController, 192)]
-    public async Task Batch_craft_spends_each_attempt_and_persists_rewards_experience_and_new_recipe(ExpertJobType type, int skill)
+    [InlineData(ExpertJobType.Alchemist, 193, 0)]
+    public async Task Batch_craft_spends_each_attempt_and_persists_rewards_experience_and_new_recipe(
+        ExpertJobType type, int skill, int successPercent = 100)
     {
         using var fixture = new ShopFixture(questProtocol: true, configure: services =>
         {
             OpeningContent.RegisterMaterialReward(services);
-            services.AddSingleton<IExpertJobDefinitionSource>(new CraftContent(type, skill));
+            services.AddSingleton<IExpertJobDefinitionSource>(new CraftContent(type, skill, successPercent));
             services.AddSingleton<IQuestContentRuleService>(new OrdinaryQuestEffectTests.Rules());
         });
         await fixture.Seed(65, Material, 5);
@@ -101,16 +103,32 @@ public sealed class ExpertJobCraftProtocolTests
             INSERT INTO character_skills(character_id,mode,page_index,slot,skill_id,level)
             VALUES(1,'pve',0,0,{skill},1);
             """);
+        // Even the forced all-failure batch needs room for two successful yields before charging.
+        for (var slot = 3; slot <= 8; slot++) await fixture.Seed(slot, 9999, 1);
+        await fixture.Seed(121, Product, 1000, 3);
+        await fixture.Seed(122, Product, 1000, 3);
+        await Send(fixture, body);
+        Assert.Equal(new byte[] { 0, 4 }, LastAcknowledgement(fixture)[15..]);
+        Assert.Equal(5, fixture.Count(Material));
+        Assert.Equal(2000, fixture.Count(Product));
+        Assert.Equal(100000, fixture.Gold);
+        await fixture.Seed(121, Product, 0, 3);
+        await fixture.Seed(122, Product, 0, 3);
         await Send(fixture, body);
 
         Assert.Equal(1, fixture.Count(Material));
-        Assert.Equal(6, fixture.Count(Product));
+        var successes = successPercent == 100 ? 2 : 0;
+        Assert.Equal(successes * 3, fixture.Count(Product));
         Assert.Equal(99950, fixture.Gold);
         var profession = fixture.Services.GetRequiredService<IExpertJobDomainService>().Get(fixture.Session.CharacterId);
         var state = await profession.GetStateAsync(default);
-        Assert.Equal(6u, state.Experience);
-        Assert.Equal(new[] { Recipe, NextRecipe }, state.LearnedRecipeIds);
-        Assert.Equal(1, LastAcknowledgement(fixture)[15]);
+        Assert.Equal((uint)(successes * 3), state.Experience);
+        Assert.Equal(successes == 0 ? new[] { Recipe } : new[] { Recipe, NextRecipe }, state.LearnedRecipeIds);
+        var ack = LastAcknowledgement(fixture)[15..];
+        Assert.Equal(1, ack[0]);
+        Assert.Equal(3, BinaryPrimitives.ReadInt32LittleEndian(ack.AsSpan(6)));
+        Assert.Equal(successes, BinaryPrimitives.ReadInt32LittleEndian(ack.AsSpan(10)));
+        Assert.Equal(2 - successes, BinaryPrimitives.ReadInt32LittleEndian(ack.AsSpan(14)));
     }
 
     [Fact]
@@ -357,7 +375,7 @@ public sealed class ExpertJobCraftProtocolTests
                     ? new(beadId, cardId) : null);
     }
 
-    private sealed class CraftContent(ExpertJobType type, int skill) : IExpertJobDefinitionSource
+    private sealed class CraftContent(ExpertJobType type, int skill, int successPercent = 100) : IExpertJobDefinitionSource
     {
         private readonly ExpertJobDefinition definition = new(type, [5, 20], [1000], new HashSet<int>(),
             new HashSet<int>(), new Dictionary<int, byte> { [skill] = 1 }, 0, 0,
@@ -365,7 +383,7 @@ public sealed class ExpertJobCraftProtocolTests
         {
             Production = new(
                 new Dictionary<int, ExpertJobRecipeDefinition> { [Recipe] = new(1, skill, 1, [new(Material, 2)], new(Product, 3), 25, new(3, 3)) },
-                [new(0, 100, new(3, 3))],
+                [new(0, successPercent, new(3, 3))],
                 new Dictionary<int, ExpertJobExtractorDefinition>(),
                 new Dictionary<(int, int, int), ExpertJobExtractionRule>(),
                 [], [], null),

@@ -46,6 +46,7 @@ internal sealed class PvfIndependentDropTableSource(PvfArchiveProvider provider)
         return new(rows, items.ToImmutable())
         {
             BossEquipmentIds = items.Keys.Where(metadata.IsBossEquipment).ToImmutableHashSet(),
+            DisabledRecipeIds = items.Keys.Where(metadata.IsDisabledRecipe).ToImmutableHashSet(),
             MagicStoneBeadIds = rows.Where(row => row is { SourceType: 0, SourceId: 69761 })
                 .SelectMany(row => row.PoolMode == 0 ? new[] { row.ItemId } : row.Choices.Select(choice => choice.ItemId))
                 .Where(metadata.IsMagicStoneBead).ToImmutableHashSet(),

@@ -13,12 +13,21 @@ internal sealed class PvfDropItemReader
         internal static readonly PvfField<int> RarityField = PvfField.Int32("[rarity]", optional: true);
         internal static readonly PvfField<int> DurabilityField = PvfField.Int32("[durability]", optional: true);
         internal static readonly PvfField<IReadOnlyList<string>> ItemCategoryField = PvfField.Strings("[item category]", optional: true);
+        internal static readonly PvfField<IReadOnlyList<PvfToken>> StackableType = PvfField.Tokens("[stackable type]", optional: true);
+        internal static readonly PvfField<IReadOnlyList<string>> ImpossibleContents = PvfField.Strings("[impossible contents]", optional: true);
     }
 
     private readonly PvfArchive archive;
     private readonly Dictionary<int, (string Path, DropItemKind Kind)> paths = [];
     private readonly Dictionary<int, RolledDrop?> items = [];
     private readonly HashSet<int> bossEquipment = [];
+    private readonly HashSet<int> disabledRecipes = [];
+
+    public bool IsDisabledRecipe(int id)
+    {
+        _ = Get(id);
+        return disabledRecipes.Contains(id);
+    }
 
     public bool IsBossEquipment(int id)
     {
@@ -81,6 +90,13 @@ internal sealed class PvfDropItemReader
             : Fields.ItemCategoryField.Decode(archive, category[0].Values, path.Path);
         if (path.Kind == DropItemKind.Equipment && rarity == (int)DropRarity.Unique && categories.Contains("boss drop"))
             bossEquipment.Add(id);
+        if (path.Kind == DropItemKind.Stackable
+            && sections.Any(section => section.Name == Fields.StackableType.Name
+                && section.Values is [{ IsString: true } kind, { Kind: PvfTokenKind.Int32 }]
+                && archive.ResolveString(kind.Value) == "[recipe]")
+            && sections.Any(section => section.Name == Fields.ImpossibleContents.Name
+                && Fields.ImpossibleContents.Decode(archive, section.Values, path.Path).Contains("enable")))
+            disabledRecipes.Add(id);
         if (!Enum.IsDefined((DropRarity)rarity) || durability < 0 || durability > ushort.MaxValue)
             throw new InvalidDataException($"Invalid drop metadata for item {id} in {path.Path}.");
         return items[id] = new RolledDrop(id, 1, (DropRarity)rarity, path.Kind, (ushort)durability);

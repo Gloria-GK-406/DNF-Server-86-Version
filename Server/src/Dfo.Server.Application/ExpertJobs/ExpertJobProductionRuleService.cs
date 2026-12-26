@@ -51,10 +51,9 @@ internal sealed class ExpertJobProductionRuleService(EquipmentDisjointRuleServic
             gain += ExpertJobEquipmentRules.Between(random, gainRange.Minimum, gainRange.Maximum);
         }
 
-        ImmutableArray<OpeningReward> rewards = successes > 0
-            ? [new(recipe.Product.ItemId, recipe.Product.Count * successes)] : [];
-        return (ExpertJobProductionRejection.None, new((int)goldCost, recipe.Product with { Count = (int)attemptedCount },
-            successes, attempts - successes, rewards, gain,
+        // A21 multiplies this per-success yield by the successful attempt count in its result window.
+        return (ExpertJobProductionRejection.None, new((int)goldCost, recipe.Product,
+            successes, attempts - successes, new(recipe.Product.ItemId, (int)attemptedCount), gain,
             successes > 0 && production.Extractors.ContainsKey(recipe.Product.ItemId)));
     }
 
@@ -100,6 +99,6 @@ internal sealed class ExpertJobProductionRuleService(EquipmentDisjointRuleServic
 }
 
 internal sealed record ExpertJobCraftPlan(int GoldCost, RecipeAmount AttemptedOutput, int Successes, int Failures,
-    ImmutableArray<OpeningReward> Rewards, long ExperienceGain, bool ExtractorProduct);
+    OpeningReward MaximumReward, long ExperienceGain, bool ExtractorProduct);
 
 internal sealed record ExpertJobExtractionPlan(ImmutableArray<OpeningReward> Rewards, int ExperienceGain);
