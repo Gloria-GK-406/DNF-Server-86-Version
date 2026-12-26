@@ -11,7 +11,7 @@ public sealed record PlayerDropReceipt(DungeonRunId Run, long RoomVersion, ushor
 
 public interface IPlayerDropDomainService
 {
-    ValueTask<int> ReturnAsync(CancellationToken ct);
+    ValueTask<int> DestroyExpiredDropsAsync(CancellationToken ct);
     ValueTask<PlayerDropReceipt?> DropAsync(SelectedSessionIdentity actor, BusinessSlot? slot, int count,
         ushort sequence, ushort x, ushort y, ushort sourceSlot, CancellationToken ct);
 }

@@ -1,7 +1,6 @@
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
-using Dfo.Server.Abstractions.Mail;
 using Dfo.Server.Abstractions.Persistence;
 using Dfo.Server.Abstractions.Quests;
 using Dfo.Server.Abstractions.Scheduling;
@@ -14,7 +13,6 @@ using Dfo.Server.Application.Mail;
 using Dfo.Server.Application.Scheduling;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Inventory;
-using Dfo.Server.Data.Mail;
 
 namespace Dfo.Server.Application.World;
 
@@ -23,7 +21,7 @@ internal sealed class PlayerDropDomainService(
     ICharacterBusinessInventoryDomainService inventories, ICharacterDomainService characters,
     PlayerDropRuleService rules, IQuestProgressDomainService quests,
     ICharacterCarriedGoldTable gold, ICarriedGoldRuleService limits,
-    IMailboxDomainService mailbox, MailItemTransfers transfers) : IPlayerDropDomainService, IPlayerDropRecovery
+    IItemLifecycleDomainService lifecycle, MailItemTransfers transfers) : IPlayerDropDomainService, IPlayerDropRecovery
 {
     private IPlayerDropCustody Custody => (IPlayerDropCustody)items.SessionIn(
         transactions.Current ?? throw new InvalidOperationException("Floor custody requires a transaction."));
@@ -92,36 +90,32 @@ internal sealed class PlayerDropDomainService(
         return total;
     }
 
-    public async ValueTask<int> ReturnAsync(CancellationToken ct)
+    public async ValueTask<int> DestroyExpiredDropsAsync(CancellationToken ct)
     {
         var custody = Custody;
-        var sent = 0;
+        if (runs is not IPlayerFloor floor) throw new InvalidOperationException("Missing player floor.");
+        var destroyed = 0;
         foreach (var (key, itemId, count) in await custody.ListDropsAsync(ct).ConfigureAwait(false))
         {
-            if (runs.Find(key.Owner)?.RunId == key.Run) continue;
+            // A party member can leave while the original run and its other rooms still exist.
+            if (floor.ContainsRun(key.Run)) continue;
             var record = await custody.TakeDropAsync(key, itemId, count, ct).ConfigureAwait(false);
-            var builder = MailBuilder.FromSystem(key.Owner).WithText("\u5730\u4e0b\u57ce", "\u672a\u62fe\u53d6\u7684\u7269\u54c1\u5df2\u8fd4\u8fd8");
-            if (record is null) builder.AddGold(count);
-            else if (record.IsPile) builder.AddStackable(itemId, count);
-            else builder.AddEquipment(record.ItemUid!.Value);
-            var mail = builder.Build();
-            var attachment = record is null ? new PreparedMailAttachment(mail.Attachments[0])
-                : new PreparedMailAttachment(mail.Attachments[0], [record]);
-            await mailbox.SendPreparedAsync(mail, [attachment], ct).ConfigureAwait(false);
-            if (++sent == 32) break;
+            // Gold was debited at drop time and has no separate item row.
+            if (record is not null) await lifecycle.DeleteItemAsync(record, ct).ConfigureAwait(false);
+            if (++destroyed == 32) break;
         }
-        return sent;
+        return destroyed;
     }
 }
 
-internal sealed class PlayerDropReturnTask(PlayerDropDomainService drops, ICommandWorkUnits units) : IScheduledGameplayTask
+internal sealed class PlayerDropCleanupTask(PlayerDropDomainService drops, ICommandWorkUnits units) : IScheduledGameplayTask
 {
     public async ValueTask<ScheduledTaskBusinessResult> RunAsync(CommandExecutionContext execution,
         ScheduledTaskContext scheduled, CancellationToken ct)
     {
-        var failure = await units.AttemptAsync(execution, new("player-drop.return", []),
-            drops.ReturnAsync, ct).ConfigureAwait(false);
-        return ScheduledTaskBusinessResult.Handled(execution, "Dungeon return failed.", failure is null ? [] : [failure]);
+        var failure = await units.AttemptAsync(execution, new("player-drop.cleanup", []),
+            drops.DestroyExpiredDropsAsync, ct).ConfigureAwait(false);
+        return ScheduledTaskBusinessResult.Handled(execution, "Dungeon drop cleanup failed.", failure is null ? [] : [failure]);
     }
 }
 

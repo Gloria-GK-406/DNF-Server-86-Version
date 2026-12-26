@@ -78,19 +78,28 @@ public sealed class PlayerDropWireTests
         await player.SendAsync(0x002F, Convert.FromHexString("7700C20000A0001400000000"), ct);
         await player.ReadUntilAsync(f => f.Is(0, 0x0028), ct);
         Assert.Empty(await server.QueryAsync("SELECT * FROM item_slots WHERE id=3242", ct));
+        var gear = Assert.Single(await server.QueryAsync(
+            "SELECT slot_index,core_uid FROM item_slots JOIN items ON core_uid=item_uid WHERE list_type=0 AND substr(item_core,2,4)=X'22270000'", ct));
+        var equipmentDrop = Convert.FromHexString("7700C2000000000100000000");
+        BinaryPrimitives.WriteUInt16LittleEndian(equipmentDrop.AsSpan(5), Convert.ToUInt16(gear[0]));
+        await player.SendAsync(0x002F, equipmentDrop, ct);
+        await player.ReadUntilAsync(f => f.Is(0, 0x0028), ct);
+        var mailBefore = await server.QueryAsync("SELECT message_id FROM mailbox_messages ORDER BY message_id", ct);
         var drops = server.Services.GetRequiredService<IPlayerDropDomainService>();
-        Task<int> ReturnAsync() => TestGameplay.RunAsync(server.Services, () =>
-            TestUseCase.RunAsync(server.Services, () => drops.ReturnAsync(ct)));
-        Assert.Equal(0, await ReturnAsync());
+        Task<int> DestroyExpiredDropsAsync() => TestGameplay.RunAsync(server.Services, () =>
+            TestUseCase.RunAsync(server.Services, () => drops.DestroyExpiredDropsAsync(ct)));
+        Assert.Equal(0, await DestroyExpiredDropsAsync());
         await TestGameplay.RunAsync(server.Services, () =>
         {
             Assert.True(server.Services.GetRequiredService<IDungeonRunDepartureDomainService>().End(new(1), runId));
             return Task.CompletedTask;
         });
-        Assert.Equal(2, await ReturnAsync());
-        Assert.Single(await server.QueryAsync("SELECT * FROM mailbox_attachments WHERE gold_amount=100", ct));
-        Assert.Single(await server.QueryAsync("SELECT * FROM mailbox_attachments WHERE item_template_id=3242 AND item_count=20", ct));
-        Assert.Equal(0, await ReturnAsync());
+        Assert.Equal(3, await DestroyExpiredDropsAsync());
+        Assert.Equal(mailBefore, await server.QueryAsync("SELECT message_id FROM mailbox_messages ORDER BY message_id", ct));
+        Assert.Empty(await server.QueryAsync($"SELECT * FROM items WHERE item_uid={gear[1]}", ct));
+        Assert.Empty(await server.QueryAsync("SELECT * FROM item_slots WHERE id=3242", ct));
+        Assert.Single(await server.QueryAsync("SELECT * FROM character_stats WHERE character_id=1 AND carried_gold=9900", ct));
+        Assert.Equal(0, await DestroyExpiredDropsAsync());
         Assert.Empty(await server.QueryAsync("SELECT * FROM player_drop_custody", ct));
     }
 

@@ -8,6 +8,7 @@ namespace Dfo.Server.Application.World;
 
 internal interface IPlayerFloor
 {
+    bool ContainsRun(DungeonRunId id);
     ushort? Reserve(CharacterId actor, DungeonRunState run, DungeonGroundItemDraft draft,
         NetworkConnectionId connection, ushort sequence);
 }
@@ -37,6 +38,11 @@ internal sealed partial class DungeonRunStore
 
             // The reserved scene number is never reused, including after a rollback.
             public ValueTask RollbackAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+        }
+
+        public bool ContainsRun(DungeonRunId id)
+        {
+            lock (store.gate) return store.runsById.ContainsKey(id);
         }
 
         public ushort? Reserve(CharacterId actor, DungeonRunState run, DungeonGroundItemDraft draft,

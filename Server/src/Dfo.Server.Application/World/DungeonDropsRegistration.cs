@@ -75,8 +75,8 @@ internal static class DungeonDropsRegistration
         services.TryAddSingleton<PlayerDropDomainService>();
         services.TryAddSingleton<IPlayerDropRecovery>(sp => sp.GetRequiredService<PlayerDropDomainService>());
         services.TryAddSingleton<IPlayerDropDomainService>(sp => sp.GetRequiredService<PlayerDropDomainService>());
-        services.AddScoped<PlayerDropReturnTask>();
-        services.AddScheduledTask(new("player-drop.return", new IntervalTaskSchedule(TimeSpan.FromMinutes(1)), typeof(PlayerDropReturnTask))
+        services.AddScoped<PlayerDropCleanupTask>();
+        services.AddScheduledTask(new("player-drop.cleanup", new IntervalTaskSchedule(TimeSpan.FromMinutes(1)), typeof(PlayerDropCleanupTask))
         { MissedRun = ScheduledTaskMissedRunPolicy.RunOnce });
         services.TryAddSingleton<IGroundPickupDomainService, GroundPickupDomainService>();
         services.TryAddSingleton<EpicLootRuleService>();

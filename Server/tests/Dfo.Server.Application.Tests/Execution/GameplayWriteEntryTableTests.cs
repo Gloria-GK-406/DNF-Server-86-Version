@@ -319,6 +319,7 @@ public sealed class GameplayWriteEntryTableTests
         ["CombatService.Find(DungeonRunId)"] = R,
         ["ParticipantService.Find(CharacterId)"] = R,
         ["ParticipantService.Find(DungeonRunId)"] = R,
+        ["GroundDropService.ContainsRun(DungeonRunId)"] = R,
         ["GroundDropService.Find(CharacterId)"] = R,
         ["GroundDropService.Find(DungeonRunId)"] = R,
         ["SettlementService.Find(CharacterId)"] = R,

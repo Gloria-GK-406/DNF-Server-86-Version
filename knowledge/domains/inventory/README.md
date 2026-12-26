@@ -263,7 +263,7 @@ updated: 2026-12-25
 
 | 协议号 | 方向 | 业务用途 | 协议资料 |
 |---|---|---|---|
-| `0x002F` | C2S | 主背包物品及金币转入地面托管，队友可见、仅本人拾回，离场邮件返还。待 A21 复验 | [0x002F.md](../../../protocol/game/client-to-server/0x002F.md) |
+| `0x002F` | C2S | 主背包物品及金币转入地面托管，队友可见、仅本人拾回，副本销毁时未拾取物一并销毁。待 A21 复验 | [0x002F.md](../../../protocol/game/client-to-server/0x002F.md) |
 | `0x0012` | C2S | 物品丢弃、跨栏位/仓库存取、晶之契约扣料 | [0x0012.md](../../../protocol/game/client-to-server/0x0012.md) |
 | `0x0013` | C2S | 同容器/跨容器移动、拆分、合并、装备穿戴与卸下 | [0x0013.md](../../../protocol/game/client-to-server/0x0013.md) |
 | `0x0014` | C2S | 背包/装扮/宠物/仓库分区自动整理 | [0x0014.md](../../../protocol/game/client-to-server/0x0014.md) |
