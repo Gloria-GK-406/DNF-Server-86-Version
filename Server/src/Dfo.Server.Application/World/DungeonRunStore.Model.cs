@@ -443,6 +443,7 @@ internal sealed partial class DungeonRunStore
         public MazeCell Cell { get; }
         public int MapId { get; }
         public DateTimeOffset? ClearedAt { get; private set; }
+        public DateTimeOffset? SeizeMoneyDeadline { get; set; }
 
         public void MarkClearedAt(DateTimeOffset at)
         {

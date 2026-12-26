@@ -135,7 +135,9 @@ public sealed record DungeonRunState(
             && CurrentCell == Layout.BossCell
             && !IsCleared
             && ClearedAt is null
-            && !VisitedCells.Contains(hidden));
+            && !VisitedCells.Contains(hidden)
+            && (!Layout.WaitsForSeizeMoneyDeaths(CurrentCell)
+                || !CurrentCellState.Actors.Any(actor => actor.Actor.IsBoss && actor.IsDead)));
 
 }
 

@@ -6,18 +6,20 @@ namespace Dfo.Server.Host.Tests;
 public sealed class SeizeMoneyTcpTests
 {
     [PvfTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Seize_money_clears_on_either_boss_map(bool warp)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Seize_money_clears_on_either_boss_map(bool warp, bool reportAdds)
     {
         await using var host = await EndToEndHostHarness.StartAsync();
-        await host.VerifySeizeMoneyAsync(warp);
+        await host.VerifySeizeMoneyAsync(warp, reportAdds);
     }
 }
 
 internal sealed partial class EndToEndHostHarness
 {
-    public async Task VerifySeizeMoneyAsync(bool warp)
+    public async Task VerifySeizeMoneyAsync(bool warp, bool reportAdds)
     {
         using var client = await OpenGuildRepresentativePlayerAsync("seize-money-player", register: true);
         var stream = client.GetStream();
@@ -62,26 +64,60 @@ internal sealed partial class EndToEndHostHarness
                 await SendAsync(0x002D, MoveBody(7, 1));
                 continue;
             }
+            ushort? foreman = null;
             var bossFound = false;
             for (var i = 0; i < room.Body[18]; i++)
             {
                 var offset = 19 + i * 21;
                 var code = BinaryPrimitives.ReadInt32LittleEndian(room.Body.AsSpan(offset + 8));
-                if (step >= 7 && code != 69275) continue;
+                if (code == 56631) foreman = BinaryPrimitives.ReadUInt16LittleEndian(room.Body.AsSpan(offset + 6));
+                if (step >= 7 && code != 69275 && !reportAdds) continue;
                 var death = new byte[62];
                 BinaryPrimitives.WriteUInt32LittleEndian(death,
                     BinaryPrimitives.ReadUInt16LittleEndian(room.Body.AsSpan(offset + 6)));
+                if (step >= 7 && code != 69275)
+                {
+                    Assert.True(bossFound);
+                    BinaryPrimitives.WriteUInt16LittleEndian(death.AsSpan(4), ushort.MaxValue);
+                }
                 await SendAsync(0x0027, death);
                 if (code == 69275) bossFound = true;
             }
             if (step >= 7)
             {
                 Assert.True(bossFound);
+                var replies = new HashSet<ushort>();
+                var ingots = 0;
+                while (true)
+                {
+                    var frame = await ReadGameFrameAsync(stream, timeout.Token);
+                    if (frame.Command != 0) continue;
+                    if (frame.Type == 0x001F) break;
+                    if (frame.Type != 0x0026) continue;
+                    var actor = BinaryPrimitives.ReadUInt16LittleEndian(frame.Body);
+                    Assert.True(replies.Add(actor));
+                    if (actor != foreman) continue;
+                    for (var n = 0; n < frame.Body[2]; n++)
+                        if (BinaryPrimitives.ReadInt32LittleEndian(frame.Body.AsSpan(5 + 48 * n)) == 10089565)
+                            ingots += BinaryPrimitives.ReadInt32LittleEndian(frame.Body.AsSpan(10 + 48 * n));
+                }
+                Assert.Equal((int)room.Body[18], replies.Count);
+                Assert.Equal(warp && reportAdds ? 4 : 0, ingots);
+                if (warp)
+                {
+                    // A delayed or duplicated foreman report cannot pay again after the clear.
+                    var duplicate = new byte[62];
+                    var last = Assert.IsType<ushort>(foreman);
+                    BinaryPrimitives.WriteUInt32LittleEndian(duplicate, last);
+                    await SendAsync(0x0027, duplicate);
+                    var ack = await ReadUntilAsync(stream, 0, 0x0026);
+                    Assert.Equal(last, BinaryPrimitives.ReadUInt16LittleEndian(ack.Body));
+                    Assert.Equal(0, ack.Body[2]);
+                }
                 break;
             }
             await SendAsync(0x002D, MoveBody((byte)(step + 1)));
         }
-        _ = await ReadUntilAsync(stream, 0, 0x001F);
         await SendAsync(0x002E, new byte[53]);
         _ = await ReadUntilAsync(stream, 0, 0x0023);
         await SendAsync(0x002A, []);

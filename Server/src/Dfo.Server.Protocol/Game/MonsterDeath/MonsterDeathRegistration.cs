@@ -1,6 +1,7 @@
 using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Commands;
 using Dfo.Server.Application.Dispatching;
+using Dfo.Server.Application.World;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.MonsterDeath;
@@ -13,6 +14,9 @@ internal static class MonsterDeathRegistration
 {
     internal static IServiceCollection AddMonsterDeathSlice(this IServiceCollection services)
     {
+        services.AddDungeonDeadlineSource<SeizeMoneyDeadlineSource>();
+        services.AddInternalCommandHandler<ScanSeizeMoneyCommand, IReadOnlyList<SeizeMoneyDeadline>, SeizeMoneyDeadlineHandler>();
+        services.AddInternalCommandHandler<ExpireSeizeMoneyCommand, bool, SeizeMoneyDeadlineHandler>();
         services.AddGameNotiMessageEncoder<ExperienceNotification, ExperienceEncoder>();
         services.AddGameNotiMessageEncoder<MonsterDeathNotification, MonsterDeathEncoder>();
         services.AddGameCmdMessageDecoder<MonsterDeathDecoder>(ClientMessageType.GameMonsterDeath);

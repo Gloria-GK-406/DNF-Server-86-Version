@@ -234,6 +234,10 @@ public sealed record DungeonLayout(
     public bool IsSeaChaseOpening(MazeCell cell) => Mode is DungeonRunMode.SeaChase && cell == StartCell;
 
     public MazeCell? SeizeMoneyHiddenBoss { get; init; }
+    public bool WaitsForSeizeMoneyDeaths(MazeCell cell) =>
+        DungeonId == 2011 && Mode.Kind == DungeonRunKind.Ordinary && SeizeMoneyHiddenBoss is { } hidden
+        && (cell == BossCell || cell == hidden);
+
     public MazeCell? HiddenBossCell => Mode is DungeonRunMode.SeaChase(var chase) ? chase.HiddenBossCell
         : Mode.Kind == DungeonRunKind.Ordinary ? SeizeMoneyHiddenBoss : null;
 

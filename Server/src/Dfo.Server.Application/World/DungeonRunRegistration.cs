@@ -30,6 +30,7 @@ internal static class DungeonRunRegistration
         services.TryAddSingleton<IDungeonRunCardDomainService, DungeonRunStore.CardService>();
         services.TryAddSingleton<DungeonRunStore.TimerService>();
         services.TryAddSingleton<IDungeonRunTimerDomainService>(sp => sp.GetRequiredService<DungeonRunStore.TimerService>());
+        services.TryAddSingleton<ISeizeMoneyDomainService, SeizeMoneyDomainService>();
         services.TryAddSingleton<IMoroLaboratoryDefenseDomainService, MoroLaboratoryDefenseDomainService>();
         services.TryAddSingleton<ITimedEntranceDomainService, DungeonRunStore.TimedEntranceService>();
         services.TryAddSingleton<IDungeonRunDepartureDomainService, DungeonRunStore.DepartureService>();

@@ -93,6 +93,7 @@ internal sealed partial class DungeonRunStore
                 return cell.SuppressibleEnemies(sequence => HasNoClaim(sequence)
                     && GothicPartyRuleService.IsGoblinGuard(cell.FindActor(sequence)?.Actor.Code));
 
+            if (aggregate.Layout.WaitsForSeizeMoneyDeaths(claim.Actor.Cell)) return [];
             return aggregate.Layout.Mode is not DungeonRunMode.Altar
                 && claim.ActorState is { BlocksClear: true, Actor.IsBoss: true }
                 && aggregate.Layout.KindOf(claim.Actor.Cell) == DungeonRoomKind.Boss
@@ -164,6 +165,17 @@ internal sealed partial class DungeonRunStore
                     if (aggregate.LostLandFever?.ActiveUntil != previousFever?.ActiveUntil) this.deadlines.Wake(DungeonDeadlineKind.LostLandFever);
                 }
                 cell.SuppressEnemies(autoKilled);
+                if (aggregate.Layout.WaitsForSeizeMoneyDeaths(claim.Actor.Cell))
+                {
+                    if (cell.IsCleared)
+                        cell.SeizeMoneyDeadline = null;
+                    else if (killedActor is { BlocksClear: true, Actor.IsBoss: true }
+                        && !cell.HasLivingBossExcept(claim.Actor.Sequence))
+                    {
+                        cell.SeizeMoneyDeadline ??= (claim.OccurredAt ?? clock.GetUtcNow()).AddMilliseconds(500);
+                        deadlines.Wake(DungeonDeadlineKind.SeizeMoney);
+                    }
+                }
                 var epicPieceShopAppeared = false;
                 if (aggregate.ModeState is null
                     && aggregate.Layout.Mode is DungeonRunMode.Hell hell && hell.Plan.Cell == claim.Actor.Cell

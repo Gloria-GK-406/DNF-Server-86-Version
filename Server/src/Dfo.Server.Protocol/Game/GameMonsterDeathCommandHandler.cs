@@ -225,6 +225,11 @@ internal sealed partial class GameMonsterDeathCommandHandler : ICommandHandler<G
                         reporter.ConnectionId, change.Run.RunId, change.Run.CurrentRoomMapId, change.Run.RoomVersion,
                         message.ActorSequence, drop.Number, drop.ItemId, drop.Count, drop.IsEquipment,
                         death.DropOwners?.GetValueOrDefault(drop.Number) ?? death.Owner);
+            if (logger.IsEnabled(LogLevel.Debug) && change.Run.Layout.WaitsForSeizeMoneyDeaths(change.Run.CurrentCell))
+                foreach (var drop in change.AddedGroundItems)
+                    logger.LogDebug("Seize Money drop run={RunId} room={RoomId} actor={Actor} monster={Monster} number={Number} item={ItemId} count={Count}",
+                        change.Run.RunId, change.Run.CurrentRoomMapId, message.ActorSequence,
+                        change.Run.CurrentCellState.FindActor(message.ActorSequence)?.Actor.Code, drop.Number, drop.ItemId, drop.Count);
             if (clear is not null) await ProjectClearAsync(reporter, clear, ct).ConfigureAwait(false);
             if (logger.IsEnabled(LogLevel.Debug))
                 logger.LogDebug("Monster death delivered connection={ConnectionId} sequence={Sequence} run={RunId} dungeon={DungeonId} room={RoomId} version={RoomVersion} actor={Actor} participants={Count} drops={Drops} cellCleared={CellCleared} boss={IsBossRoom} clearProjected={ClearProjected} aliveBlockers={AliveBlockers} mechanismBlocks={MechanismBlocks}",
