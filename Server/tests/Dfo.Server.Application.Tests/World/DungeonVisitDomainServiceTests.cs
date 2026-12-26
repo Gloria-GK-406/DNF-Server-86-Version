@@ -176,12 +176,70 @@ public sealed class DungeonVisitDomainServiceTests
         });
     }
 
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Seize_money_allows_only_the_loaded_boss_room_to_choose_the_hidden_boss(bool takeWarp)
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        await TestGameplay.RunAsync(async () =>
+        {
+            using var content = ContentArchive.CreateContentProvider();
+            var structures = new DungeonStructureRuleService(content.GetRequiredService<IDungeonDefinitionSource>(),
+                content.GetRequiredService<IDungeonMapDefinitionSource>(), TestRequired.NoQuests);
+            var layout = Assert.IsType<DungeonLayout>(await structures.ResolveAsync(2011, DungeonEntryFacts.None, 42, default));
+            MazeCell hidden = new(7, 1);
+            Assert.True(layout.CanTraverse(layout.BossCell, hidden));
+            Assert.False(layout.CanTraverse(layout.StartCell, hidden));
+            Assert.False(layout.CanTraverse(hidden, layout.BossCell));
+            var scope = TestRequired.TransactionScope();
+            var runs = TestParties.Runs(scope);
+            var visits = DungeonVisitTestFactory.Create(structures, runs, new ImmediateSelection(), new BossActorCellFactory(),
+                new MaximumDifficulty(), new DungeonDifficultyRuleService(TestRequired.NoDungeonAdmissions), new TestFatigue());
+            CharacterId leader = new(73);
+            DungeonRunParticipant[] party = [new(new(1), leader, 0, true)];
+            TestParties.EnsureEntryParty(runs, party);
+            var id = DungeonRunId.New();
+            runs.PreparePartyEntry(party, layout, DungeonDifficulty.Adventure,
+                DungeonCellSeed.CompleteEmpty(layout.StartCell, layout.StartRoomMapId), id, DateTimeOffset.UtcNow);
+            for (byte x = 1; x <= 7; x++)
+            {
+                Assert.NotNull(runs.TryMarkParticipantReady(leader, id, runs.Find(leader)!.RoomVersion));
+                var current = runs.Find(leader)!;
+                Assert.NotNull((await TestUseCase.RunAsync(scope,
+                    () => visits.TryMoveAsync(leader, current, new MazeCell(x, 0), default))).Visit);
+            }
+            var boss = runs.Find(leader)!;
+            Assert.Equal(17136, boss.CurrentRoomMapId);
+            Assert.Equal(DungeonMoveFailure.StateRejected, (await visits.TryMoveAsync(leader, boss, hidden, default)).Failure);
+            Assert.NotNull(runs.TryMarkParticipantReady(leader, id, boss.RoomVersion));
+            boss = runs.Find(leader)!;
+            if (takeWarp)
+            {
+                var visit = Assert.IsType<DungeonRoomVisit>((await TestUseCase.RunAsync(scope,
+                    () => visits.TryMoveAsync(leader, boss, hidden, default))).Visit);
+                Assert.Equal(17146, visit.Run.CurrentRoomMapId);
+                Assert.True(visit.Run.IsBossRoom);
+                Assert.False(visit.Run.MayLeaveCurrentRoom);
+                Assert.Equal(DungeonMoveFailure.StaleRun, (await visits.TryMoveAsync(leader, boss, hidden, default)).Failure);
+                Assert.NotNull(runs.TryMarkParticipantReady(leader, id, visit.Run.RoomVersion));
+            }
+            var claim = Assert.IsType<DungeonActorDeathClaim>(runs.TryClaimActorDeath(leader, 1));
+            Assert.NotNull(runs.CommitActorDeathChange(claim));
+            var cleared = runs.Find(leader)!;
+            Assert.True(cleared.IsCleared);
+            Assert.False(cleared.MayLeaveCurrentRoom);
+            Assert.Null((await visits.TryMoveAsync(leader, cleared, hidden, default)).Visit);
+            Assert.Null(runs.TryClaimActorDeath(leader, 1));
+        });
+    }
+
     private sealed class BossActorCellFactory : IDungeonCellFactory
     {
         public ValueTask<DungeonCellSeed> CreateAsync(DungeonCellCreationContext context, CancellationToken cancellationToken)
         {
-            DungeonCellActorState[] actors = context.Cell == context.Layout.BossCell
-                ? [new DungeonCellActorState(1, new DungeonRoomActor(69225, 71, 3), false, false, [])]
+            DungeonCellActorState[] actors = context.Layout.KindOf(context.Cell) == DungeonRoomKind.Boss
+                ? [new DungeonCellActorState(1, new DungeonRoomActor(context.Layout.DungeonId == 2011 ? 69275 : 69225, 71, 3), false, false, [])]
                 : [];
             return ValueTask.FromResult(new DungeonCellSeed(context.Cell, context.MapId, 1, actors, []));
         }

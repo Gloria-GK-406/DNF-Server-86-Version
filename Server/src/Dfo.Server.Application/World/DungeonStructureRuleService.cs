@@ -39,7 +39,7 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
         if (from is { } previous && !layout.CanTraverse(previous, target))
             return (DungeonMapSelection.Refused(DungeonMapSelectionFailure.Disconnected), null);
 
-        var entrance = from is { } source && !layout.IsSeaChaseOpening(source)
+        var entrance = from is { } source && !layout.IsSeaChaseOpening(source) && !layout.IsHiddenBossWarp(source, target)
             && (layout.Mode as DungeonRunMode.LostLand)?.Plan.IsDeclaredWarp(source, target) != true
             ? DungeonLayout.EntranceFrom(source, target) : DungeonPathDirection.None;
         // The frozen hell replacement still has to satisfy this cell's actual door layout.
@@ -164,6 +164,7 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
                 ClearConditions = maze.ClearConditions, IgnoresDefaultClear = definition.IgnoresDefaultClear,
                 BossRoomEntrance = definition.BossRoomEntrance, RandomObjects = maze.InitialObjectSpawns,
                 LinkedNextDungeonId = purpose.Kind == DungeonRunPurposeKind.Ordinary ? ChooseLinkedNext(definition.LinkedDungeon, seed) : null,
+                SeizeMoneyHiddenBoss = maze.SeizeMoneyHiddenBoss,
                 InvincibleMonsterCodes = maze.InvincibleMonsterCodes,
                 BuffByMonsterCode = maze.BuffByMonsterCode,
                 Mode = maze.SeaChase is { } chase ? new DungeonRunMode.SeaChase(chase) : DungeonRunMode.Ordinary });
@@ -317,12 +318,12 @@ internal sealed class DungeonStructureRuleService(IDungeonDefinitionSource dunge
         if (!reachable.Contains(layout.BossCell))
             throw ConfigurationFailure(layout.DungeonId, layout.MazeIndex,
                 $"boss cell ({layout.BossCell.X},{layout.BossCell.Y}) is unreachable from the start");
-        if (layout.Mode is DungeonRunMode.SeaChase(var chase))
+        if (layout.HiddenBossCell is { } hiddenCell)
         {
-            var hidden = await SelectMapAsync(layout, layout.BossCell, chase.HiddenBossCell, token).ConfigureAwait(false);
+            var hidden = await SelectMapAsync(layout, layout.BossCell, hiddenCell, token).ConfigureAwait(false);
             if (hidden.MapId is null)
                 throw ConfigurationFailure(layout.DungeonId, layout.MazeIndex,
-                    $"hidden boss cell ({chase.HiddenBossCell.X},{chase.HiddenBossCell.Y}) has no compatible map");
+                    $"hidden boss cell ({hiddenCell.X},{hiddenCell.Y}) has no compatible map");
         }
     }
 

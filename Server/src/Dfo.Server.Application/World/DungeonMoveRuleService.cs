@@ -101,7 +101,25 @@ internal sealed class DungeonMoveRuleService(ISealedTreasureRuleService sealedTr
         DungeonRunKind.Kronos => Kronos,
     };
 
-    private sealed class OrdinaryRule : DungeonMoveRule;
+    private class OrdinaryRule : DungeonMoveRule
+    {
+        public override DungeonMoveRoute Route(DungeonMove move) =>
+            move.Cause == DungeonMoveCause.Door && move.Run.Layout.IsHiddenBossWarp(move.Run.CurrentCell, move.Target)
+                ? new(move.Target, DungeonPassage.Link) : base.Route(move);
+
+        public override bool RefusesPreparation(DungeonMove move) =>
+            move.Run.Layout.IsHiddenBossWarp(move.Run.CurrentCell, move.Target) && RefusePassage(move) is not null;
+
+        public override string? RefusePassage(DungeonMove move)
+        {
+            var run = move.Run;
+            if (!run.Layout.IsHiddenBossWarp(run.CurrentCell, move.Target)) return null;
+            if (run.IsCleared || run.ClearedAt is not null || run.VisitedCells.Contains(move.Target)
+                || !run.ReadyParticipants.Contains(run.Participant!.CharacterId))
+                return run.Layout.Mode is DungeonRunMode.SeaChase ? "SeaChaseHiddenBossWarp" : "HiddenBossWarp";
+            return null;
+        }
+    }
 
     private sealed class YundyRunRule : DungeonMoveRule
     {
@@ -163,15 +181,13 @@ internal sealed class DungeonMoveRuleService(ISealedTreasureRuleService sealedTr
                 ? null : "GothicPartyNextRoomNotReady";
     }
 
-    private sealed class SeaChaseRule(SeaChasePlan plan) : DungeonMoveRule
+    private sealed class SeaChaseRule(SeaChasePlan plan) : OrdinaryRule
     {
         public override DungeonMoveRoute Route(DungeonMove move)
         {
-            var layout = move.Run.Layout;
             return move.Cause switch
             {
-                DungeonMoveCause.Door => new(move.Target, layout.IsSeaChaseHiddenBossWarp(move.Run.CurrentCell, move.Target)
-                    ? DungeonPassage.Link : DungeonPassage.Door),
+                DungeonMoveCause.Door => base.Route(move),
                 DungeonMoveCause.SeaChaseResult => new(move.Target, DungeonPassage.Link)
                 {
                     NextModeState = new DungeonRunModeState.SeaChase(move.Target == plan.SuccessCell),
@@ -187,7 +203,7 @@ internal sealed class DungeonMoveRuleService(ISealedTreasureRuleService sealedTr
 
         public override string? RefusePassage(DungeonMove move)
         {
-            var (run, target, cause, _) = move;
+            var (run, _, cause, _) = move;
             var ready = run.ReadyParticipants.Contains(run.Participant!.CharacterId);
             // A21 can request the near room before reporting either outcome.
             if (run.Layout.IsSeaChaseOpening(run.CurrentCell))
@@ -195,9 +211,7 @@ internal sealed class DungeonMoveRuleService(ISealedTreasureRuleService sealedTr
             if (cause == DungeonMoveCause.SeaChaseResult)
                 return "OutsideSeaChaseOpening";
             // A21 seaChaseBossRoom (39722) warps (7,0)->(0,1) while the single boss is still alive when APC 6402 survives.
-            return run.Layout.IsSeaChaseHiddenBossWarp(run.CurrentCell, target)
-                && (run.IsCleared || run.ClearedAt is not null || run.VisitedCells.Contains(target) || !ready)
-                    ? "SeaChaseHiddenBossWarp" : null;
+            return base.RefusePassage(move);
         }
     }
 

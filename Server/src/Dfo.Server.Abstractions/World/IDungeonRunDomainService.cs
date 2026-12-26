@@ -131,11 +131,11 @@ public sealed record DungeonRunState(
     /// </remarks>
     public bool MayLeaveCurrentRoom => CurrentRoomKind != DungeonRoomKind.Boss
         || Layout.BossRoomEntrance is { SkipsBossRoomCheck: true }
-        || (Layout.Mode is DungeonRunMode.SeaChase(var chase)
+        || (Layout.HiddenBossCell is { } hidden
             && CurrentCell == Layout.BossCell
             && !IsCleared
             && ClearedAt is null
-            && !VisitedCells.Contains(chase.HiddenBossCell));
+            && !VisitedCells.Contains(hidden));
 
 }
 

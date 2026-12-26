@@ -34,11 +34,17 @@ public sealed class PvfDungeonDefinitionSourceTests
         Assert.Equal(27, forest.BuffByMonsterCode[56610]);
         Assert.Equal(28, forest.BuffByMonsterCode[56609]);
         Assert.Empty(forest.InvincibleMonsterCodes);
-        foreach (var id in new[] { 1, 2011, 8003, 8005 })
+        var gold = Assert.Single((await source.GetAsync(2011, default))!.Mazes);
+        Assert.Equal(new MazeCell(7, 1), gold.SeizeMoneyHiddenBoss);
+        Assert.Equal(17146, Assert.Single(gold.Cells[new MazeCell(7, 1)].MapCandidates));
+        Assert.Empty(gold.InvincibleMonsterCodes);
+        Assert.Empty(gold.BuffByMonsterCode);
+        foreach (var id in new[] { 1, 8003, 8005, 8007 })
         {
             var other = (await source.GetAsync(id, default))!;
             Assert.All(other.Mazes, maze =>
             {
+                Assert.Null(maze.SeizeMoneyHiddenBoss);
                 Assert.Empty(maze.InvincibleMonsterCodes);
                 Assert.Empty(maze.BuffByMonsterCode);
             });

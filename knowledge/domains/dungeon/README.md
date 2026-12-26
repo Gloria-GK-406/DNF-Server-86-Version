@@ -310,4 +310,4 @@ PVF 档案中不存在统一的 `[dungeon type]` 枚举（仅少数特例家族�
 
 - 2007 的 `[InvincibleMonster]` 保留房间序号，跳过精英提升、掉落和击杀认领，不参与清房阻塞。此处只保证服务端行为，客户端受击表现待测。
 - 2009 的 `[add buff]` 每行是怪号、增益号、两段提示和颜色。已提交的击杀记录是唯一状态，按增益号去重。投影只消费提交结果，换房或死亡不删除击杀，退场清理，断线结束实例后没有角色持久化增益。见 [NOTI 0x01EA](../../../protocol/game/server-to-client/NOTI-0x01EA.md)。未另发提示文本。
-- 2011 的 17136 和 17146 均声明 Boss 69275，不能从 Boss 死亡推出曾经进入隐藏房。`[warp map condition]` 指向孤立格，未新增传送。沙漏和金球证据边界见 [NOTI 0x022D](../../../protocol/game/server-to-client/NOTI-0x022D.md) 和[实测步骤](../../../Document/tasks/special-solo-181/acceptance.md)。
+- 2011 的 17136 和 17146 均声明 Boss 69275，不能从 Boss 死亡推出曾经进入隐藏房。`[warp map condition]` 仅为 2011 保留孤立格，按 [Boss 过场换房](../../../protocol/game/client-to-server/0x002D.md#黄金王的秘密洞穴181) 处理单向请求。沙漏和金球证据边界见 [NOTI 0x022D](../../../protocol/game/server-to-client/NOTI-0x022D.md) 和[实测步骤](../../../Document/tasks/special-solo-181/acceptance.md)。
