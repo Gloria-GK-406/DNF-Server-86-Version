@@ -171,6 +171,27 @@ public sealed class AntonRaidPhaseRuntimeTests
         Assert.Equal(7000u, runtime.Snapshot().Symbols[barrier.Symbol]);
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Shield_rules_distinguish_spawn_reports_hatchery_effects_and_confirmed_clears()
+    {
+        var rules = new AntonRaidRules(2, 20, default, default, default, 0, 0, 0, 0, []) { Hatcheries = [221] };
+        var cell = new MazeCell(1, 0);
+        var battery = new DungeonObjectSpawn(cell, 459, 256, 18865, 100, 1, false);
+        AntonRaidShieldDrain? Report(int dungeon, uint operand, AntonRaidShieldOperation operation = AntonRaidShieldOperation.Drain)
+            => AntonRaidRuleService.ReportedShieldDrain(rules, dungeon, [battery], cell, operand, operation);
+
+        Assert.Equal(new AntonRaidShieldDrain(100, cell), Report(218, 100));
+        Assert.Null(Report(218, 100, AntonRaidShieldOperation.Charge));
+        Assert.Null(Report(218, 3000));
+        Assert.Equal(3000u, AntonRaidRuleService.ShieldDrainOnClear(218));
+        Assert.Null(AntonRaidRuleService.ShieldDrainOnClear(221));
+        Assert.Equal(new AntonRaidShieldDrain(500, null), Report(221, 500));
+        Assert.Equal(new AntonRaidShieldDrain(1000, null), Report(221, 1000));
+        Assert.Null(Report(221, 100));
+        Assert.Null(Report(220, 500));
+    }
+
     [PvfFact]
     public void Energy_drain_is_once_per_spawn_per_sortie_and_shared_across_squads()
     {

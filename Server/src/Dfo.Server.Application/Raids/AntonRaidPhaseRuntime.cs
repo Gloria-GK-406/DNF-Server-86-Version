@@ -10,10 +10,6 @@ namespace Dfo.Server.Application.Raids;
 
 internal sealed class AntonRaidPhaseRuntime
 {
-    private const int EnergyDungeon = 218;
-    private const int SmallBattery = 18865;
-    private const uint SmallDrain = 100;
-    private const uint LargeDrain = 3000;
     private readonly AntonRaidRules rules;
     private readonly AntonRaidPhaseRule phase;
     private readonly AntonRaidShieldRule? shield;
@@ -121,10 +117,8 @@ internal sealed class AntonRaidPhaseRuntime
             || map != AntonRaidMapStatus.Open || atClear.Count == 0)
             return false;
         Sorties[active.Squad] = active with { Cleared = true };
-        // Egeneu's last action destroys 18864. Settle it here regardless of the order of
-        // DIE_MONSTER and the client battery script's 0x0297, never through both paths.
-        if (active.DungeonId == EnergyDungeon)
-            ApplyShield(LargeDrain, AntonRaidShieldOperation.Drain, now, seed);
+        if (AntonRaidRuleService.ShieldDrainOnClear(active.DungeonId) is { } drain)
+            ApplyShield(drain, AntonRaidShieldOperation.Drain, now, seed);
         ClearParticipants.UnionWith(atClear);
         var mapRule = phase.Maps.Single(rule => rule.DungeonId == active.DungeonId);
         var hits = checked(symbols.GetValueOrDefault(mapRule.HitSymbol) + 1);
@@ -167,23 +161,21 @@ internal sealed class AntonRaidPhaseRuntime
         uint operand, AntonRaidShieldOperation operation, DateTimeOffset now, int seed)
     {
         if (!AttackOpenAt(now) || !Sorties.TryGetValue(squad, out var sortie) || sortie.Run != run
-            || sortie.DungeonId != layout.DungeonId || operation != AntonRaidShieldOperation.Drain)
+            || sortie.DungeonId != layout.DungeonId)
             return false;
 
-        // The hatchery constructor has its own two shield effects, independent of batteries.
-        if (sortie.DungeonId != EnergyDungeon)
-            return rules.Hatcheries.Contains(sortie.DungeonId) && operand is 500 or 1000
-                && ApplyShield(operand, operation, now, seed);
-
-        // 0x0297 carries no instance id. EnergyCut places at most one battery per cell.
-        if (sortie.Cleared || operand != SmallDrain || sortie.SpentBatteries.Contains(cell)
-            || !layout.RandomObjects.Any(spawn => spawn.Cell == cell && spawn.ObjectId == SmallBattery)
+        if (AntonRaidRuleService.ReportedShieldDrain(rules, sortie.DungeonId, layout.RandomObjects,
+                cell, operand, operation) is not { } drain)
+            return false;
+        if (drain.BatteryCell is not { } battery)
+            return ApplyShield(drain.Amount, operation, now, seed);
+        if (sortie.Cleared || sortie.SpentBatteries.Contains(battery)
             || shield is not { } barrier || maps[barrier.DungeonId] != AntonRaidMapStatus.Open)
             return false;
 
         // A break at zero still spends the object, even if the shield recovers before a duplicate arrives.
-        Sorties[squad] = sortie with { SpentBatteries = sortie.SpentBatteries.Add(cell) };
-        ApplyShield(SmallDrain, operation, now, seed);
+        Sorties[squad] = sortie with { SpentBatteries = sortie.SpentBatteries.Add(battery) };
+        ApplyShield(drain.Amount, operation, now, seed);
         return true;
     }
 
