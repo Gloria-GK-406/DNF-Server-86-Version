@@ -473,6 +473,7 @@ internal sealed class PvpRoomFixture
             throw new NotSupportedException();
         public PartyOperationResult RequestInvite(PartyCharacterSnapshot inviter, PartyCharacterSnapshot target, PartyInviteDisplayState display) =>
             throw new NotSupportedException();
+        public bool DeclineInvite(CharacterId invitee, CharacterId inviter) => throw new NotSupportedException();
         public PartyOperationResult AcceptInvite(PartyCharacterSnapshot invitee, PartyCharacterSnapshot inviter) => throw new NotSupportedException();
         public PartyOperationResult TransferLeadership(CharacterId currentLeaderCharacterId, CharacterId nextLeaderCharacterId) =>
             throw new NotSupportedException();

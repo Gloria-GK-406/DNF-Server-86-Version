@@ -259,29 +259,74 @@ public sealed class PartyCommandCodecTests
             new RequestPeerDecoder().Decode(GameMessageMetadata.Empty, new byte[length]));
 
     [Theory]
-    [InlineData("02000040000000", 0)]
-    [InlineData("02000000000000000000000000000000", 9)]
-    public void Response_peer_accepts_only_the_known_seven_or_sixteen_byte_shapes(
-        string bodyHex,
-        int tailLength)
+    [InlineData("02000000000000", false)]
+    [InlineData("02000040000000", false)]
+    [InlineData("020000000000008500", true)]
+    [InlineData("020000000000008501", false)]
+    [InlineData("020000400000008500", false)]
+    [InlineData("020001400000008500", false)]
+    public void Only_the_exact_type_zero_button_response_is_a_party_decline(string hex, bool declined)
     {
         var response = Assert.IsType<ResponsePeerRequest>(
-            new ResponsePeerDecoder().Decode(GameMessageMetadata.Empty, Hex(bodyHex)));
+            new ResponsePeerDecoder().Decode(GameMessageMetadata.Empty, Hex(hex)));
 
         Assert.Equal((ushort)2, response.InviterWireUserId);
-        Assert.Equal(0, response.RequestType);
-        Assert.Equal(tailLength, response.Tail.Length);
+        Assert.Equal(declined, response.IsPartyDecline);
+        Assert.Null(response.InvalidPartyBodyLength);
+        Assert.Equal(Hex(hex)[7..], response.Tail);
     }
 
     [Theory]
-    [InlineData(0)]
+    [InlineData(3)]
     [InlineData(6)]
     [InlineData(8)]
-    [InlineData(15)]
+    [InlineData(16)]
     [InlineData(17)]
-    public void Response_peer_rejects_unknown_lengths(int length) =>
-        Assert.Throws<InvalidDataException>(() =>
-            new ResponsePeerDecoder().Decode(GameMessageMetadata.Empty, new byte[length]));
+    [InlineData(65536)]
+    public void Unsupported_party_response_keeps_only_the_pair_and_length(int length)
+    {
+        var body = new byte[length];
+        body[0] = 3;
+        var response = Assert.IsType<ResponsePeerRequest>(
+            new ResponsePeerDecoder().Decode(GameMessageMetadata.Empty, body));
+        Assert.Equal((ushort)3, response.InviterWireUserId);
+        Assert.Equal(length, response.InvalidPartyBodyLength);
+        Assert.False(response.IsPartyDecline);
+        Assert.Empty(response.Tail);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0100")]
+    [InlineData("010002000000008500")]
+    [InlineData("010004000000008500")]
+    [InlineData("01000A000000008500")]
+    public void Unsupported_peer_responses_are_dropped_without_throwing(string hex) =>
+        Assert.Null(new ResponsePeerDecoder().Decode(GameMessageMetadata.Empty, Hex(hex)));
+
+    [Theory]
+    [InlineData(1, 7)]
+    [InlineData(1, 8)]
+    [InlineData(1, 9)]
+    [InlineData(1, 16)]
+    [InlineData(2, 7)]
+    [InlineData(2, 16)]
+    [InlineData(4, 7)]
+    [InlineData(10, 7)]
+    public void Other_peer_layouts_keep_their_dispatch(byte type, int length)
+    {
+        var body = new byte[length];
+        body[2] = type;
+        var request = new ResponsePeerDecoder().Decode(GameMessageMetadata.Empty, body);
+        if (type == 10)
+            Assert.Equal(ClientMessageType.GameRespondAntonRaidPeer, request!.MessageType);
+        else
+        {
+            var response = Assert.IsType<ResponsePeerRequest>(request);
+            Assert.Equal(type, response.RequestType);
+            Assert.Equal(length - 7, response.Tail.Length);
+        }
+    }
 
     [Fact]
     public void Leave_party_requires_an_empty_body()

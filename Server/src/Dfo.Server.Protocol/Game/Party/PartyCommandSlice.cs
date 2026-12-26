@@ -46,6 +46,10 @@ public sealed record ResponsePeerRequest(
     byte[] Tail) : IClientNetworkMessage
 {
     public ClientMessageType MessageType => ClientMessageType.GameResponsePeer;
+
+    // For an unknown type-0 layout only the directed pair is usable. Do not retain a variable-size tail.
+    internal int? InvalidPartyBodyLength { get; init; }
+    internal bool IsPartyDecline => RequestType == 0 && PeerValue == 0 && Tail is [0x85, 0];
 }
 
 public sealed record LeavePartyRequest(GameMessageMetadata Metadata) : IClientNetworkMessage
@@ -146,13 +150,20 @@ internal sealed class ResponsePeerDecoder : IGameMessageDecoder
 {
     public IClientNetworkMessage? Decode(GameMessageMetadata metadata, ReadOnlySpan<byte> body)
     {
-        if (body.Length < 3 || body[2] != 1)
-            PartyCommandBody.RequireLength("RESPONSE_PEER", body, 7, 16);
-        else if (body.Length is not (7 or 8 or 9 or 16))
+        if (body.Length < 3)
             return null;
+        // A21 type 0: the accept button writes 7 bytes, the decline button appends u16 0x0085.
+        // Other subtypes have their own layouts and must never fall through to party acceptance.
+        if (body[2] == 0 && body.Length is not (7 or 9))
+            return new ResponsePeerRequest(metadata, BinaryPrimitives.ReadUInt16LittleEndian(body), 0, 0, [])
+                { InvalidPartyBodyLength = body.Length };
         if (body[2] == 10)
             return body.Length == 7 ? new AntonRaidRequest(metadata, ClientMessageType.GameRespondAntonRaidPeer,
                 BinaryPrimitives.ReadUInt32LittleEndian(body[3..]), BinaryPrimitives.ReadUInt16LittleEndian(body)) : null;
+        if (body[2] == 1 && body.Length is not (7 or 8 or 9 or 16))
+            return null;
+        if (body[2] is not (0 or 1) && body.Length is not (7 or 16))
+            return null;
         return new ResponsePeerRequest(
             metadata,
             BinaryPrimitives.ReadUInt16LittleEndian(body),

@@ -21,6 +21,68 @@ namespace Dfo.Server.Networking.Tests.Integration;
 public sealed class PartyEstablishmentWireTests
 {
     [PvfFact]
+    public async Task Declining_a_party_invite_keeps_both_connections_and_allows_a_fresh_invite()
+    {
+        using var timeout = new CancellationTokenSource(CharacterizationCollection.Budget);
+        var ct = timeout.Token;
+        await using var server = await CharacterizationHost.StartAsync(null, ct);
+        var (a, b) = await TwoPlayersInTownAsync(server, ct);
+        using var inviter = a;
+        using var invitee = b;
+        await inviter.SendAsync(0x000A, [.. U16(b.WireUserId), 0, 0x40, 0, 0, 0, 0, 0], ct);
+        await invitee.ReadUntilAsync(f => f.Is(0, 0x0007), ct);
+        var startA = a.Frames.Count();
+        var startB = b.Frames.Count();
+        byte[] accept = [.. U16(a.WireUserId), 0, 0, 0, 0, 0];
+        await b.SendAsync(0x000B, [.. accept, 0x85, 0], ct);
+        await FenceAllAsync(ct, b, a);
+        Assert.Equal<byte>([0, 0x85, 0], Assert.Single(a.Frames.Skip(startA), f => f.Is(1, 0x000B)).Body);
+        Assert.DoesNotContain(b.Frames.Skip(startB), f => f.Is(1, 0x000B));
+
+        await b.SendAsync(0x000B, [.. accept, 0x85, 0], ct);
+        await b.SendAsync(0x000B, accept, ct);
+        await FenceAllAsync(ct, b, a);
+        Assert.Single(a.Frames.Skip(startA), f => f.Is(1, 0x000B));
+        Assert.Equal<byte>([0, 0x13, 0], Assert.Single(b.Frames.Skip(startB), f => f.Is(1, 0x000B)).Body);
+        Assert.DoesNotContain(a.Frames.Skip(startA).Concat(b.Frames.Skip(startB)),
+            f => f.IsNoti && f.Type is 0x0008 or 0x0009 or 0x000B or 0x0099);
+
+        await FormPartyAsync(a, b, ct);
+        Assert.Equal(2, b.Frames.Count(f => f.Is(0, 0x0007)));
+    }
+
+    [PvfFact]
+    public async Task Unknown_party_responses_do_not_join_or_report_a_manual_decline()
+    {
+        using var timeout = new CancellationTokenSource(CharacterizationCollection.Budget);
+        var ct = timeout.Token;
+        await using var server = await CharacterizationHost.StartAsync(null, ct);
+        var (a, b) = await TwoPlayersInTownAsync(server, ct);
+        using var inviter = a;
+        using var invitee = b;
+        byte[] accept = [.. U16(a.WireUserId), 0, 0, 0, 0, 0];
+        foreach (byte[] bad in new byte[][] { [.. accept, 0], [.. accept, 0x85, 1],
+                     [.. accept, .. new byte[9]], [.. accept, .. new byte[10]] })
+        {
+            await inviter.SendAsync(0x000A, [.. U16(b.WireUserId), 0, 0x40, 0, 0, 0, 0, 0], ct);
+            await invitee.ReadUntilAsync(f => f.Is(0, 0x0007), ct);
+            await b.SendAsync(0x000B, bad, ct);
+            await b.SendAsync(0x000B, accept, ct);
+            await FenceAllAsync(ct, b, a);
+            Assert.DoesNotContain(a.Frames, f => f.Is(1, 0x000B) || f.Is(0, 0x0008));
+        }
+        Assert.Equal(4, b.Frames.Count(f => f.Is(1, 0x000B)));
+
+        await inviter.SendAsync(0x000A, [.. U16(b.WireUserId), 0, 0x40, 0, 0, 0, 0, 0], ct);
+        await invitee.ReadUntilAsync(f => f.Is(0, 0x0007), ct);
+        await b.SendAsync(0x000B, [.. accept, 0x85, 0], ct, replaySequence: b.LastOutboundSequence);
+        await b.SendAsync(0x000B, accept, ct);
+        await FenceAllAsync(ct, b, a);
+        Assert.DoesNotContain(a.Frames, f => f.Is(1, 0x000B));
+        Assert.Single(a.Frames, f => f.Is(0, 0x0008));
+    }
+
+    [PvfFact]
     public async Task Street_flag_continues_to_the_next_observer_when_one_roster_read_fails()
     {
         using var timeout = new CancellationTokenSource(CharacterizationCollection.Budget);

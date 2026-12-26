@@ -19,6 +19,9 @@ public interface IPartyService
         PartyCharacterSnapshot target,
         PartyInviteDisplayState display);
 
+    /// <summary>Consumes only this directed request. Only a live request warrants a decline notice.</summary>
+    bool DeclineInvite(CharacterId invitee, CharacterId inviter);
+
     PartyOperationResult AcceptInvite(
         PartyCharacterSnapshot invitee,
         PartyCharacterSnapshot inviter);

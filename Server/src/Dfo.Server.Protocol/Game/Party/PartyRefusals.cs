@@ -25,6 +25,7 @@ internal static class PartyRefusalCode
     public const byte TownOnlyOrNoAuthority = 0x08;
     public const byte AlreadyInParty = 0x12;
     public const byte Refused = 0x13;
+    public const byte InvitationDeclined = 0x85;
 
     public static byte ForInvite(PartyFailureReason failure) => failure switch
     {

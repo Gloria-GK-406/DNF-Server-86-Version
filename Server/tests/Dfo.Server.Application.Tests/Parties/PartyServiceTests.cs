@@ -183,6 +183,52 @@ public sealed class PartyServiceTests
     }
 
     [Fact]
+    public void Decline_consumes_only_the_directed_pair_once_and_preserves_other_requests()
+    {
+        TestGameplay.Run(() =>
+        {
+            var service = NewService();
+            var scope = new PartyDirectoryScope(11, 1, 1);
+            var a = Character(1, scope);
+            var b = Character(2, scope);
+            var c = Character(3, scope);
+            Assert.True(service.RequestInvite(a, b, Profile(1)).Succeeded);
+            Assert.True(service.RequestInvite(c, b, Profile(1)).Succeeded);
+            Assert.False(service.DeclineInvite(a.CharacterId, b.CharacterId));
+            Assert.True(service.DeclineInvite(b.CharacterId, a.CharacterId));
+            Assert.False(service.DeclineInvite(b.CharacterId, a.CharacterId));
+            Assert.Equal(PartyFailureReason.InviteNotFoundOrStale, service.AcceptInvite(b, a).Failure);
+            Assert.True(service.AcceptInvite(b, c).Succeeded);
+            Assert.True(service.FindParty(a).IsVirtual);
+
+            Assert.True(service.RequestInvite(a, b, Profile(1)).Succeeded);
+            Assert.True(service.DeclineInvite(b.CharacterId, a.CharacterId));
+            Assert.Equal(PartyFailureReason.InviteNotFoundOrStale, service.AcceptInvite(b, a).Failure);
+            Assert.Equal(2, service.FindParty(b).Members.Length);
+        });
+    }
+
+    [Fact]
+    public void Expired_or_withdrawn_requests_do_not_warrant_a_decline_notice()
+    {
+        TestGameplay.Run(() =>
+        {
+            var clock = new AdvanceablePartyClock(DateTimeOffset.UtcNow);
+            var service = NewService(clock);
+            var scope = new PartyDirectoryScope(11, 1, 1);
+            var a = Character(1, scope);
+            var b = Character(2, scope);
+            Assert.True(service.RequestInvite(a, b, Profile(1)).Succeeded);
+            clock.Advance(PartyService.InvitationLifetime);
+            Assert.False(service.DeclineInvite(b.CharacterId, a.CharacterId));
+            Assert.Equal(PartyFailureReason.InviteNotFoundOrStale, service.AcceptInvite(b, a).Failure);
+            Assert.True(service.RequestInvite(a, b, Profile(1)).Succeeded);
+            service.CleanupCharacter(a.CharacterId);
+            Assert.False(service.DeclineInvite(b.CharacterId, a.CharacterId));
+        });
+    }
+
+    [Fact]
     public void A_later_invite_does_not_void_an_earlier_one_the_recipient_accepts()
     {
         TestGameplay.Run(() =>

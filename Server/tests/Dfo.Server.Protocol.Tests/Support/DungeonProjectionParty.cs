@@ -19,6 +19,7 @@ internal sealed class DungeonProjectionParty(DungeonRunState run) : IPartyServic
     public IReadOnlyList<PartySnapshot> Query(PartyDirectoryQuery query) => throw new NotSupportedException();
     public PartyOperationResult CreateOrUpdateSettings(PartyCharacterSnapshot character, PartySettings settings, PartyTitle title) => throw new NotSupportedException();
     public PartyOperationResult RequestInvite(PartyCharacterSnapshot inviter, PartyCharacterSnapshot target, PartyInviteDisplayState display) => throw new NotSupportedException();
+    public bool DeclineInvite(CharacterId invitee, CharacterId inviter) => throw new NotSupportedException();
     public PartyOperationResult AcceptInvite(PartyCharacterSnapshot invitee, PartyCharacterSnapshot inviter) => throw new NotSupportedException();
     public PartyOperationResult TransferLeadership(CharacterId leader, CharacterId next) => throw new NotSupportedException();
     public PartyOperationResult RemoveMember(CharacterId leader, CharacterId target) => throw new NotSupportedException();

@@ -195,6 +195,18 @@ public sealed partial class PartyService(
         }
     }
 
+    public bool DeclineInvite(CharacterId invitee, CharacterId inviter)
+    {
+        GameplayWriteAssertion.Writing(nameof(PartyService) + "." + nameof(DeclineInvite));
+        lock (sync)
+        {
+            return invitations.Remove((invitee, inviter), out var pending)
+                && clock.GetUtcNow() < pending.ExpiresAt
+                && membership.GetValueOrDefault(inviter)?.Generation == pending.InviterPartyGeneration
+                && membership.GetValueOrDefault(invitee)?.Generation == pending.JoinPartyGeneration;
+        }
+    }
+
     public PartyOperationResult AcceptInvite(
         PartyCharacterSnapshot invitee,
         PartyCharacterSnapshot inviter)
