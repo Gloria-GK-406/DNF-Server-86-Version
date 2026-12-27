@@ -171,6 +171,30 @@ public sealed class AntonRaidCombatFramesTests
     }
 
     [Fact]
+    public void Naval_failure_announces_the_wipe_once_and_restores_the_next_timer_without_replaying_it()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var instance = Guid.NewGuid();
+        var timer = new AntonRaidCombatDeadline(instance, 1, 0, 2, AntonRaidCombatDeadlineKind.MapTimer,
+            216, 1, now.AddSeconds(360), 360);
+        var snapshot = new AntonRaidCombatSnapshot(instance, 1, 0, now, 0,
+            new Dictionary<int, AntonRaidMapStatus> { [216] = AntonRaidMapStatus.Open },
+            new Dictionary<uint, uint> { [102] = 1, [120] = 1 }, [timer], []);
+        var failure = new AntonRaidCombatChanged(snapshot, [], [], [new(102, 1)], [timer], []);
+        var live = AntonRaidCombatFrames.Change(failure, now).OfType<AntonRaidRuntimeNotice>().ToArray();
+        var wipe = Assert.Single(live, frame => frame.MessageType == ServerMessageType.GameAntonRaidSymbols);
+        Assert.Equal<byte>([1, 102, 0, 0, 0, 1, 0, 0, 0], wipe.Body.ToArray());
+
+        var restored = AntonRaidCombatFrames.Snapshot(snapshot, now.AddSeconds(30))
+            .OfType<AntonRaidRuntimeNotice>().ToArray();
+        Assert.Collection(restored.Where(frame => frame.MessageType == ServerMessageType.GameAntonRaidSymbols),
+            reset => Assert.Equal<byte>([1, 0, 0, 0, 0, 0, 0, 0, 0], reset.Body.ToArray()),
+            state => Assert.Equal<byte>([1, 120, 0, 0, 0, 1, 0, 0, 0], state.Body.ToArray()));
+        var countdown = Assert.Single(restored, frame => frame.MessageType == ServerMessageType.GameAntonRaidSetTimer);
+        Assert.Equal<byte>([1, 216, 0, 0, 0, 104, 1, 0, 0, 104, 1, 0, 0], countdown.Body.ToArray());
+    }
+
+    [Fact]
     public void CombatSnapshotRestoresShieldWithoutReplayingPastAnimations()
     {
         var now = DateTimeOffset.UnixEpoch;
