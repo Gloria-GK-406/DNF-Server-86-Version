@@ -121,7 +121,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/安图恩团本实现与A21证据-20261119.md
   - E:/Project/DNF/Document/death-tower-acceptance-20261004/部署与验收.md
   - E:/Project/DNF/Document/illusion-tower-acceptance-20261003/验收与采集.md
-updated: 2026-12-13
+updated: 2026-12-27
 ---
 
 # 特殊副本模式（深渊、塔、循环、异界与团本）
@@ -184,7 +184,7 @@ updated: 2026-12-13
 
 - **全服共享进度**：按赛季存于 `sao_tower_progress`（`round`/`next_floor`/`revision`），`100` 层通关后轮次 `+1` 回到 `1`。入场每人消耗 1 张克雷娅的庇护，免疲劳、无每日 3 次硬限。
 - **首通同事务发奖**：在 Boss 房清场的有效 death claim 同一事务内原子抢占首通（`sao_first_clears` 唯一约束），通过统一 `ItemDelivery`（`InventoryThenMail`）向首通队每人发放 `10004331` 封弊者的袖珍罐；落后同层队伍走普通结算。
-- **协议**：`NOTI 0x03E9` 下发 `u32 TryRound + u32 TryFloor`。
+- **进度与验收**：[NOTI 0x03E9](../../../protocol/game/server-to-client/NOTI-0x03E9.md) 同步轮次与下一挑战层。A21 已确认单人首层通关后选图显示第 2 层。百层回卷显示仍待实测，专用翻牌及百层边界见 [#30 的 SAO 余项](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/30)。
 
 ### 3.4 领主之塔（3505）
 

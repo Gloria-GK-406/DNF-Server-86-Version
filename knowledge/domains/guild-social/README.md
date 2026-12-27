@@ -173,7 +173,7 @@ evidence:
   - eacd6d279731:Document/tasks/server-broadcast/implementation.md
   - Document/tasks/pvp-duel/PK系统总览.md
   - protocol/patterns/flow-marriage-proposal.md
-updated: 2026-12-19
+updated: 2026-12-27
 ---
 
 # 公会、结婚婚房与社交
@@ -190,7 +190,7 @@ updated: 2026-12-19
   - **角色关系（`Relations`）**：单向好友、黑名单屏蔽查询、副本通关自动记录的最近组队伙伴，以及跨频道在线查询。
   - **婚姻与婚房（`Marriage`）**：求婚、婚前任务、婚礼预约与结算、离婚、婚房私有实例、个人心意点、共享婚戒、爱情树、爱情成长胶囊、爱之摩伽陀准入及配偶传送（完整规格见专题 [marriage-and-housing.md](marriage-and-housing.md)）。
 - **不负责（相邻域边界）**：
-  - **组队与 P2P 协调**：队伍生命周期、自动匹配与进图 P2P 房主协调归 [party-p2p](../party-p2p/README.md)；本域仅提供公会会友组队传送、黑名单拦截查询与夫妻副本准入检查。
+  - **组队与 P2P 协调**：队伍生命周期、自动匹配与进图 P2P 房主协调归 [party-p2p](../party-p2p/README.md)；本域提供公会会友组队传送与夫妻副本准入检查。组队邀请的黑名单联动见第 5 节。
   - **PVP / 决斗场**：决斗频道（环境 8/13/24）、自由房间、综合匹配、斗兽场、总力战、决斗任务与城镇 PK（`StreetAssault`）拥有独立的状态机、匹配与战绩表（`Server/src/Dfo.Server.Application/Pvp/`、`Persistence/Pvp/`、`Protocol/Game/Pvp*`、`StreetAssault`）。本域与 PVP 的交界仅限：**① 黑名单拦截决斗/城镇 PK 邀请**；**② 决斗场屏蔽婚房装饰与婚戒属性加成（返回零加成）**；**③ 城镇 PK（`StreetAssault`）走独立交互流程且不计入决斗场战绩**。
   - **邮件与通用背包**：婚礼奖励/退款、爱情树奖励、公会月度贡献/礼物发放均委托 [mail](../mail/README.md) 与 [inventory](../inventory/README.md) 通用能力落账。
 
@@ -245,12 +245,14 @@ updated: 2026-12-19
 
 本服务端所有 Game 频道同进程运行，`IChatScopeDomainService` 直接按 `OnlineStateRegistry` 提供 `Server`（全服）、`ChannelOf`（本频道）、`AreaOf`（同区域）、`PartyOf`（同队）、`GuildOf`（同公会）等在世界内受众集合，无需跨进程 Monitor 中转。
 
-- **统一发言入口**：客户端所有聊天与喇叭均走 `CMD 0x0011`（物品链接走 `0x01A9`），按 `mode` 分流：
+- **发言路由**：[普通消息](../../../protocol/game/client-to-server/0x0011.md)与[物品链接](../../../protocol/game/client-to-server/0x01A9.md)共用 [ChatWireModes.Route](../../../Server/src/Dfo.Server.Protocol/Game/SendChat/ChatWireModes.cs)。以下为服务端映射。解码器会读取 36/37/38 的目标字段，路由层仍拒绝这三种模式，未映射模式一律拒绝。
   - 区域/普通（mode 3/45/46）、队伍（mode 2/9）：推 `NOTI-0x000C`（物品链接推 `NOTI-0x0173`）。
   - [私聊](../../../protocol/game/client-to-server/0x0011.md)（mode 1/7）仅在目标在线、非本人且未拉黑发送者时向发送者回显一次。接收端按发送者角色名显示，支持跨频道。带装备的私聊双方共用同一份[物品预览](../../../protocol/game/client-to-server/0x01A9.md)。
   - 公会（mode 6）推 `NOTI-0x0041`，物品链接推 `NOTI-0x0174`。
-  - 服务器/频道/GM/特殊喇叭（mode 11/12/13/14/15/34/50/56/57）：校验并扣除对应背包槽位喇叭道具，推 `NOTI-0x0076`（物品链接推 `NOTI-0x0175`）。
-- **1:1 独立会话（`OneToOneChat`）**：由 `ChatConversationDomainService` 管理开窗（`0x01A3` → `NOTI-0x016A`）、离窗（`0x01A5` → `NOTI-0x016E`）、状态上报（`0x01A6`）与消息（`0x0011` mode 43/48 → `NOTI-0x016F`），断线与切角由 `ConversationDepartureParticipant` 清理，开窗与发言均受黑名单拦截。
+  - 频道喇叭（13）和全服喇叭（11/12/57）从指定槽扣除对应物品，推 `NOTI-0x0076`（物品链接推 `NOTI-0x0175`）。最低使用等级等额外条件尚待核验，见 [#186](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/186)。
+  - 公开强化（48）限当前房间在场的主播与观众，推 `NOTI-0x000C`。公开强化和 1:1 会话（43）均拒绝物品链接。
+  - 安徒恩攻坚团（52）与指挥团发言（53，仅团长可发）投给同频道、在线且未处于断线保位的团员。两种模式已有 [A21 发言记录](../../../protocol/game/client-to-server/0x0011.md)，日志中的投递人数不能证明每个客户端的显示。
+- **1:1 独立会话（`OneToOneChat`）**：由 `ChatConversationDomainService` 管理开窗（`0x01A3` → `NOTI-0x016A`）、离窗（`0x01A5` → `NOTI-0x016E`）、状态上报（`0x01A6`）与消息（`0x0011` mode 43 → `NOTI-0x016F`），断线与切角由 `ConversationDepartureParticipant` 清理，开窗与发言均受黑名单拦截。
 - **快捷聊天（`SaveQuickChat`）**：`0x0170` 持久化账号级快捷短语至 `account_settings`（`quickchat_bank0`/`quickchat_bank1`）。
 - **文本编码约束**：A21 客户端经 `0020` 插件切换为 UTF-8（代码页 65001），`dstr` 必须满足 `0 < len < max`（例如 `0x000C` 严格小于 256 字节，恰好 256 字节会被客户端显示为空）。
 
@@ -272,9 +274,12 @@ updated: 2026-12-19
 | 关系类型 (`CharacterRelationKind`) | 方向 | 容量上限 | 触发与协议 |
 |---|---|---:|---|
 | **好友 (`Friend`)** | 单向，无需对方确认，可加离线角色 | 64 | 增 `0x0122`、删 `0x0123`；全量/删除推送 `NOTI-0x0111`，上下线推送 `NOTI-0x0112`，频道查询 `0x0323`（废弃旧协议 `0x003C`/`0x003D`/`0x0034`/`0x0038` 不实现） |
-| **黑名单 (`Blacklist`)** | 单向（角色拉黑角色） | 64 | 增 `0x0076`、删 `0x0077`、列 `0x0078`；屏蔽私聊/聊天、1:1 开窗（拒绝码 77）、组队/决斗邀请与邮件 |
+| **黑名单 (`Blacklist`)** | 单向（角色拉黑角色） | 64 | 增 `0x0076`、删 `0x0077`、列 `0x0078` |
 | **最近伙伴 (`RecentPartner`)** | 副本通关自动双向记录，按时间裁剪 | 15 | 列表 `0x02A3`、上下线 `NOTI-0x025F`；禁止手动 `AddAsync`，仅由副本通关写入 `RecordRecentPartnersAsync` |
 
+- **按接收方过滤**：[聊天投递](../../../Server/src/Dfo.Server.Protocol/Game/SendChat/GameSendChatCommand.cs)跳过拉黑发言者的收件人，含已开窗的会话消息和喇叭。喇叭先扣道具。公会邀请也在被邀请人拉黑邀请人时拒绝。
+- **任一方拉黑即拒绝**：[1:1 开窗](../../../Server/src/Dfo.Server.Protocol/Game/OneToOneChat/ConversationCommands.cs)（结果码 77）、[玩家交易](../../../Server/src/Dfo.Server.Application/Trade/PlayerTradeDomainService.cs)、[决斗房间邀请](../../../Server/src/Dfo.Server.Application/Pvp/PvpRoomDomainService.cs)与[城镇 PK 邀请](../../../Server/src/Dfo.Server.Application/Pvp/StreetAssaultInvitationDomainService.cs)均检查双向关系。
+- **未接入**：组队邀请、接受邀请及邮件发送尚未检查黑名单，见 [#69](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/69)。上述范围按主干服务端调用点核对，不能据此认定各入口均已实机验收。
 - **推送时序硬约束**：A21 客户端收到全量 `NOTI-0x0111`（subcmd 0）会清空本地黑名单节点，因此每次推全量好友列表后必须补发黑名单状态恢复；角色删除（`PurgeAsync`）与选角/回选人/断线三处出口均同步通知观察者。
 
 ---
