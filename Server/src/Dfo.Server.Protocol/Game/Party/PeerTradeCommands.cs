@@ -22,10 +22,15 @@ internal sealed partial class GameRequestPeerCommandHandler
             return false;
         }
 
-        var allowed = await units.ReadOnlyAsync(context, new("trade-invitation",
+        var eligibility = await units.ReadOnlyAsync(context, new("trade-invitation",
             Recipients(actor, other, connection, metadata)),
-            token => trades.CanInviteAsync(actor, other, token), ct).ConfigureAwait(false);
-        if (!allowed || trades.Invite(actor, other, peer) is not { } trade)
+            token => trades.CheckInviteAsync(actor, other, token), ct).ConfigureAwait(false);
+        if (eligibility == TradeAdmission.Blacklisted)
+        {
+            await SendBlockedAsync(sessions, outbox, actor, 0x000A, ct).ConfigureAwait(false);
+            return false;
+        }
+        if (eligibility != TradeAdmission.Allowed || trades.Invite(actor, other, peer) is not { } trade)
         {
             await SendAsync(sessions, outbox, actor, new TradePeerReply(0x000A, [0, 19, TradePackets.PeerType]), ct).ConfigureAwait(false);
             return false;
@@ -47,11 +52,16 @@ internal sealed partial class GameResponsePeerCommandHandler
             || trade.Inviter.WireUserId != inviter) return false;
         var refused = tail.Length >= 2 && tail[0] == 0x85 && tail[1] == 0;
         if (!tail.Skip(refused ? 2 : 0).All(value => value == 0)) return false;
-        if (refused || !trades.IsUsable(trade) || !await units.ReadOnlyAsync(context, new("trade-acceptance",
-                Recipients(actor, trade.Inviter, connection, metadata)), token => trades.CanAcceptAsync(trade, token), ct)
-                .ConfigureAwait(false) || !trades.Accept(trade))
+        var eligibility = refused || !trades.IsUsable(trade)
+            ? TradeAdmission.Unavailable
+            : await units.ReadOnlyAsync(context, new("trade-acceptance", Recipients(actor, trade.Inviter, connection, metadata)),
+                token => trades.CheckAcceptanceAsync(trade, token), ct).ConfigureAwait(false);
+        if (eligibility != TradeAdmission.Allowed || !trades.Accept(trade))
         {
-            if (trades.Close(trade))
+            if (!trades.Close(trade)) return false;
+            if (eligibility == TradeAdmission.Blacklisted)
+                await SendBlockedAsync(sessions, outbox, trade.Inviter, 0x000B, ct).ConfigureAwait(false);
+            else
                 await SendAsync(sessions, outbox, trade.Inviter, TradePackets.Refused(), ct).ConfigureAwait(false);
             return false;
         }

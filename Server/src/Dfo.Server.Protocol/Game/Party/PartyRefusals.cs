@@ -20,6 +20,8 @@ namespace Dfo.Server.Protocol.Game.Party;
 /// </remarks>
 internal static class PartyRefusalCode
 {
+    // For peer type 0, A21 has no text for 2. Its native 0x4D text specifically describes chat.
+    private const byte Blacklisted = 0x02;
     public const byte PeerLeftGame = 0x03;
     public const byte PartyFullOrEmptySlot = 0x04;
     public const byte TownOnlyOrNoAuthority = 0x08;
@@ -29,6 +31,7 @@ internal static class PartyRefusalCode
 
     public static byte ForInvite(PartyFailureReason failure) => failure switch
     {
+        PartyFailureReason.Blacklisted => Blacklisted,
         PartyFailureReason.TargetNotFound => PeerLeftGame,
         PartyFailureReason.PartyFull => PartyFullOrEmptySlot,
         PartyFailureReason.TargetAlreadyInParty => AlreadyInParty,
@@ -39,11 +42,17 @@ internal static class PartyRefusalCode
 
     public static byte ForAcceptance(PartyFailureReason failure) => failure switch
     {
+        PartyFailureReason.Blacklisted => Blacklisted,
         PartyFailureReason.TargetNotFound => PeerLeftGame,
         PartyFailureReason.PartyFull => PartyFullOrEmptySlot,
         PartyFailureReason.TargetAlreadyInParty => AlreadyInParty,
         _ => Refused,
     };
+
+    public static GameExplicitMessageDelivery PartyReply(IGameCmdMessage ack) =>
+        ack is RequestPeerRefusal { Reason: Blacklisted } or ResponsePeerRefusal { Reason: Blacklisted }
+            ? new([ack, new GameServerNoticeMessage("存在黑名单关系，无法组队。", GameServerNoticeModes.ChatLine)], [])
+            : new([ack], []);
 
     public static byte ForSettings(PartyFailureReason failure) =>
         failure == PartyFailureReason.NotPartyLeader ? TownOnlyOrNoAuthority : Refused;

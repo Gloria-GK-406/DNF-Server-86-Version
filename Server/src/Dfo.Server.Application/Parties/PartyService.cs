@@ -128,6 +128,15 @@ public sealed partial class PartyService(
         }
     }
 
+    // Only new applications route through the leader. Replies always identify their actual sender.
+    internal CharacterId RequestRecipient(CharacterId sender, CharacterId target)
+    {
+        lock (sync)
+            return !membership.ContainsKey(sender) && membership.TryGetValue(target, out var party)
+                ? party.LeaderCharacterId
+                : target;
+    }
+
     public PartyOperationResult RequestInvite(
         PartyCharacterSnapshot inviter,
         PartyCharacterSnapshot target,
@@ -205,6 +214,12 @@ public sealed partial class PartyService(
                 && membership.GetValueOrDefault(inviter)?.Generation == pending.InviterPartyGeneration
                 && membership.GetValueOrDefault(invitee)?.Generation == pending.JoinPartyGeneration;
         }
+    }
+
+    internal void CancelInvitation(CharacterId inviter, CharacterId invitee)
+    {
+        GameplayWriteAssertion.Writing(nameof(PartyService) + "." + nameof(CancelInvitation));
+        lock (sync) invitations.Remove((invitee, inviter));
     }
 
     public PartyOperationResult AcceptInvite(

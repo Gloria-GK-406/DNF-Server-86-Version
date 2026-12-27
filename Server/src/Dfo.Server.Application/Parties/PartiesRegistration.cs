@@ -28,6 +28,7 @@ internal static class PartiesRegistration
         services.TryAddSingleton<IPartyRelayEligibilityDomainService>(provider => provider.GetRequiredService<PartyRelayAccess>());
         services.TryAddSingleton<IPartyRelayLoginDomainService>(provider => provider.GetRequiredService<PartyRelayAccess>());
         services.TryAddSingleton<PartyService>();
+        services.TryAddSingleton<IPartyInvitationDomainService, PartyInvitationDomainService>();
         services.TryAddSingleton<IPartyService>(provider =>
             provider.GetRequiredService<PartyService>());
         services.TryAddSingleton<IPartyMembershipSource>(provider =>

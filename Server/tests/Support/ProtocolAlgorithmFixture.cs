@@ -141,6 +141,12 @@ internal static class ProtocolAlgorithmFixture
                     method.Name == nameof(ISeriaCommissionDomainService.NeedsEntryAsync) ? ValueTask.FromResult(false) : null)
             : Default(parameter.ParameterType));
 
+    internal static Dfo.Server.Abstractions.Parties.IPartyInvitationDomainService UnblockedPartyInvitations() =>
+        TestRequired.Absent<Dfo.Server.Abstractions.Parties.IPartyInvitationDomainService>((method, _) =>
+            method.Name == nameof(Dfo.Server.Abstractions.Parties.IPartyInvitationDomainService.CheckBlockedAcceptanceAsync)
+                ? ValueTask.FromResult(Dfo.Server.Data.Parties.PartyFailureReason.None)
+                : ValueTask.FromResult(false));
+
     /// <summary>
     /// The real party admission over the sessions and the activity store among <paramref name="values"/>, the last of
     /// each kind.

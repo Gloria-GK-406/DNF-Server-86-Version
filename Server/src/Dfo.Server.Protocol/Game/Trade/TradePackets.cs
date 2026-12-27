@@ -44,6 +44,11 @@ internal static class TradePackets
 
     internal static TradePeerReply Refused() => new(0x000B, [0, 0x85, PeerType]);
 
+    // A21 type 1 uses the same silent failure as ordinary party invitations. 0x4D would mention chat.
+    internal static GameExplicitMessageDelivery Blacklisted(ushort type) =>
+        new([new TradePeerReply(type, [0, 2, PeerType]),
+            new GameServerNoticeMessage("存在黑名单关系，无法交易。", GameServerNoticeModes.ChatLine)], []);
+
     internal static TradeNotice Open(ushort invitee, int peer)
     {
         var body = new byte[12];

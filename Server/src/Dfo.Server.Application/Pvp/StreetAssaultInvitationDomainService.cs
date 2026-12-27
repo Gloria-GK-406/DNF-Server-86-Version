@@ -3,6 +3,7 @@ using Dfo.Server.Abstractions.Execution;
 using Dfo.Server.Abstractions.Parties;
 using Dfo.Server.Abstractions.Pvp;
 using Dfo.Server.Abstractions.Relations;
+using Dfo.Server.Application.Relations;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Abstractions.World;
@@ -124,8 +125,7 @@ internal sealed class StreetAssaultInvitationDomainService(StreetAssaultProbes p
         CancellationToken ct) =>
         await protection.IsProtectedAsync(inviter, ct).ConfigureAwait(false)
         || await protection.IsProtectedAsync(invitee, ct).ConfigureAwait(false)
-        || await relations.ExistsAsync(inviter.CharacterId, invitee.CharacterId, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false)
-        || await relations.ExistsAsync(invitee.CharacterId, inviter.CharacterId, CharacterRelationKind.Blacklist, ct).ConfigureAwait(false);
+        || await relations.IsBlockedPairAsync(inviter.CharacterId, invitee.CharacterId, ct).ConfigureAwait(false);
 
     private void Stage(Action apply)
     {

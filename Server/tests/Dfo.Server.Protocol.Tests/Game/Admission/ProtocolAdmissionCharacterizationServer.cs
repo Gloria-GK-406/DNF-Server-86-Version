@@ -328,6 +328,10 @@ internal sealed class ProtocolAdmissionCharacterizationServer : IAsyncDisposable
         await services.DisposeAsync();
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         SqliteConnection.ClearPool(connection);
+        // Read-only work units (e.g. trade invitations) use a distinct pool for this same file.
+        using var readOnly = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
+        SqliteConnection.ClearPool(readOnly);
         File.Delete(path);
     }
 

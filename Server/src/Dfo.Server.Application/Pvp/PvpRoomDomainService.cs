@@ -6,6 +6,7 @@ using Dfo.Server.Abstractions.Execution;
 using Dfo.Server.Abstractions.Parties;
 using Dfo.Server.Abstractions.Pvp;
 using Dfo.Server.Abstractions.Relations;
+using Dfo.Server.Application.Relations;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Abstractions.World;
@@ -365,10 +366,7 @@ internal sealed partial class PvpRoomDomainService(
                 .Any(x => x.CharacterId == invitee.CharacterId && (x.Session is null || x.Session == invitee)))
             return new PvpInviteOutcome.Refused(PvpRoomRefusal.TargetNotInLobby);
         if (!HasRoomForGuest(room.Snapshot)) return new PvpInviteOutcome.Refused(PvpRoomRefusal.Full);
-        if (await relations.ExistsAsync(inviter.CharacterId, invitee.CharacterId, CharacterRelationKind.Blacklist, cancellationToken)
-                .ConfigureAwait(false)
-            || await relations.ExistsAsync(invitee.CharacterId, inviter.CharacterId, CharacterRelationKind.Blacklist, cancellationToken)
-                .ConfigureAwait(false))
+        if (await relations.IsBlockedPairAsync(inviter.CharacterId, invitee.CharacterId, cancellationToken).ConfigureAwait(false))
             return new PvpInviteOutcome.Refused(PvpRoomRefusal.Blacklisted);
 
         var invitation = new PvpInvitation(Guid.NewGuid(), room.Snapshot.Id, inviter, invitee,
@@ -377,34 +375,39 @@ internal sealed partial class PvpRoomDomainService(
         return new PvpInviteOutcome.Sent(invitation, room.Snapshot);
     }
 
-    public ValueTask<PvpRoomOutcome> AcceptInviteAsync(
+    public async ValueTask<PvpRoomOutcome> AcceptInviteAsync(
         SelectedSessionIdentity invitee, CharacterId inviter, CancellationToken cancellationToken, int? peerToken = null)
     {
         GameplayWriteAssertion.Writing(nameof(PvpRoomDomainService) + "." + nameof(AcceptInviteAsync));
         ArgumentNullException.ThrowIfNull(invitee);
         var pending = Pending;
-        if (!sessions.IsInWorld(invitee)) return Refused(PvpRoomRefusal.SessionNotCurrent);
+        if (!sessions.IsInWorld(invitee)) return Refuse(PvpRoomRefusal.SessionNotCurrent);
         var key = new InvitationKey(inviter, invitee.CharacterId);
-        if (pending.FindInvitation(key) is not { } invitation) return Refused(PvpRoomRefusal.InviteMissing);
+        if (pending.FindInvitation(key) is not { } invitation) return Refuse(PvpRoomRefusal.InviteMissing);
         // Upstream HandleRoomInviteResponseAsync: an acceptance echoing another token answers no invitation, and
         // leaves the one there is standing.
-        if (peerToken is { } echoed && echoed != invitation.PeerToken) return Refused(PvpRoomRefusal.InviteMissing);
+        if (peerToken is { } echoed && echoed != invitation.PeerToken) return Refuse(PvpRoomRefusal.InviteMissing);
         if (clock.GetUtcNow() >= invitation.ExpiresAt)
         {
             pending.PutInvitation(key, null);
-            return Refused(PvpRoomRefusal.InviteExpired);
+            return Refuse(PvpRoomRefusal.InviteExpired);
         }
         // Both sides must still be the exact sessions the invitation was made between.
         if (invitation.Invitee != invitee
             || !sessions.TryGetInWorld(inviter, out var current) || current != invitation.Inviter)
-            return Refused(PvpRoomRefusal.SessionNotCurrent);
-        if (pending.Find(invitation.RoomId) is not { } room) return Refused(PvpRoomRefusal.RoomMissing);
+            return Refuse(PvpRoomRefusal.SessionNotCurrent);
+        if (pending.Find(invitation.RoomId) is not { } room) return Refuse(PvpRoomRefusal.RoomMissing);
         if (room.Snapshot.SeatOf(inviter) is not { } seat
             || ((PvpSeat.Taken)room.Snapshot.Seats[seat]).Session != invitation.Inviter)
-            return Refused(PvpRoomRefusal.NotSeated);
+            return Refuse(PvpRoomRefusal.NotSeated);
+        if (await relations.IsBlockedPairAsync(inviter, invitee.CharacterId, cancellationToken).ConfigureAwait(false))
+        {
+            pending.PutInvitation(key, null);
+            return Refuse(PvpRoomRefusal.Blacklisted);
+        }
         var outcome = Admit(pending, room, invitee, PvpRoomChangeKind.InviteAccepted, null, checkPassword: false);
         if (outcome is PvpRoomOutcome.Changed) pending.PutInvitation(key, null);
-        return ValueTask.FromResult(outcome);
+        return outcome;
     }
 
     private PvpRoomOutcome Admit(

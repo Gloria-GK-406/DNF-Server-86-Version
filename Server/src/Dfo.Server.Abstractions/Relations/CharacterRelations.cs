@@ -42,12 +42,9 @@ public enum CharacterRelationRemoveOutcome
 }
 
 /// <summary>What clearing a deleted character's relations leaves for the caller to announce.</summary>
-/// <param name="FriendObservers">
-/// The live characters that had the purged character as a friend, read before the rows went. They
-/// are the ones whose friend list just changed; blacklist owners are not told, as with any other
-/// blacklist change made by someone else.
-/// </param>
-public sealed record CharacterRelationPurge(IReadOnlyList<CharacterId> FriendObservers);
+/// <remarks>Captured before deletion. Only friends receive a removal line, both lists need a full refresh.</remarks>
+public sealed record CharacterRelationPurge(IReadOnlyList<CharacterId> FriendObservers,
+    IReadOnlyList<CharacterId> BlacklistOwners);
 
 /// <summary>Reads relations; the face every reader (chat, pushes, list building) takes.</summary>
 /// <remarks>

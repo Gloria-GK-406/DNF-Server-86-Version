@@ -4,7 +4,6 @@ using Dfo.Server.Abstractions.Chat;
 using Dfo.Server.Abstractions.DomainEvents;
 using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Abstractions.Inventory;
-using Dfo.Server.Abstractions.Mail;
 using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Raids;
@@ -58,7 +57,7 @@ internal sealed class GameSendChatCommandHandler(
     IPublicUpgradeRoomDomainService publicUpgrade,
     IChatItemLinkDomainService itemLinks,
     ICharacterDomainService characters,
-    IMailboxQueryDomainService directory,
+    ICharacterIdentityQueryDomainService directory,
     IChannelEntryDomainService channels,
     IMaterialConsumptionDomainService materials,
     ICharacterRelationQueryDomainService relations,
@@ -232,7 +231,7 @@ internal sealed class GameSendChatCommandHandler(
             : (await characters.Get(speaker.CharacterId).IdentityAsync(ct).ConfigureAwait(false))?.Name;
         CharacterId? target = null;
         if (route.Kind == ChatKind.Whisper && request.TargetName is { Length: > 0 } targetName)
-            target = (await directory.FindRecipientAsync(targetName, ct).ConfigureAwait(false))?.CharacterId;
+            target = (await directory.FindByNameAsync(targetName, ct).ConfigureAwait(false))?.Character;
         var guildMembers = route.Kind == ChatKind.Guild
             ? await scopes.MembersOfAsync(new ChatScope.GuildOf(speaker.CharacterId), ct).ConfigureAwait(false)
             : null;

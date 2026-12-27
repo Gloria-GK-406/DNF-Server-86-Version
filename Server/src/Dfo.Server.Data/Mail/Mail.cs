@@ -4,7 +4,7 @@ using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Data.Mail;
 
-public enum MailFailure { InvalidMail, CharacterNotFound, InvalidItem, NotOwned, NotSendable, InsufficientAssets, NotFound, Expired, AlreadyClaimed, UnclaimedAttachments, NoCapacity, GoldLimit, ConcurrentChange, LegacyAttachment }
+public enum MailFailure { InvalidMail, CharacterNotFound, InvalidItem, NotOwned, NotSendable, InsufficientAssets, NotFound, Expired, AlreadyClaimed, UnclaimedAttachments, NoCapacity, GoldLimit, ConcurrentChange, LegacyAttachment, Blacklisted }
 public sealed class MailException(MailFailure reason, string message) : InvalidOperationException(message)
 {
     public MailFailure Reason { get; } = reason;

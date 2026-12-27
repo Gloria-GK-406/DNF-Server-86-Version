@@ -216,7 +216,7 @@ internal sealed class TownAdmissionCharacterizationWorld : IDisposable
     public Task<bool> CanInviteToTrade(SelectedSessionIdentity actor, SelectedSessionIdentity target) => Run(async () =>
     {
         await using var transaction = Scope.Begin(readOnly: true);
-        return await Get<IPlayerTradeDomainService>().CanInviteAsync(actor, target, default);
+        return await Get<IPlayerTradeDomainService>().CheckInviteAsync(actor, target, default) == TradeAdmission.Allowed;
     });
 
     /// <summary>A trade between the two, accepted when <paramref name="accepted"/>.</summary>

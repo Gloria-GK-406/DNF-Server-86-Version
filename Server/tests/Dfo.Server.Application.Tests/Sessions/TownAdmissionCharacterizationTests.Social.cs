@@ -230,7 +230,7 @@ public sealed partial class TownAdmissionCharacterizationTests
             Assert.Equal(CareerChangeStatus.WrongPlace, (await careers.ChangeAsync(seated, 1, null, DateTimeOffset.UtcNow, default)).Status);
             Assert.False(await assaults.InviteAsync(seated, peer, default));
 
-            Assert.True(await trades.CanInviteAsync(seated, peer, default));
+            Assert.Equal(TradeAdmission.Allowed, await trades.CheckInviteAsync(seated, peer, default));
             Assert.Equal(ExpertStoreRejection.None, (await stores.OpenAsync(storeOwner, TownWorld.Placement, default)).Rejection);
             Assert.Equal(PrivateStoreRefusal.None, await world.OpenStallHere(seated));
             Assert.True(world.Get<IAntonRaidDomainService>().Create(TownWorld.RaidMember(seated), "raid"u8.ToArray()).Succeeded);

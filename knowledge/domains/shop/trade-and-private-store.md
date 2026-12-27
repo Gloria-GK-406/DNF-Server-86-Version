@@ -59,7 +59,7 @@ updated: 2026-12-13
 
 - **瞬态协商，不落库**：`PlayerTradeDomainService` 仅在进程内存中维护双方的 `PlayerTradeSession`，所有变更在游戏执行器上运行。成交前不扣减、不托管任何实物或金币，因此取消或离场无需退回资产。
 - **准入与同场约束**：
-  - 双方必须属于不同账号、同处于 `InWorld` 状态、位于同一频道的共享城镇区域（`ITownAreaDomainService` + `ISameChannelDomainService`），且双方均未处于黑名单关系或已有交易会话中。
+  - 双方必须属于不同账号、同处于 `InWorld` 状态、位于同一频道的共享城镇区域（`ITownAreaDomainService` + `ISameChannelDomainService`），且双方均未处于黑名单关系或已有交易会话中。发起或接受时命中黑名单，仅向发起人发送交易受限的系统聊天行。忙碌和手动拒绝保留原提示。
   - **活动占用即时登记**：从发起邀请起即在 `CharacterActivityStore` 中持有 `CharacterActivity.TradeUnaccepted`；对方接受后切换为 `CharacterActivity.TradeAccepted`；交易关闭时立即释放。
   - **失效与自动清理**：
     - 任一方跨区或离城时，通过 `ITownAreaChangeObserver` 立即将交易标记为 `Invalidated`（回原区也不复活）。

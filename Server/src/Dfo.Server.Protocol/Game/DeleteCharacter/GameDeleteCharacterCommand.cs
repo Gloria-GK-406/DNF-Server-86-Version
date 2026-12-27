@@ -89,18 +89,19 @@ public sealed class GameDeleteCharacterCommandHandler(
             new DeleteCharacterResponse(result.Status, command.Request.RosterIndex),
             cancellationToken).ConfigureAwait(false);
 
-        // RQ-053: whoever kept the deleted character as a friend and is in the world now sees it go
-        // from the list -- the removal line first, then the list and blacklist as they stand. The
-        // name is the request's: it is the one the deletion matched against the stored name.
-        if (deletion.Purge is { FriendObservers.Count: > 0 } purge && command.Request.RawName is { } name)
+        // Only a full friend list clears stale blacklist nodes. Restore each affected owner's blacklist
+        // immediately afterwards, including owners who never had this character as a friend.
+        if (deletion.Purge is { } purge && result.CharacterId is { } deleted && command.Request.RawName is { } name)
         {
-            var observers = FriendObservers.InWorld(purge.FriendObservers, result.CharacterId!.Value, sessions);
-            if (observers.Count > 0)
-            {
-                var audience = new NotificationAudience.TheseCharacters(observers);
-                _ = await projections.ProjectAsync(audience, new FriendRemoved(name), cancellationToken).ConfigureAwait(false);
-                _ = await projections.ProjectAsync(audience, new FriendListChanged(clock.LocalTimeZone), cancellationToken).ConfigureAwait(false);
-            }
+            var friends = FriendObservers.InWorld(purge.FriendObservers, deleted, sessions);
+            if (friends.Count > 0)
+                _ = await projections.ProjectAsync(new NotificationAudience.TheseCharacters(friends),
+                    new FriendRemoved(name), cancellationToken).ConfigureAwait(false);
+
+            var owners = FriendObservers.InWorld(purge.FriendObservers.Concat(purge.BlacklistOwners), deleted, sessions);
+            if (owners.Count > 0)
+                _ = await projections.ProjectAsync(new NotificationAudience.TheseCharacters(owners),
+                    new FriendListChanged(clock.LocalTimeZone), cancellationToken).ConfigureAwait(false);
         }
         if (deletion.FormerPartner is { } partner && sessions.TryGetInWorld(partner, out var survivor))
         {
