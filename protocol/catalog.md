@@ -1,8 +1,8 @@
 # 协议清单
 
-## 角色关系与邀请（#69，本服候选，待实机）
+## 角色关系与邀请（#69，2026-12-27）
 
-[普通组队、交易、决斗邀请](game/client-to-server/0x000A.md)与[接受](game/client-to-server/0x000B.md)按双方黑名单检查。[玩家发信](game/client-to-server/0x005E.md)和[多附件发信](game/client-to-server/0x013B.md)按收件人单向检查。普通组队和面交被拉黑时回失败并发[系统聊天行](game/server-to-client/NOTI-0x01F7.md)，发信被拦截时回失败并弹窗，组合显示待实机。[删角](game/client-to-server/0x0006.md)后在线拉黑方也刷新[黑名单](game/client-to-server/0x0078.md)，[最近伙伴](game/client-to-server/0x02A3.md)下次查询重建。[原有实测与本轮验收](../Document/tasks/issue-69/user-test.md)。
+[普通组队、交易、决斗邀请](game/client-to-server/0x000A.md)与[接受](game/client-to-server/0x000B.md)按双方黑名单检查。[玩家发信](game/client-to-server/0x005E.md)和[多附件发信](game/client-to-server/0x013B.md)按收件人单向检查。普通组队和面交被拉黑时回失败并发[系统聊天行](game/server-to-client/NOTI-0x01F7.md)，发信被拦截时回失败并弹窗。三项提示均经 A21 实机确认。[删角](game/client-to-server/0x0006.md)后在线拉黑方也刷新[黑名单](game/client-to-server/0x0078.md)，[最近伙伴](game/client-to-server/0x02A3.md)下次查询重建。[原有实测与本轮验收](../Document/tasks/issue-69/user-test.md)。
 
 ## 未开放设计图的客户端入口（#175，2026-12-27）
 
