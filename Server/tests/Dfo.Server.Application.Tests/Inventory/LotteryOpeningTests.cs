@@ -82,6 +82,13 @@ public sealed class LotteryOpeningTests
     private static ValueTask Network(CeraShopFixture shop, ushort sequence, ushort mode = 0, short slot = 65) =>
         EffectRequestTransport.Send(shop.Host, new LotteryOpeningRequest(new(1, 0x001B, 0, sequence), mode, slot));
 
+    private static void AssertNoRoomResponse(CeraShopFixture shop)
+    {
+        var response = Assert.Single(shop.Host.Sender.Messages.OfType<LotteryOpeningResponse>());
+        Assert.Null(response.Result);
+        Assert.Equal(new byte[] { 0, 0x04 }, shop.Encode(response).Skip(15));
+    }
+
     [Dfo.Server.Testing.PvfTheory]
     [InlineData(7110, 20002)]
     [InlineData(7120, 10402)]
@@ -129,7 +136,8 @@ public sealed class LotteryOpeningTests
         var selector = new Fixed();
         using var shop = Fixture(selector); await shop.Host.Seed(65, pot, 3);
         for (var slot = 9; slot <= 64; slot++) await shop.Host.Seed(slot, 20002, 1, 1);
-        await Assert.ThrowsAsync<OpeningRejectedException>(() => Command(shop));
+        await Network(shop, 10);
+        AssertNoRoomResponse(shop);
         Assert.Equal(0, selector.Calls);
         Assert.Equal(3, shop.Host.Count(pot));
         Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM mailbox_messages"));
@@ -270,8 +278,8 @@ public sealed class LotteryOpeningTests
     {
         using var shop = Fixture(); Subscribe(shop); await shop.Host.Seed(65, 7110, 2);
         for (var slot = 9; slot < 40; slot++) await shop.Host.Seed(slot, 20002, 1, 1);
-        var error = await Assert.ThrowsAsync<OpeningRejectedException>(() => Command(shop, mode: 1));
-        Assert.Equal(OpeningRejection.NoRoom, error.Reason);
+        await Network(shop, 10, mode: 1);
+        AssertNoRoomResponse(shop);
         Assert.Equal(0, Used(shop)); Assert.Equal(2, shop.Host.Count(7110)); Assert.Equal(100000, shop.Host.Gold);
         await Command(shop, mode: 0); Assert.Equal(1, shop.Host.Count(7110));
         Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM mailbox_messages"));
@@ -589,9 +597,7 @@ public sealed class LotteryOpeningTests
         for (var s = 177; s <= 232; s++) await shop.Host.Seed(s, 2680739, 1);
 
         await Network(shop, 21394, mode: 0, slot: checked((short)bagSlot));
-        var response = Assert.Single(shop.Host.Sender.Messages.OfType<LotteryOpeningResponse>());
-        Assert.Null(response.Result);
-        Assert.Equal((byte)0x7E, response.Error);
+        AssertNoRoomResponse(shop);
         Assert.Equal(1, shop.Host.Count(10100158));
         Assert.Equal(0, shop.Host.Count(10100157));
 

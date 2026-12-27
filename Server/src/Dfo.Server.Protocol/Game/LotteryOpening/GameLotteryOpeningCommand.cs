@@ -65,7 +65,7 @@ public sealed class GameLotteryOpeningCommandHandler(ISelectedSessionDomainServi
         {
             if (failure is OpeningRejectedException rejected)
             {
-                error = rejected.Reason switch { OpeningRejection.PremiumUnavailable => 0x73, OpeningRejection.NoRoom => 0x7E, _ => (byte)0 };
+                error = rejected.Reason switch { OpeningRejection.PremiumUnavailable => 0x73, OpeningRejection.NoRoom => 0x04, _ => (byte)0 };
                 logger.LogInformation("Lottery rejected character={Character} slot={Slot}: {Reason}", session.CharacterId, message.Slot, rejected.Message);
             }
             else logger.LogError(failure, "Lottery transaction failed character={Character}", session.CharacterId);
