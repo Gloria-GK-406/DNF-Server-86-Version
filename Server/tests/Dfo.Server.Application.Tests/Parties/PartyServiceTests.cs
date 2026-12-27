@@ -202,8 +202,10 @@ public sealed class PartyServiceTests
             Assert.True(service.FindParty(a).IsVirtual);
 
             Assert.True(service.RequestInvite(a, b, Profile(1)).Succeeded);
-            Assert.True(service.DeclineInvite(b.CharacterId, a.CharacterId));
-            Assert.Equal(PartyFailureReason.InviteNotFoundOrStale, service.AcceptInvite(b, a).Failure);
+            // A applied through B, but only the leader C received the join request.
+            Assert.False(service.DeclineInvite(b.CharacterId, a.CharacterId));
+            Assert.True(service.DeclineInvite(c.CharacterId, a.CharacterId));
+            Assert.Equal(PartyFailureReason.InviteNotFoundOrStale, service.AcceptInvite(c, a).Failure);
             Assert.Equal(2, service.FindParty(b).Members.Length);
         });
     }
