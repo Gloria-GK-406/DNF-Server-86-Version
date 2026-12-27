@@ -82,4 +82,8 @@ internal sealed class AntonRaidRuleService(IAntonRaidContentSource source, IPart
 internal readonly record struct AntonRaidShieldDrain(uint Amount, MazeCell? BatteryCell);
 
 internal sealed record AntonRaidShieldRule(uint Symbol, int DungeonId, uint Ceiling,
-    int RecoveryIntervalSeconds, int ChargeRate, int InfectedChargeRate);
+    int RecoveryIntervalSeconds, int ChargeRate, int InfectedChargeRate)
+{
+    // A21 reads this switch independently of the gauge. It is absent from anton.etc.symbol.
+    internal const uint OpenState = 111;
+}

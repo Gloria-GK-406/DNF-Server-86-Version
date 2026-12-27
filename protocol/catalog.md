@@ -894,6 +894,8 @@ A21 实机完成了进频道、建团、申请、批准和编入第 6 队，其�
 
 [舰炮倒计时](game/server-to-client/NOTI-0x0255.md)使用类型 1 和地图 216（ClientStatic）。[全灭符号 102](game/server-to-client/NOTI-0x0248.md#全灭符号-102) 只随当次变更下发，战况快照不重播（CurrentImplementation）。提前全灭的玩家反馈待 A21 回归。
 
+[黑色火山屏障 111](game/server-to-client/NOTI-0x0248.md#黑色火山屏障-111) 独立于能量 110。二阶段破盾、回满及 219 逐人就绪同步已有实现，过门效果待 A21 实机回归。
+
 [攻坚对象动作](../Document/tasks/a21-raid-behavior-79/README.md)已核对 A21 六字节请求及场景内接收。现行 PVF 留有未启用的测试脚本，`0x0296`／`0x0247` 仅作协议记录。[记录 #485](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/485)
 
 | 范围 | CMD 交换页 | NOTI |
