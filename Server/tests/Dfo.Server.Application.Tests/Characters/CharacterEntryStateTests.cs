@@ -145,7 +145,7 @@ public sealed class CharacterEntryStateTests
         new CharacterSkillStorageRecord(
             1, 10, 20,
             [new CharacterSkillStorageRow(0, 4, 100, 5, [9, 8])],
-            [], []),
+            [], [], []),
         new CharacterQuestStorageRecord(
             [new CharacterActiveQuestStorageRow(2, 200, 5)], [201], [(200, (byte)1)]),
         new CharacterProgressionStorageRecord(

@@ -56,9 +56,19 @@ internal sealed class PvfEquipmentEmancipateDefinitionSource(PvfArchiveProvider 
         {
             if (tickets.TryGetValue(itemId, out var known)) return ValueTask.FromResult(known);
             EmancipateTicketDefinition? ticket = null;
-            if (StackablePaths().TryGetValue(itemId, out var path)
-                && PvfDocument.Open(provider.Archive, path).TryRead(PvfField.Int32(TicketField, optional: true, minimum: 0), out var value))
-                ticket = new(value);
+            if (StackablePaths().TryGetValue(itemId, out var path))
+            {
+                var doc = PvfDocument.Open(provider.Archive, path);
+                int? Cap(string field, int maximum) =>
+                    doc.TryRead(PvfField.Int32(field, optional: true, minimum: 0, maximum: maximum), out var cap) ? cap : null;
+                if (doc.TryRead(PvfField.Int32(TicketField, optional: true, minimum: 0), out var value))
+                    ticket = new(value)
+                    {
+                        ReinforcementCap = Cap("[emancipate grade max]", 31),
+                        AmplificationCap = Cap("[emancipate amplify max]", 31),
+                        ForgingCap = Cap("[emancipate genuineGrade max]", 8),
+                    };
+            }
             tickets.Add(itemId, ticket);
             return ValueTask.FromResult(ticket);
         }

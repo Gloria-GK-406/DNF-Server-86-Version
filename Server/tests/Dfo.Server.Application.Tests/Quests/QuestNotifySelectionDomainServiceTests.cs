@@ -20,7 +20,7 @@ public sealed class QuestNotifySelectionDomainServiceTests
     public void Entry_projection_preserves_quest_notify_slot_order_instead_of_sorting_by_id()
     {
         var projection = new CharacterSkillQuestEntryProjection();
-        var skills = new CharacterSkillStorageRecord(0, 0, 0, [], [], []);
+        var skills = new CharacterSkillStorageRecord(0, 0, 0, [], [], [], []);
         var quests = new CharacterQuestStorageRecord([], [13511, 2005, 1016, 102], []);
 
         var (_, questEntry) = projection.Build(skills, quests);
@@ -90,8 +90,8 @@ public sealed class QuestNotifySelectionDomainServiceTests
 
             var rowsA = await notifyTable.ReadAsync(new CharacterId(101), CancellationToken.None);
             var rowsB = await notifyTable.ReadAsync(new CharacterId(102), CancellationToken.None);
-            var (_, entryA) = projection.Build(new CharacterSkillStorageRecord(0, 0, 0, [], [], []), new CharacterQuestStorageRecord([], rowsA, []));
-            var (_, entryB) = projection.Build(new CharacterSkillStorageRecord(0, 0, 0, [], [], []), new CharacterQuestStorageRecord([], rowsB, []));
+            var (_, entryA) = projection.Build(new CharacterSkillStorageRecord(0, 0, 0, [], [], [], []), new CharacterQuestStorageRecord([], rowsA, []));
+            var (_, entryB) = projection.Build(new CharacterSkillStorageRecord(0, 0, 0, [], [], [], []), new CharacterQuestStorageRecord([], rowsB, []));
 
             Assert.Equal([13511, 1016, 102], entryA.NotificationQuestIds);
             Assert.Equal([2005, 102], entryB.NotificationQuestIds);

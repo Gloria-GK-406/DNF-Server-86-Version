@@ -202,7 +202,9 @@ public sealed class InfrastructureModule : IServerModule
         services.TryAddSingleton<INpcFavorDefinitionSource, PvfNpcFavorDefinitionSource>();
         services.TryAddSingleton<ICeraShopDefinitionSource, PvfCeraShopDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Inventory.IVendingMachineDefinitionSource, PvfVendingMachineDefinitionSource>();
+        services.TryAddSingleton<IItemMakingDefinitionSource, PvfItemMakingDefinitionSource>();
         services.TryAddSingleton<IRecipeContentSource, PvfRecipeContentSource>();
+        services.TryAddSingleton<INpcProductionContentSource, PvfNpcProductionContentSource>();
         services.TryAddSingleton<PvfPackageOpeningDefinitionSource>();
         services.TryAddSingleton<IPackageOpeningDefinitionSource>(provider => provider.GetRequiredService<PvfPackageOpeningDefinitionSource>());
         services.TryAddSingleton<ILotteryDefinitionCache>(provider => provider.GetRequiredService<PvfPackageOpeningDefinitionSource>());
@@ -337,6 +339,8 @@ public sealed class InfrastructureModule : IServerModule
         .AddContentWarmup<IItemUseRuleDefinitionSource>()
         .AddContentWarmup<IMailItemDefinitionSource>()
         .AddContentWarmup<INpcShopDefinitionSource>()
+        .AddContentWarmup<IItemMakingDefinitionSource>()
+        .AddContentWarmup<INpcProductionContentSource>()
         .AddContentWarmup<IRecipeContentSource>()
         .AddContentWarmup<IStackableActionDefinitionSource>()
         .AddContentWarmup<ITeleportConsumableDefinitionSource>()

@@ -1,8 +1,10 @@
 using System.Buffers.Binary;
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.ExpertJobs;
+using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Application.Tests.Inventory;
 using Dfo.Server.Data.ExpertJobs;
+using Dfo.Server.Data.Inventory;
 using Dfo.Server.Infrastructure.Content;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -155,6 +157,162 @@ public sealed class ExpertJobProtocolFlowTests
         Assert.Equal(2, LearnedPages(fixture, 191));
         var job = fixture.Services.GetRequiredService<IExpertJobDomainService>().Get(fixture.Session.CharacterId);
         Assert.Contains(drawing, (await job.GetStateAsync(default)).LearnedRecipeIds);
+    }
+
+    [SkippableFact]
+    public async Task Alchemy_learning_is_single_use_and_entry_restores_craft_progress_until_giveup()
+    {
+        const int drawing = 2600054, material = 2610024, product = 2600000;
+        using var host = ArchiveFixture();
+        var f = host.Host;
+        await f.Seed(65, drawing, 2);
+        await f.Seed(233, material, 1, 10);
+        await Learn(f, drawing, false);
+        Assert.Equal(2, f.Count(drawing));
+        await Join(f, 2708);
+        await Produce(f, drawing, -1, false);
+        Assert.Equal(1, f.Count(material));
+        await Learn(f, drawing, true);
+        await Learn(f, drawing, false);
+        Assert.Equal(1, f.Count(drawing));
+        await Produce(f, drawing, -1, true);
+        await Produce(f, drawing, -1, false);
+        Assert.Equal(0, f.Count(material));
+        Assert.Equal(1, f.Count(product));
+
+        var entry = f.Services.GetRequiredService<ICharacterEntryStateRepository>();
+        var loaded = await entry.LoadAsync(f.Session.AccountId, f.Session.CharacterId, default);
+        Assert.Equal(new[] { drawing, 2600149 }, loaded.Features.ExpertJob.RecipeIds);
+        Assert.InRange(loaded.Profile.ExpertJob.Experience, 1L, 2L);
+        await Send(f, GiveUp, []);
+        await Join(f, 2712);
+        await f.Seed(233, material, 1, 10);
+        await Learn(f, drawing, false);
+        await Produce(f, drawing, -1, false);
+        Assert.Equal(1, f.Count(material));
+        Assert.Equal(1, f.Count(drawing));
+        var changed = await entry.LoadAsync(f.Session.AccountId, f.Session.CharacterId, default);
+        Assert.Equal(new[] { 2600083 }, changed.Features.ExpertJob.RecipeIds);
+    }
+
+    [SkippableTheory]
+    [InlineData(2708, ExpertJobType.Alchemist, 71)]
+    [InlineData(2712, ExpertJobType.DollController, 53)]
+    [InlineData(2702, ExpertJobType.Enchanter, 16)]
+    public async Task Pvf_catalogue_drawings_can_be_learned_crafted_and_reloaded(ushort quest, ExpertJobType type, int count)
+    {
+        using var host = ArchiveFixture();
+        var f = host.Host;
+        await Join(f, quest);
+        var rules = f.Services.GetRequiredService<IExpertJobRuleService>();
+        var job = Assert.IsType<ExpertJobDefinition>(await rules.FindAsync(type, default));
+        // Level 11 removes the random failure of higher-level drawings. Keep the initial quest unlock.
+        f.Sql($"UPDATE character_expert_job SET expert_job_exp={job.ExperienceThresholds[^1]} WHERE character_id=1");
+        var initial = Assert.Single(job.RecipesAt(0));
+        var ids = new List<int>();
+        foreach (var (id, recipe) in job.Production!.Recipes)
+            await Check(id, recipe.Materials, recipe.Product);
+        if (job.Enchantment is { } enchantment)
+        {
+            foreach (var obsolete in new[] { 2600222, 2600275, 5800, 2600639, 10002594 })
+            {
+                await f.Seed(65, obsolete, 1);
+                await Learn(f, obsolete, false);
+                await Produce(f, obsolete, -1, false);
+                Assert.Equal(1, f.Count(obsolete));
+            }
+            foreach (var (id, recipe) in enchantment.CardRecipes)
+            {
+                var card = id switch { 10015131 => 3711, 10015132 => 3600, _ => recipe.BeadsByCardId.Keys.First() };
+                await Check(id, [.. recipe.Materials, .. recipe.BeadMaterials], new(recipe.BeadsByCardId[card], 1), card);
+            }
+        }
+        Assert.Equal(count, ids.Count);
+        var entry = f.Services.GetRequiredService<ICharacterEntryStateRepository>();
+        var loaded = await entry.LoadAsync(f.Session.AccountId, f.Session.CharacterId, default);
+        Assert.Equal(ids.Order(), loaded.Features.ExpertJob.RecipeIds);
+
+        async Task Check(int id, IReadOnlyList<RecipeAmount> inputs, RecipeAmount output, int? card = null)
+        {
+            ids.Add(id);
+            Assert.Equal(type, await rules.FindDrawingJobAsync(id, default));
+            if (id != initial)
+            {
+                await f.Seed(65, id, 1);
+                await Learn(f, id, true);
+                Assert.Equal(0, f.Count(id));
+            }
+            if (card.HasValue) await f.Seed(233, card.Value, 1, 10);
+            var materialSlot = 121;
+            var expertSlot = 234;
+            var placements = f.Services.GetRequiredService<IItemPlacementRuleService>();
+            foreach (var input in inputs)
+            {
+                var placement = await placements.PlacementForAsync(input.ItemId, default);
+                Assert.NotNull(placement);
+                if (placement.Destination.Space == BusinessInventorySpace.SharedMaterial)
+                    await f.SeedShared(input.ItemId, input.Count);
+                else
+                    await f.Seed(placement.Destination.Space == BusinessInventorySpace.ExpertMaterial ? expertSlot++ : materialSlot++,
+                        input.ItemId, input.Count, placement.ItemKind);
+            }
+            if (card.HasValue)
+            {
+                await Produce(f, id, -1, false);
+                await Produce(f, id == 10015129 ? 10015130 : 10015129, 233, false);
+                Assert.Equal(1, f.Count(card.Value));
+            }
+            await Produce(f, id, card.HasValue ? (short)233 : (short)-1, true);
+            if (card.HasValue) Assert.Equal(0, f.Count(card.Value));
+            foreach (var input in inputs) Assert.Equal(0, f.Count(input.ItemId) + f.SharedCount(input.ItemId));
+            Assert.Equal(output.Count, f.Count(output.ItemId) + f.SharedCount(output.ItemId));
+            // Clear this case's sole output before testing another recipe in the same isolated character.
+            if (AccountMaterialCatalog.TryGetSlotIndex(output.ItemId, out _))
+                await f.SeedShared(output.ItemId, 0);
+            else
+            {
+                var slot = f.Scalar($"""
+                    SELECT slot_index FROM item_slots s JOIN items i ON s.core_uid=i.item_uid
+                    WHERE s.owner_scope='character' AND s.owner_id=1 AND s.list_type=0
+                    AND substr(hex(i.item_core),3,8)='{Convert.ToHexString(BitConverter.GetBytes(output.ItemId))}'
+                    """);
+                await f.Seed(slot, output.ItemId, 0);
+            }
+        }
+    }
+
+    private static async Task Join(ShopFixture f, ushort quest)
+    {
+        await f.SeedShared(ClearCube, 100);
+        await SendQuest(f, AcceptQuest, quest);
+        await SendQuest(f, FinishQuest, quest);
+        Assert.Equal(1, f.Sender.Outbound.Frames.Last(frame => IsFrame(frame, 1, FinishQuest))[15]);
+    }
+
+    private static async Task Learn(ShopFixture f, int drawing, bool accepted)
+    {
+        const ushort use = 0x002C;
+        var body = new byte[11];
+        BinaryPrimitives.WriteInt16LittleEndian(body, 65);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(7), drawing);
+        var before = f.Sender.Outbound.Frames.Count;
+        await Send(f, use, body);
+        var replies = f.Sender.Outbound.Frames.Skip(before).ToArray();
+        Assert.Equal(accepted, Assert.Single(replies, frame => IsFrame(frame, 1, use))[15] == 1);
+        Assert.Equal(accepted, replies.Any(frame => IsFrame(frame, 0, ExpertState)));
+    }
+
+    private static async Task Produce(ShopFixture f, int drawing, short cardSlot, bool accepted)
+    {
+        const ushort craft = 0x00EE;
+        var body = new byte[8];
+        BinaryPrimitives.WriteInt32LittleEndian(body, drawing);
+        BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(4), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(body.AsSpan(6), cardSlot);
+        var before = f.Sender.Outbound.Frames.Count;
+        await Send(f, craft, body);
+        var ack = Assert.Single(f.Sender.Outbound.Frames.Skip(before), frame => IsFrame(frame, 1, craft));
+        Assert.True(accepted == (ack[15] == 1), $"Recipe {drawing}, reply {Convert.ToHexString(ack[15..])}");
     }
 
     [SkippableFact]

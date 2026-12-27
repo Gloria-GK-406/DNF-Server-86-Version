@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="Inventory/AuthoredRecipes.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <!-- A real host, to say when the notification registry is asked for relative to the first
@@ -49,6 +50,7 @@
 
   <ItemGroup>
     <Compile Include="../Dfo.Server.Protocol.Tests/Game/CardPanelFrameReader.cs" Link="Support/CardPanelFrameReader.cs" />
+    <Compile Include="../Dfo.Pvf.Tests/Support/PvfArchiveBuilder.cs" Link="Support/PvfArchiveBuilder.cs" />
     <Compile Include="../Support/PvfAttributes.cs" Link="Support/PvfAttributes.cs" />
     <Compile Include="../Support/TestSessions.cs" Link="Support/TestSessions.cs" />
     <Compile Include="../Support/DomainCommandFixture.cs" Link="Support/DomainCommandFixture.cs" />

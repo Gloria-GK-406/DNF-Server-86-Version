@@ -243,6 +243,8 @@ updated: 2026-12-25
 
 | 专题 | 状态 | 说明 |
 |---|---|---|
+| [recipe-authoring.md](recipe-authoring.md) | `active` | 设计图编写指南，含字段、表格、扩展与可执行样例 |
+| [recipe-engine.md](recipe-engine.md) | `active` | 设计图机制、结算、预览与扩展验证 |
 | [dimension-reset-tickets.md](dimension-reset-tickets.md) | `draft` | 旧异界券的目标范围、拒绝行为及与融合异界次数的关系 |
 | [storage-and-sorting.md](storage-and-sorting.md) | `active` | 容器全量分区坐标、个人/账号/装扮/背包扩容阶梯、账号共享材料（`240`）、装扮栏 42B 尾块形状、自动整理与整理锁、货舱拆堆修复 |
 | [equipment-and-disjoint.md](equipment-and-disjoint.md) | `active` | 装备穿戴与镜像称号簿、四模式分解与 `DisjointProviderId`、强化/增幅/调级/蜜蜡再封装、开孔与镶嵌、四路径修理、装扮合成及副职业协同 |

@@ -32,6 +32,7 @@ internal sealed class ReplayStateDomainService(IDomainTransactionAccessor transa
     Dfo.Server.Abstractions.Characters.ICharacterAppearanceRuleService appearanceRules,
     IAccountInventoryEntryDomainService accountInventories,
     ICharacterEntryStateDomainService entries,
+    ICharacterItemMakingTable itemMaking,
     IAccountHonorDomainService honor, IExperienceCapsuleDomainService accountCapsules,
     ICharacterDomainService characters,
     ICharacterRosterDomainService rosters,
@@ -190,7 +191,10 @@ internal sealed class ReplayStateDomainService(IDomainTransactionAccessor transa
         safety.DemandCurrent(recipient);
         return new(session, request, at, inventory, pets, skills, quests, progress, points, fatigue,
             itemUsage, premiums, premiumUsage, appearance)
-        { Honor = needs.HasFlag(ReplayProjectionNeeds.Experience)
+        { ItemMaking = needs.HasFlag(ReplayProjectionNeeds.ItemMaking)
+              ? (entry?.Skills.SkillPointSlots ?? await itemMaking.ReadNonzeroAsync(session.CharacterId, ct).ConfigureAwait(false)).ToImmutableArray()
+              : default,
+          Honor = needs.HasFlag(ReplayProjectionNeeds.Experience)
             ? entry?.Public.Honor ?? await honor.ReadAsync(session.AccountId, ct).ConfigureAwait(false)
             : AccountHonorLevel.Initial,
           GrowthCapsuleExperience = needs.HasFlag(ReplayProjectionNeeds.Experience) && progress is not null

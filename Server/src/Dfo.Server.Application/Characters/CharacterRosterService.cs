@@ -28,6 +28,7 @@ namespace Dfo.Server.Application.Characters;
 internal sealed class CharacterRosterService(
     ICharacterTable characters,
     ICharacterSkillTable skills,
+    ICharacterItemMakingTable itemMaking,
     ICharacterConditionTable condition,
     ICharacterStatsTable stats,
     ICharacterPvpRecordTable pvpRecord,
@@ -252,6 +253,7 @@ internal sealed class CharacterRosterService(
     {
         if (!await characters.MarkDeletedAsync(characterId, cancellationToken).ConfigureAwait(false)) return false;
         await expertJobState.DeleteAsync(characterId, cancellationToken).ConfigureAwait(false);
+        await itemMaking.DeleteAsync(characterId, cancellationToken).ConfigureAwait(false);
         await strikerSelections.RemoveReferencesAsync(characterId, cancellationToken).ConfigureAwait(false);
         return true;
     }

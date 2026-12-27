@@ -20,6 +20,28 @@ public sealed class IndependentDropRuleServiceTests
 
     [Fact]
     [Trait("Category", "Unit")]
+    public void Disabled_drawings_leave_empty_hits_without_changing_other_weights()
+    {
+        var table = new Source(Row(), Row(ordinal: 1, mode: 1, choices: [new(100, 1), new(101, 1)])).Load();
+        var original = Create(table);
+        var filtered = Create(table with { DisabledRecipeIds = [100] });
+        var request = Request();
+        var survivors = 0;
+        for (var seed = 1; seed <= 50; seed++)
+        {
+            var current = request with { Context = request.Context with { Seed = seed } };
+            var actual = filtered.Draw(current, 20);
+            Assert.Equal(original.Draw(current, 20).Where(item => item.ItemId != 100), actual);
+            survivors += actual.Count;
+        }
+        Assert.InRange(survivors, 1, 49);
+
+        static IndependentDropRuleService Create(IndependentDropTable content) =>
+            new(new FixedTable(content), NullLogger<IndependentDropRuleService>.Instance, new IndependentDropOptions());
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
     public void Giant_dragon_orb_bonus_scales_only_the_magic_stone_drop_for_its_boss()
     {
         var orb = Row(item: 100);
@@ -261,6 +283,7 @@ public sealed class IndependentDropRuleServiceTests
         using var scope = ContentArchive.CreateContentProvider();
         var logger = new CaptureLogger();
         var table = scope.GetRequiredService<IIndependentDropTableSource>().Load();
+        Assert.Equal(new[] { 2600222, 2600275 }, table.DisabledRecipeIds.Order());
         // Content revisions add pools. Check full coverage against this archive, including the original A21 rows.
         Assert.True(table.Rows.Length >= 3046);
         var service = new IndependentDropRuleService(new FixedTable(table), logger, new IndependentDropOptions());

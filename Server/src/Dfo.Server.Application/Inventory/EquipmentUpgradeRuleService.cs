@@ -16,7 +16,7 @@ internal sealed partial class EquipmentUpgradeRuleService(
     public async ValueTask<EquipmentAmplificationEligibility> CheckAmplificationAsync(
         ItemSnapshot core, CancellationToken ct)
     {
-        var equipment = await equipmentDefinitions.GetEquipmentAsync(core.ItemId, ct).ConfigureAwait(false);
+        var equipment = await equipmentDefinitions.GetForModificationAsync(core.ItemId, ct).ConfigureAwait(false);
         if (equipment is null || WeightIndex(equipment.EquipmentType) is null or 1 || equipment.Rarity < 2)
             return new(EquipmentAmplificationRejection.UnsupportedContent);
         var content = await outworldContent.GetAsync(ct).ConfigureAwait(false);

@@ -130,6 +130,10 @@ internal static class EffectRequestTransport
                 writer.Write(x.AreaId); writer.Write(x.X); writer.Write(x.Y); break;
             case MagicSealRequest x:
                 writer.Write(x.TargetSlot); writer.Write(x.MaterialSlot); if (x.Change) writer.Write(x.OptionIndex); break;
+            case Dfo.Server.Protocol.Game.UpgradeChronicle.UpgradeChronicleRequest x:
+                writer.Write(x.TicketSlot); writer.Write(x.TicketItemId);
+                writer.Write(x.TargetSlot); writer.Write(x.TargetItemId); writer.Write(x.Opaque);
+                writer.Write(x.MaterialSlot); writer.Write(x.MaterialItemId); break;
             case CompoundItemRequest x:
                 writer.Write(x.Source); writer.Write(x.SourceMode); writer.Write(x.Count);
                 if (!x.Valid) { writer.Write((byte)1); writer.Write((byte)0); } break;

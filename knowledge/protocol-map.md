@@ -50,7 +50,7 @@
 | `NOTI-0x0017` | [NOTI-0x0017.md](../protocol/game/server-to-client/NOTI-0x0017.md) | [角色、经验、技能与外观总览](domains/character/README.md), [地下城与副本域总览](domains/dungeon/README.md), [疲劳值、死亡、虚弱、复活币与回城落点](domains/dungeon/fatigue-weakness-revive.md) |
 | `0x0018` | [0x0018.md](../protocol/game/client-to-server/0x0018.md) | [玩家面交交易与个人商店](domains/shop/trade-and-private-store.md) |
 | `NOTI-0x0018` | [NOTI-0x0018.md](../protocol/game/server-to-client/NOTI-0x0018.md) | [角色、经验、技能与外观总览](domains/character/README.md), [疲劳值、死亡、虚弱、复活币与回城落点](domains/dungeon/fatigue-weakness-revive.md) |
-| `0x0019` | [0x0019.md](../protocol/game/client-to-server/0x0019.md) | [装备合成、卡片升级与衍生道具玩法](domains/inventory/synthesis-and-cards.md) |
+| `0x0019` | [0x0019.md](../protocol/game/client-to-server/0x0019.md) | [设计图编写指南](domains/inventory/recipe-authoring.md), [设计图机制开发与验收](domains/inventory/recipe-engine.md), [装备合成、卡片升级与衍生道具玩法](domains/inventory/synthesis-and-cards.md) |
 | `0x001A` | [0x001A.md](../protocol/game/client-to-server/0x001A.md) | [背包与物品总览](domains/inventory/README.md), [装备穿戴、分解与养成操作](domains/inventory/equipment-and-disjoint.md), [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
 | `NOTI-0x001A` | [NOTI-0x001A.md](../protocol/game/server-to-client/NOTI-0x001A.md) | [地下城与副本域总览](domains/dungeon/README.md), [组队、匹配与 P2P](domains/party-p2p/README.md), [P2P 网络协调与托管 NPC / 志愿兵边界](domains/party-p2p/p2p-and-companions.md) |
 | `0x001B` | [0x001B.md](../protocol/game/client-to-server/0x001B.md) | [掉落、翻牌与开罐总览](domains/drops/README.md), [通关翻牌、袖珍罐与特色奖励开启](domains/drops/jars-and-cards.md), [商城系统总览](domains/shop/README.md) |
@@ -242,7 +242,7 @@
 | `0x00EC` | [0x00EC.md](../protocol/game/client-to-server/0x00EC.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
 | `0x00ED` | [0x00ED.md](../protocol/game/client-to-server/0x00ED.md) | [背包与物品总览](domains/inventory/README.md) |
 | `NOTI-0x00ED` | [NOTI-0x00ED.md](../protocol/game/server-to-client/NOTI-0x00ED.md) | [公会、结婚婚房与社交](domains/guild-social/README.md) |
-| `0x00EE` | [0x00EE.md](../protocol/game/client-to-server/0x00EE.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
+| `0x00EE` | [0x00EE.md](../protocol/game/client-to-server/0x00EE.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md), [设计图编写指南](domains/inventory/recipe-authoring.md), [设计图机制开发与验收](domains/inventory/recipe-engine.md) |
 | `0x00EF` | [0x00EF.md](../protocol/game/client-to-server/0x00EF.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
 | `0x00F0` | [0x00F0.md](../protocol/game/client-to-server/0x00F0.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
 | `0x00F1` | [0x00F1.md](../protocol/game/client-to-server/0x00F1.md) | [背包与物品总览](domains/inventory/README.md), [装备穿戴、分解与养成操作](domains/inventory/equipment-and-disjoint.md) |
@@ -259,7 +259,7 @@
 | `0x0105` | [0x0105.md](../protocol/game/client-to-server/0x0105.md) | [公会、结婚婚房与社交](domains/guild-social/README.md) |
 | `NOTI-0x0105` | [NOTI-0x0105.md](../protocol/game/server-to-client/NOTI-0x0105.md) | [任务系统总览](domains/quest/README.md) |
 | `0x0106` | [0x0106.md](../protocol/game/client-to-server/0x0106.md) | [公会、结婚婚房与社交](domains/guild-social/README.md) |
-| `0x010F` | [0x010F.md](../protocol/game/client-to-server/0x010F.md) | [装备合成、卡片升级与衍生道具玩法](domains/inventory/synthesis-and-cards.md) |
+| `0x010F` | [0x010F.md](../protocol/game/client-to-server/0x010F.md) | [设计图编写指南](domains/inventory/recipe-authoring.md), [设计图机制开发与验收](domains/inventory/recipe-engine.md), [装备合成、卡片升级与衍生道具玩法](domains/inventory/synthesis-and-cards.md) |
 | `0x0110` | [0x0110.md](../protocol/game/client-to-server/0x0110.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
 | `NOTI-0x0111` | [NOTI-0x0111.md](../protocol/game/server-to-client/NOTI-0x0111.md) | [公会、结婚婚房与社交](domains/guild-social/README.md) |
 | `NOTI-0x0112` | [NOTI-0x0112.md](../protocol/game/server-to-client/NOTI-0x0112.md) | [公会、结婚婚房与社交](domains/guild-social/README.md) |

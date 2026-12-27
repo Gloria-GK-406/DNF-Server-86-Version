@@ -106,7 +106,11 @@ internal static class InventoryRegistration
         services.TryAddSingleton<ICeraShopPurchaseGroupDomainService, CeraShopPurchaseGroupDomainService>();
         services.TryAddSingleton<ICeraShopDomainService, CeraShopDomainService>();
         services.TryAddSingleton<IRecipeCraftRuleService, RecipeCraftRuleService>();
+        services.TryAddSingleton<NpcProductionRuleService>();
+        services.TryAddSingleton<INpcProductionDomainService, NpcProductionDomainService>();
         services.TryAddSingleton<IRecipeChanceRollSource, RecipeChanceRollSource>();
+        services.TryAddSingleton<ItemMakingRuleService>();
+        services.TryAddSingleton<ItemMakingDomainService>();
         services.TryAddSingleton<IRecipeCraftDomainService, RecipeCraftDomainService>();
         services.TryAddSingleton<IPackageOpeningRuleService, PackageOpeningRuleService>();
         services.TryAddSingleton<IServiceItemRewardRuleService, ServiceItemRewardRuleService>();
@@ -165,6 +169,7 @@ internal static class InventoryRegistration
         services.TryAddSingleton<IEquipmentForgingDomainService, EquipmentForgingDomainService>();
         services.TryAddSingleton<IEquipmentEmancipateRuleService, EquipmentEmancipateRuleService>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IEquipmentEmancipatePolicy, RequiemEmancipatePolicy>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IEquipmentEmancipatePolicy, RelicEmancipatePolicy>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IEquipmentEmancipatePolicy, DragonLeapEmancipatePolicy>());
         services.TryAddSingleton<IEquipmentEmancipateDomainService, EquipmentEmancipateDomainService>();
         services.TryAddSingleton<MailItemRuleService>();

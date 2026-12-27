@@ -40,7 +40,8 @@ public sealed record CharacterSkillStorageRecord(
     int BonusTp,
     IReadOnlyList<CharacterSkillStorageRow> Skills,
     IReadOnlyList<(byte PageIndex, byte[] Body)> DarkKnightComboPages,
-    IReadOnlyList<(byte SlotIndex, int ShieldItemId)> KnightShieldSlots);
+    IReadOnlyList<(byte SlotIndex, int ShieldItemId)> KnightShieldSlots,
+    IReadOnlyList<CharacterSkillPointSlotState> ItemMakingProgress);
 
 /// <summary>Seeds the persistent pages of a skill group the first time its character enters with it.</summary>
 /// <remarks>The write half of a skill group's entry; <see cref="ICharacterSkillGroupReader"/> reads what it left.</remarks>

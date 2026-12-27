@@ -18,5 +18,6 @@
     <InternalsVisibleTo Include="Dfo.Server.Infrastructure.Tests" />
     <InternalsVisibleTo Include="Dfo.Server.Persistence.Tests" />
     <InternalsVisibleTo Include="DbMigrate.Tests" />
+    <InternalsVisibleTo Include="RecipeAudit" />
   </ItemGroup>
 </Project>

@@ -243,12 +243,14 @@ public sealed class ReplayStateSnapshotTests
             INSERT INTO character_settings(character_id) VALUES(71);
             INSERT INTO character_expert_job(character_id) VALUES(71);
             INSERT INTO character_skills(character_id,mode,page_index,slot,skill_id,level) VALUES(71,'pvp',0,4,1,1);
+            INSERT INTO character_item_making_progress(character_id,category,points) VALUES(71,5,73);
             """);
 
         var snapshot = await new ReplayFixture(fixture.Services).ReadAsync(fixture.Session,
             new(ReplayProjectionNeeds.Skills, []), null);
         var skills = Assert.IsType<ReplaySkillState>(snapshot.Skills).ToState();
         Assert.Equal(slot, Assert.Single(skills.Pages[0].Skills).Slot);
+        Assert.Equal(new CharacterSkillPointSlotState(5, 73), Assert.Single(skills.SkillPointSlots));
         var points = Assert.IsType<CharacterSkillProtocolMirrorState>(skills.ProtocolMirror);
         Assert.Equal(remainingSp, points.Page0Sp);
         Assert.Equal((ushort)39, points.Page0Tp);

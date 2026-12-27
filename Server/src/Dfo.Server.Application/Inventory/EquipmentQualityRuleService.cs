@@ -14,6 +14,18 @@ internal static class EquipmentQualitySeeds
         do { seed = Random.Shared.Next(1, int.MaxValue); } while (IsFixed(seed));
         return seed;
     }
+    // CMD-0x0051: A21 classifies a copy of the instance seed by the first rand_r result.
+    // Only fixed tier endpoints are exact. Keep a naturally higher band, round a lower result up.
+    internal static int WithFloor(int seed, int percent)
+    {
+        var state = (uint)seed;
+        uint Next() => state = unchecked(state * 0x41C64E6Du + 0x3039u);
+        var roll = ((Next() >> 16 & 2047) << 20) | ((Next() >> 16 & 1023) << 10) | (Next() >> 16 & 1023);
+        var tier = (int)(roll % 100 / 20);
+        var minimumTier = (percent - 1) / 20;
+        return tier > minimumTier ? seed : FixedFor(minimumTier);
+    }
+
     /// <summary>Fixed seed the client renders at the top of quality tier 0..4 (20/40/60/80/100%); index = tier.</summary>
     private static readonly int[] TierSeeds = [999999993, 999999996, 999999999, 999999995, 999999998];
     public static int FixedFor(int tier) => tier is >= EquipmentQualityTiers.Lowest and <= EquipmentQualityTiers.Highest
@@ -34,7 +46,7 @@ internal sealed class EquipmentQualityRuleService(IEquipmentDefinitionSource equ
         if (randomSeed <= 0 || EquipmentQualitySeeds.IsFixed(randomSeed)) throw new ArgumentOutOfRangeException(nameof(randomSeed));
         var box = await materials.FindAsync(materialId, ct).ConfigureAwait(false);
         if (box is null) return null;
-        var definition = await equipment.GetEquipmentAsync(equipmentId, ct).ConfigureAwait(false);
+        var definition = await equipment.GetForModificationAsync(equipmentId, ct).ConfigureAwait(false);
         if (definition is null || definition.EquipmentType is not ("weapon" or "title name" or "coat" or "shoulder"
             or "pants" or "shoes" or "waist" or "amulet" or "wrist" or "ring" or "support" or "magic stone")
             || weaponOnly && definition.EquipmentType != "weapon"

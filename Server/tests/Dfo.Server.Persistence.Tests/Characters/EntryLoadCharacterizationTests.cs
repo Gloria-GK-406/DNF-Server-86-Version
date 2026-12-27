@@ -56,10 +56,10 @@ public sealed class EntryLoadCharacterizationTests
     [InlineData(9, "INSERT INTO character_dark_knight_combo_skill_pages VALUES(22,0,X'0A0B');",
         "Job = 9\nBonusSp = 0\nBonusTp = 0\nSkills = []\n"
         + "DarkKnightComboPages[0].Item1 = 0\nDarkKnightComboPages[0].Item2 = 0x0A0B\n"
-        + "KnightShieldSlots = []\n")]
+        + "KnightShieldSlots = []\nItemMakingProgress = []\n")]
     [InlineData(12, "INSERT INTO character_knight_shield_deck VALUES(22,0,666);",
         "Job = 12\nBonusSp = 0\nBonusTp = 0\nSkills = []\nDarkKnightComboPages = []\n"
-        + "KnightShieldSlots[0].Item1 = 0\nKnightShieldSlots[0].Item2 = 666\n")]
+        + "KnightShieldSlots[0].Item1 = 0\nKnightShieldSlots[0].Item2 = 666\nItemMakingProgress = []\n")]
     public async Task ATableOnlyOneJobCanHoldIsLoadedForThatJob(byte job, string row, string expected)
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-job-{Guid.NewGuid():N}.db");
@@ -110,6 +110,7 @@ public sealed class EntryLoadCharacterizationTests
             INSERT INTO character_dimensions VALUES(22,0,9,1,2);
             UPDATE characters SET aura_skin_slot=1 WHERE character_id=22;
             INSERT INTO character_hotkey_slots VALUES(22,0,20),(22,1,10);
+            INSERT INTO character_item_making_progress VALUES(22,9,39),(22,0,19),(22,1,0);
             INSERT INTO character_skills VALUES(22,'pve',0,4,100,5,X'0908');
             INSERT INTO character_active_quests VALUES(22,2,200,6);
             INSERT INTO character_quest_notify_selections VALUES(22,0,201);
@@ -296,6 +297,10 @@ public sealed class EntryLoadCharacterizationTests
         Skill.Skills[0].ExtraValues = 0x0908
         Skill.DarkKnightComboPages = []
         Skill.KnightShieldSlots = []
+        Skill.ItemMakingProgress[0].SlotIndex = 0
+        Skill.ItemMakingProgress[0].Value = 19
+        Skill.ItemMakingProgress[1].SlotIndex = 9
+        Skill.ItemMakingProgress[1].Value = 39
         Quest.ActiveQuests[0].Slot = 2
         Quest.ActiveQuests[0].QuestId = 200
         Quest.ActiveQuests[0].TriggerValue = 6

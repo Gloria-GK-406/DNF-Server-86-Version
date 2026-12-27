@@ -78,7 +78,7 @@ internal sealed class CharacterSkillQuestEntryProjection : ICharacterSkillQuestE
         return (
             new CharacterSkillsEntryState(
                 pages,
-                [],
+                [.. skills.ItemMakingProgress],
                 new CharacterSkillPointBasisState(skills.BonusSp, skills.BonusTp),
                 combos,
                 deck),

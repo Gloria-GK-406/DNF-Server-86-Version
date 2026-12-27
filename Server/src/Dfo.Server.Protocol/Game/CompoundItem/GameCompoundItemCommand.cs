@@ -1,4 +1,5 @@
 using Dfo.Server.Abstractions.DomainEvents;
+using Dfo.Server.Protocol.Game.StateSynchronization;
 using Dfo.Server.Abstractions.Effects;
 using System.Buffers.Binary;
 using Dfo.Server.Abstractions.Inventory;
@@ -25,6 +26,7 @@ public sealed record GameCompoundItemCommand(NetworkDispatchContext Dispatch, Co
     public ProtocolFrameMetadata Frame => new ProtocolFrameMetadata.Game(Input.Metadata);
 }
 public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService sessions, IOnlineUserQueryDomainService users,
+    INpcProductionDomainService production,
     IRecipeCraftDomainService recipes, TimeProvider clock, ICommandWorkUnits units, ICommandProjections projections, IGameCommandOutbox outbox,
     ILogger<GameCompoundItemCommandHandler> logger) : ICommandHandler<GameCompoundItemCommand, bool>
 {
@@ -54,10 +56,13 @@ public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService
                     try
                     {
                         var at = clock.GetUtcNow();
+                        if (message.SourceMode == 1 && await production.TryProduceAsync(session, message.Source,
+                            message.Count, at, footprint, token).ConfigureAwait(false) is { } produced)
+                            return new ActionOutcome(produced.Craft, null, produced.GoldAfter);
                         var receipt = message.SourceMode == 0
                             ? await recipes.CraftAsync(session, drawing, message.Count, at, footprint, token).ConfigureAwait(false)
                             : await recipes.CraftByProductAsync(session, message.Source, message.Count, at, footprint, token).ConfigureAwait(false);
-                        return new ActionOutcome(receipt, null);
+                        return new ActionOutcome(receipt, null, receipt.GoldAfter);
                     }
                     catch (Exception failure) when (failure is not OperationCanceledException && !TransactionOutcomeUncertainException.Contains(failure))
                     {
@@ -83,16 +88,38 @@ public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService
             }
             else logger.LogError(failure, "Compound transaction failed for {Character}", session.CharacterId);
         }
-        if (result is null) await outbox.RegisterCmdAsync(connection, new CompoundItemResponse(null, error), ct).ConfigureAwait(false);
+        if (result is null)
+        {
+            await outbox.RegisterCmdAsync(connection, new CompoundItemResponse(null, error), ct).ConfigureAwait(false);
+            if (action.Failure is OpeningRejectedException
+                { Reason: OpeningRejection.ItemMakingLevelTooLow, LevelShortfall: { } levels })
+            {
+                var category = levels.Category switch
+                {
+                    0 => "武器", 1 => "布甲", 2 => "皮甲", 3 => "轻甲", 4 => "重甲", 5 => "板甲",
+                    6 => "项链", 7 => "手镯", 8 => "戒指", _ => "该类装备"
+                };
+                var text = $"无法制作。{category}制作最低需要{levels.Minimum}级，当前{levels.Current}级。";
+                await outbox.RegisterNotiAsync(connection, new GameServerNoticeMessage(text, GameServerNoticeModes.Dialog), ct)
+                    .ConfigureAwait(false);
+            }
+        }
         else
         {
             logger.LogInformation("Compound committed character={Character} mode={Mode} source={Source} count={Count}",
                 session.CharacterId, message.SourceMode, message.Source, message.Count);
-            await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]), new OpeningCompleted(result.Inventory, [new CompoundItemResponse(result)]), ct).ConfigureAwait(false);
+            var following = new List<IServerNetworkMessage>();
+            if (result.ItemMaking is { } change) following.Add(new ItemMakingPointMessage(change));
+            if (result.MaterialsSaved > 0)
+                following.Add(new GameServerNoticeMessage($"制作奖励！本次节省 {result.MaterialsSaved} 个材料。", GameServerNoticeModes.ChatLine));
+            var completed = new OpeningCompleted(result.Inventory, [new CompoundItemResponse(result)], action.GoldAfter,
+                FollowingMessages: following);
+            await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]), completed, ct)
+                .ConfigureAwait(false);
         }
         return result is not null;
     }
-    private sealed record ActionOutcome(RecipeCraftReceipt? Result, Exception? Failure);
+    private sealed record ActionOutcome(RecipeCraftReceipt? Result, Exception? Failure, int? GoldAfter = null);
 
     /// <summary>A21 0x0019 failure table (handler D36A30): 0x04 bag full, 0x13 unpurified, 0xD9 unrepaired.</summary>
     /// <remarks>The shared opening code maps a full bag to 0x7E, which this handler shows as the anti-addiction text.</remarks>

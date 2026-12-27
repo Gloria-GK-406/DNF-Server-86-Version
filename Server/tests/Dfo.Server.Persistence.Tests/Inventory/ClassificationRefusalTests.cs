@@ -107,6 +107,7 @@ public sealed class ClassificationRefusalTests
         new CharacterRosterService(
             new SqliteCharacterTable(database.Value, TimeProvider.System),
             new SqliteCharacterSkillTable(database.Value),
+            new SqliteItemMakingProgressStore(database.Value),
             new SqliteCharacterConditionTable(database.Value),
             new SqliteCharacterStatsTable(database.Value),
             new SqliteCharacterPvpRecordTable(database.Value),

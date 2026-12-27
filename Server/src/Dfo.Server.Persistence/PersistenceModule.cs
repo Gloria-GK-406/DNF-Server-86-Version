@@ -213,6 +213,9 @@ public sealed class PersistenceModule : IServerModule
         services.TryAddSingleton<IConsumableCooldownTable, SqliteConsumableCooldownTable>();
         services.TryAddSingleton<ITimedItemEffectTable, SqliteTimedItemEffectTable>();
         services.TryAddSingleton<IPotionBuffTable, SqlitePotionBuffTable>();
+        services.TryAddSingleton<SqliteItemMakingProgressStore>();
+        services.TryAddSingleton<IItemMakingProgressStore>(sp => sp.GetRequiredService<SqliteItemMakingProgressStore>());
+        services.TryAddSingleton<ICharacterItemMakingTable>(sp => sp.GetRequiredService<SqliteItemMakingProgressStore>());
         services.TryAddSingleton<IEquipmentUnlockDeadlineTable, SqliteEquipmentUnlockDeadlineTable>();
         services.TryAddSingleton<ICharacterItemEffectTable>(
             provider => new SqliteCharacterItemEffectTable(provider.GetRequiredService<SqliteDatabase>()));

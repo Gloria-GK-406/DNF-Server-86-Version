@@ -39,6 +39,7 @@ internal sealed class CharacterEntryAssembly(
     ICharacterHotkeyTable hotkeys,
     ICharacterDimensionTable dimensions,
     ICharacterSkillTable skills,
+    ICharacterItemMakingTable itemMaking,
     ICharacterComboPageTable comboPages,
     ICharacterShieldDeckTable shieldDeck,
     ICharacterActiveQuestTable activeQuests,
@@ -294,7 +295,8 @@ internal sealed class CharacterEntryAssembly(
         }
 
         return new CharacterSkillStorageRecord(
-            job, bonuses.BonusSp, bonuses.BonusTp, rows, combos, shields);
+            job, bonuses.BonusSp, bonuses.BonusTp, rows, combos, shields,
+            await itemMaking.ReadNonzeroAsync(characterId, cancellationToken).ConfigureAwait(false));
     }
 
     private async ValueTask<CharacterQuestStorageRecord> LoadQuestsAsync(

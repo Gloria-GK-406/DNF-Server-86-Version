@@ -54,6 +54,7 @@ internal sealed class CharacterSide
     public ICharacterRepository RosterOver(ICharacterItemTable items) => new CharacterRosterService(
         new SqliteCharacterTable(this.database, TimeProvider.System),
         new SqliteCharacterSkillTable(this.database),
+        new SqliteItemMakingProgressStore(this.database),
         new SqliteCharacterConditionTable(this.database),
         new SqliteCharacterStatsTable(this.database),
         new SqliteCharacterPvpRecordTable(this.database),
@@ -200,6 +201,7 @@ internal sealed class CharacterSide
             new SqliteCharacterHotkeyTable(this.database),
             new SqliteCharacterDimensionTable(this.database),
             new SqliteCharacterSkillTable(this.database),
+            new SqliteItemMakingProgressStore(this.database),
             new SqliteCharacterComboPageTable(this.database),
             new SqliteCharacterShieldDeckTable(this.database),
             new SqliteCharacterActiveQuestTable(this.database),

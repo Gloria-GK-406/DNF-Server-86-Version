@@ -34,7 +34,7 @@ public enum OpeningRejection { None, NoSession, InvalidRequest, WrongItem, Missi
     /// <summary>An equipment input still carries unpurified other-world amplification (type 0x80).</summary>
     EquipmentUnpurified,
     /// <summary>An equipment input is not fully repaired.</summary>
-    EquipmentUnrepaired }
+    EquipmentUnrepaired, ItemMakingLevelTooLow }
 public sealed record OpeningReward(int ItemId, int Count, byte Ability = 0, int PeriodDays = 0)
 {
     public byte TradeRestriction { get; init; }
@@ -72,7 +72,10 @@ public sealed record PackageOpeningResult(OpeningRejection Rejection, OpeningInv
 public sealed record MagicBoxOpeningResult(OpeningRejection Rejection, OpeningInventoryReceipt? Receipt = null,
     ImmutableArray<OpeningRewardDisplay> Primary = default, ImmutableArray<OpeningRewardDisplay> Bonus = default,
     int? LuckBefore = null, int? LuckAfter = null, string? Detail = null);
+public sealed record ItemMakingLevelShortfall(byte Category, int Minimum, int Current);
+
 public sealed class OpeningRejectedException(OpeningRejection reason, string detail) : Exception(detail)
 {
     public OpeningRejection Reason { get; } = reason;
+    public ItemMakingLevelShortfall? LevelShortfall { get; init; }
 }

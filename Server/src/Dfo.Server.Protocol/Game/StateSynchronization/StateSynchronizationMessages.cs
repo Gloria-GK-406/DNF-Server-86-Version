@@ -251,6 +251,14 @@ internal sealed record SkillPointSlotStateMessage(
     internal override byte[] EncodeBody() => StateSynchronizationPayloadCodec.EncodeSkillPointSlots(Slots);
 }
 
+internal sealed record ItemMakingPointMessage(Abstractions.Inventory.ItemMakingChange Change)
+    : GameStateSynchronizationMessage, IGameNotiMessage
+{
+    internal override ushort Type => 0x0160;
+    internal override byte[] EncodeBody() =>
+        [(byte)Change.Status, Change.Category, (byte)(Change.Gain & 0xFF), (byte)(Change.Gain >> 8)];
+}
+
 internal sealed record ItemCooldownStateMessage(
     IReadOnlyList<InventoryItemValueState> Entries) : GameStateSynchronizationMessage, IGameNotiMessage
 {
@@ -615,6 +623,7 @@ internal static class StateSynchronizationEncoderRegistration
         AddNoti<TitleBookStateMessage>(services);
         AddNoti<AchievementStateMessage>(services);
         AddNoti<SkillPointSlotStateMessage>(services);
+        AddNoti<ItemMakingPointMessage>(services);
         AddNoti<ItemCooldownStateMessage>(services);
         AddNoti<ItemEffectStateMessage>(services);
         AddNoti<PurchaseRestrictionCompatibilityMessage>(services);

@@ -21,7 +21,7 @@ namespace Dfo.Server.Protocol.Game.CompoundItem;
 public sealed record CompoundItemRequest(GameMessageMetadata Metadata, int Source, byte SourceMode, ushort Count,
     bool Valid = true) : IEffectSettlementRequest
 {
-    public ReplayProjectionNeeds MinimumReplayNeeds => ReplayProjectionNeeds.Inventory;
+    public ReplayProjectionNeeds MinimumReplayNeeds => ReplayProjectionNeeds.Inventory | ReplayProjectionNeeds.ItemMaking;
     public ClientMessageType MessageType => ClientMessageType.GameCompoundItem;
 }
 internal sealed class CompoundItemDecoder : IGameMessageDecoder

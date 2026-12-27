@@ -17,7 +17,7 @@ internal sealed partial class EquipmentUpgradeRuleService
             (EquipmentOutworldAction.Purify or EquipmentOutworldAction.Invest
                 or EquipmentOutworldAction.Twist))
             return new(EquipmentOutworldRejection.InvalidRequest);
-        var definition = await equipmentDefinitions.GetEquipmentAsync(equipmentItemId, ct).ConfigureAwait(false);
+        var definition = await equipmentDefinitions.GetForModificationAsync(equipmentItemId, ct).ConfigureAwait(false);
         var table = await outworldContent.GetAsync(ct).ConfigureAwait(false);
         if (definition is null || table is null || definition.MinimumLevel < table.MinimumEquipmentLevel
             || definition.Rarity < 2 || WeightIndex(definition.EquipmentType) is null or 1

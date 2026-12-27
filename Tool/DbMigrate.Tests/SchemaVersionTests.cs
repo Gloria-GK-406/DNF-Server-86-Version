@@ -1744,6 +1744,68 @@ public sealed class SchemaVersionTests
         finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
     }
 
+    [Fact]
+    public void Crafting_candidate_114_preserves_progress_and_adds_player_drop_custody()
+    {
+        var path = Unversioned.NewPath("item-making-candidate-114");
+        try
+        {
+            using var fresh = Unversioned.Open(path);
+            var shape = ShapeOf(path);
+            Execute(path, """
+                DROP TABLE player_drop_custody;
+                INSERT INTO characters(character_id,account_id,name,bonus_sp) VALUES(71,7,'member',17);
+                INSERT INTO character_item_making_progress VALUES(71,2,321);
+                PRAGMA user_version=114;
+                """);
+            Migrator.Migrate(path, backup: false);
+            Assert.Equal(shape, ShapeOf(path));
+            Assert.Equal(321L, Scalar(path, "SELECT points FROM character_item_making_progress WHERE character_id=71 AND category=2"));
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+
+    [Fact]
+    public void Version_114_adds_empty_character_item_making_progress_and_keeps_a_restorable_copy()
+    {
+        var path = Unversioned.NewPath("item-making-v114");
+        var restored = Unversioned.NewPath("item-making-restore");
+        string? backup = null;
+        try
+        {
+            using var fresh = Unversioned.Open(path);
+            var shape = ShapeOf(path);
+            Execute(path, """
+                DROP TABLE character_item_making_progress;
+                INSERT INTO characters(character_id,account_id,name,bonus_sp) VALUES(71,7,'member',17);
+                PRAGMA user_version=114;
+                """);
+            var previousShape = ShapeOf(path);
+            Assert.Throws<InvalidOperationException>(() => Unversioned.Open(path));
+
+            var result = Migrator.Migrate(path);
+            backup = result.Backup;
+            Assert.Equal((114L, (long)CharacterDatabaseSchema.Version), (result.From, result.To));
+            Assert.Equal(shape, ShapeOf(path));
+            Assert.Equal(0L, Scalar(path, "SELECT COUNT(*) FROM character_item_making_progress"));
+            Assert.Equal(17L, Scalar(path, "SELECT bonus_sp FROM characters WHERE character_id=71"));
+            Assert.Null(Migrator.Migrate(path).Backup);
+
+            Assert.NotNull(backup);
+            File.Copy(backup, restored);
+            Assert.Equal(114L, Scalar(restored, "PRAGMA user_version"));
+            Assert.Equal(previousShape, ShapeOf(restored));
+            Assert.Equal(17L, Scalar(restored, "SELECT bonus_sp FROM characters WHERE character_id=71"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+            File.Delete(restored);
+            if (backup is not null) File.Delete(backup);
+        }
+    }
+
     /// <summary>Every table's columns, every index and every trigger, in a fixed order.</summary>
     private static string[] ShapeOf(string path)
     {

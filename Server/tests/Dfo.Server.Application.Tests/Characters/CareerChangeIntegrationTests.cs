@@ -1,10 +1,15 @@
 using System.Buffers.Binary;
+using Dfo.Server.Abstractions.Achievements;
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Content;
+using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Abstractions.Quests;
+using Dfo.Server.Abstractions.Sessions;
+using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Tests.Inventory;
+using Dfo.Server.Application.Transactions;
 using Dfo.Server.Application.Users;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Game;
@@ -12,9 +17,11 @@ using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.World;
 using Dfo.Server.Infrastructure.Content;
-using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.CareerChange;
+using Dfo.Server.Protocol.Game.ManagedEvents;
+using Dfo.Server.Protocol.Game.SelectCharacter;
 using Dfo.Server.Protocol.Game.StateSynchronization;
+using Dfo.Server.Protocol.Game;
 using Dfo.Server.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +31,42 @@ namespace Dfo.Server.Application.Tests.Characters;
 public sealed class CareerChangeIntegrationTests
 {
     private const int Material = 10015553;
+
+    [SkippableFact]
+    public async Task Entry_and_career_change_send_the_same_full_item_making_points()
+    {
+        using var fixture = Fixture(30, 1, includeEntryBooks: true);
+        var store = fixture.Services.GetRequiredService<IItemMakingProgressStore>();
+        var views = fixture.Services.GetRequiredService<ISelectedCharacterCurrentViewDomainService>();
+
+        async Task<byte[]> EntryBodyAsync()
+        {
+            var view = await TestGameplay.RunAsync(fixture.Services,
+                () => views.TryLoadAsync(fixture.Session, default).AsTask());
+            Assert.NotNull(view);
+            var batch = SelectedCharacterStateMessageFactory.Create(view, ManagedEventClientFrames.Empty, null);
+            var frame = Assert.Single(batch.Events.OfType<SkillPointSlotStateMessage>());
+            Assert.Equal(0x015F, frame.Type);
+            return frame.EncodeBody();
+        }
+
+        Assert.Equal(new byte[] { 0 }, await EntryBodyAsync());
+        await TestGameplay.RunAsync(fixture.Services, async () =>
+        {
+            var scope = (DomainTransactionScope)fixture.Services.GetRequiredService<IDomainTransactionAccessor>();
+            await using var transaction = scope.Begin();
+            for (var category = 10; category >= 0; category--)
+                await store.WriteAsync(fixture.Session.CharacterId, (byte)category, 256 + category, default);
+            await transaction.CommitAsync(default);
+        });
+        byte[] expected = [11, 0, 0, 1, 1, 1, 1, 2, 2, 1, 3, 3, 1, 4, 4, 1, 5, 5, 1,
+            6, 6, 1, 7, 7, 1, 8, 8, 1, 9, 9, 1, 10, 10, 1];
+        Assert.Equal(expected, await EntryBodyAsync());
+        await SendPaid(fixture, 2);
+        var refresh = Assert.Single(fixture.Sender.Messages.OfType<SkillPointSlotStateMessage>());
+        Assert.Equal(expected, refresh.EncodeBody());
+        Assert.Equal(expected, await EntryBodyAsync());
+    }
 
     [SkippableTheory]
     [InlineData(30, 1, 2660702, 0)]
@@ -271,11 +314,15 @@ public sealed class CareerChangeIntegrationTests
         Assert.Equal(84, fixture.Count(Material));
     }
 
-    private static ShopFixture Fixture(int level, int growType)
+    private static ShopFixture Fixture(int level, int growType, bool includeEntryBooks = false)
     {
         Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH is not available.");
         var fixture = new ShopFixture(services =>
-            services.AddSingleton<IItemPlacementDefinitionSource, PvfItemPlacementDefinitionSource>(), useArchive: true);
+        {
+            services.AddSingleton<IItemPlacementDefinitionSource, PvfItemPlacementDefinitionSource>();
+            if (includeEntryBooks)
+                services.AddSingleton<ITitleBookDefinitionSource, PvfTitleBookDefinitionSource>();
+        }, useArchive: true);
         fixture.Sql($"UPDATE characters SET job=0,level={level},grow_type={growType} WHERE character_id=1; "
             + "UPDATE character_stats SET carried_gold=350000 WHERE character_id=1; "
             + "UPDATE characters SET delete_flag=1 WHERE character_id=2;");

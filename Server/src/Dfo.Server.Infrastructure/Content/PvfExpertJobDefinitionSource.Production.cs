@@ -80,6 +80,8 @@ internal sealed partial class PvfExpertJobDefinitionSource
             var required = drawing.Read(PvfField.Int32List("[need skill]"));
             var produced = drawing.Read(PvfField.Int32List("[output item]"));
             if (required is not [> 0, > 0] || !skillIds.ContainsKey(required[0])
+                || required[1] != level || drawing.Sections.Any(s => s.Name is "[success rate]" or "[fail output]"
+                    or "[failure item]" or "[fail item]" or "[maintain ability]")
                 || produced is not [> 0, > 0] || produced[0] != productId || level <= 0)
                 throw new InvalidDataException($"Invalid {name} drawing {recipeId} in '{recipePath}'.");
 

@@ -1,34 +1,24 @@
-using Dfo.Pvf.Schema;
+using System.Collections.Immutable;
 using Dfo.Pvf;
+using Dfo.Pvf.Schema;
 using Dfo.Pvf.Tokens;
 using Dfo.Server.Abstractions.Inventory;
-using Dfo.Server.Data.Events;
-using System.Collections.Immutable;
+using Dfo.Server.Abstractions.World;
+using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Infrastructure.Content;
 
-internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRecipeContentSource, Dfo.Server.Abstractions.Content.IContentWarmup
+internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider) : IRecipeContentSource, Dfo.Server.Abstractions.Content.IContentWarmup
 {
-    private static class Fields
-    {
-        internal static readonly PvfField<IReadOnlyList<int>> InputItemField = PvfField.Int32List("[input item]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<int>> OutputItemField = PvfField.Int32List("[output item]", optional: true);
-
-        internal static readonly PvfField<IReadOnlyList<PvfToken>> StackableTypeField = PvfField.Tokens("[stackable type]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<PvfToken>> NeedSkillField = PvfField.Tokens("[need skill]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<int>> IntDataField = PvfField.Int32List("[int data]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<PvfToken>> SuccessRateField = PvfField.Tokens("[success rate]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<PvfToken>> FailureItemField = PvfField.Tokens("[failure item]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<PvfToken>> FailItemField = PvfField.Tokens("[fail item]", optional: true);
-    }
-
     internal const string FailOutputField = "[fail output]";
     internal const string MaintainAbilityField = "[maintain ability]";
     internal const string BroadcastTypeField = "[broadcast type]";
 
+    private readonly Lazy<HashSet<int>> reservedProduction = new(() => PvfNpcProductionContentSource.ReservedDrawings(provider));
     private readonly Lock gate = new();
     private readonly Dictionary<int, RecipePlan?> cache = [];
     private IReadOnlyDictionary<int, string>? paths;
+    private IReadOnlyDictionary<int, string>? equipment;
     public string Name => "recipe-index";
 
     public ValueTask<int> WarmAsync(CancellationToken cancellationToken)
@@ -36,16 +26,18 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
         cancellationToken.ThrowIfCancellationRequested();
         lock (gate)
         {
-            var archive = provider.Archive;
-            PathsIndex(archive);
+            PathsIndex(provider.Archive);
             return ValueTask.FromResult(paths.Count);
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(paths))]
-    private void PathsIndex(Dfo.Pvf.PvfArchive archive)
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(paths), nameof(equipment))]
+    private void PathsIndex(PvfArchive archive)
     {
         paths ??= PvfListFile.Paths(archive, "stackable/stackable.lst");
+        equipment ??= archive.FindFile("equipment/equipment.lst") < 0
+            ? ImmutableDictionary<int, string>.Empty
+            : PvfListFile.Paths(archive, "equipment/equipment.lst", prefix: "equipment/");
     }
 
     public ValueTask<RecipePlan?> GetAsync(int drawingId, CancellationToken ct)
@@ -57,68 +49,115 @@ internal sealed class PvfRecipeContentSource(PvfArchiveProvider provider) : IRec
             return ValueTask.FromResult(plan);
         }
     }
+
     private RecipePlan? Read(int id)
     {
         var archive = provider.Archive;
         PathsIndex(archive);
-        if (!paths.TryGetValue(id, out var path)) return null;
-        // The activity's source item points at the result, whose reciprocal declaration owns the cost.
-        if (id is 490001020 or 490001021) return ReadMaterialCompound(archive, 490001020, 490001021);
-        if (id is JewelryBattleView.FragmentItemId or 490003590)
-            return ReadMaterialCompound(archive, JewelryBattleView.FragmentItemId, 490003590);
-        var sections = (PvfDocument.TryOpen(archive, "stackable/" + path, PvfPreamble.Ignore)?.Sections ?? []);
-        var type = sections.SingleOrDefault(s => s.Name == Fields.StackableTypeField.Name);
-        if (type is null || type.Values.Count != 2 || !type.Values[0].IsString
-            || archive.ResolveString(type.Values[0].Value) != "[recipe]"
-            || type.Values[1].Kind != PvfTokenKind.Int32 || type.Values[1].Value is not (0 or 1)) return null;
-        // Professional and conditional recipes require their own semantics; never silently grant success.
-        if (sections.Any(s => (s.Name == Fields.IntDataField.Name || s.Name == Fields.FailureItemField.Name || s.Name == Fields.FailItemField.Name)
-            || s.Name == Fields.NeedSkillField.Name && s.Values.Count != 0)) return null;
-        var input = Rows(Fields.InputItemField.Name); var output = Rows(Fields.OutputItemField.Name);
-        if (input.IsDefaultOrEmpty || output.IsDefaultOrEmpty) return null;
-        var rate = sections.Where(s => s.Name == Fields.SuccessRateField.Name).ToArray();
-        // Every A21 drawing that declares it gives 1; the client's wording for it is "crafted with a drawing".
-        var broadcast = sections.Any(s => s.Name == BroadcastTypeField
-            && s.Values is [{ Kind: PvfTokenKind.Int32, Value: not 0 }]);
-        // [recipe] 1 is only understood in its probabilistic requiem shape: [success rate], [fail output] and
-        // [maintain ability] normal together. Any other [recipe] 1 drawing keeps being refused.
-        if (type.Values[1].Value == 0) return rate.Length == 0 ? new(input, output) { Broadcast = broadcast } : null;
-        var fail = Rows(FailOutputField);
-        var maintain = sections.Where(s => s.Name == MaintainAbilityField).ToArray();
-        if (rate is not [{ Values: [{ Kind: PvfTokenKind.Int32 } chance] }] || chance.Value is < 0 or > 10000
-            || fail.IsDefaultOrEmpty
-            || maintain is not [{ Values: [{ IsString: true } mode] }] || archive.ResolveString(mode.Value) != "normal")
+        if (equipment.ContainsKey(id) || !paths.TryGetValue(id, out var path)
+            || PvfDocument.TryOpen(archive, "stackable/" + path, PvfPreamble.Ignore) is not { } script)
             return null;
-        return new(input, output) { Chance = new(chance.Value, fail, MaintainAbility: true), Broadcast = broadcast };
-        ImmutableArray<RecipeAmount> Rows(string tag)
+
+        var sections = script.Sections;
+        if (!sections.Any(s => s.Name == "[stackable type]" && s.Values.Any(t => t.IsString && archive.ResolveString(t.Value) == "[recipe]")))
+            return sections.Any(s => s.Name is "[action type]" or "[compound need material info]")
+                ? ReadLinkedCompound(archive, id) : null;
+        if (!ValidRecipeFields(archive, sections)) return null;
+        var fields = new RecipeFields(archive, sections);
+        var inputs = fields.Inputs();
+        var products = fields.Products();
+        if (products is not [var product] || product.ItemId == id
+            || inputs.Any(cost => cost.ItemId == id || cost.ItemId == product.ItemId)
+            || !fields.TryMaking(out var making))
+            return null;
+
+        // Resolve both the index and the script. A dangling entry or an ID declared in
+        // both indexes cannot establish whether to debit an instance or a stack.
+        (string Path, bool IsEquipment)? Template(int item)
         {
-            var rows = sections.Where(s => s.Name == tag).ToArray();
-            if (rows.Length != 1 || rows[0].Values.Count is 0 or > 128 || rows[0].Values.Count % 2 != 0
-                || rows[0].Values.Any(t => t.Kind != PvfTokenKind.Int32 || t.Value <= 0)) return [];
-            return rows[0].Values.Chunk(2).Select(pair => new RecipeAmount(pair[0].Value, pair[1].Value)).ToImmutableArray();
+            var isPiece = equipment.TryGetValue(item, out var file);
+            if (isPiece == paths.TryGetValue(item, out var relative)) return null;
+            var fullPath = isPiece ? file! : "stackable/" + relative;
+            return archive.FindFile(fullPath) >= 0 ? (fullPath, isPiece) : null;
         }
+
+        var gold = 0;
+        var pieces = new List<int>();
+        // Repeated stack rows are additive (e.g. 5553). Keep first occurrence order and
+        // validate the total before narrowing. Two copies of one equipment stay ambiguous.
+        var costs = ImmutableArray.CreateBuilder<RecipeAmount>();
+        foreach (var group in inputs.GroupBy(x => x.ItemId))
+        {
+            var total = group.Sum(x => (long)x.Count);
+            if (total > int.MaxValue) return null;
+            if (group.Key == 0)
+            {
+                if (reservedProduction.Value.Contains(id)) return null;
+                gold = (int)total;
+                continue;
+            }
+            if (Template(group.Key) is not { } material || material.IsEquipment && total != 1) return null;
+            costs.Add(new(group.Key, (int)total));
+            if (material.IsEquipment) pieces.Add(group.Key);
+        }
+        if (Template(product.ItemId) is not { } output || output.IsEquipment && product.Count != 1)
+            return null;
+        if (!fields.MatchesMode(pieces.Count > 0) || pieces.Count > 0 && !output.IsEquipment)
+            return null;
+        var primary = fields.Number("[recipe primary item]");
+        if (pieces.Count == 1) primary ??= pieces[0];
+        if (primary is { } selected && !pieces.Contains(selected) || pieces.Count > 1 && primary is null)
+            return null;
+        var chance = fields.Chance(primary.HasValue);
+        if (chance is not null)
+        {
+            var seen = new HashSet<int>();
+            foreach (var refund in chance.FailOutputs)
+            {
+                if (!seen.Add(refund.ItemId) || refund.ItemId == id) return null;
+                if (refund.ItemId == primary && refund.Count == 1) continue;
+                if (Template(refund.ItemId) is not { IsEquipment: false }) return null;
+            }
+        }
+
+        var profession = fields.Number("[recipe disjointer level]");
+        var knownRequirement = LegacyDisjointerRank(product.ItemId);
+        if (profession.HasValue && knownRequirement != 0 && profession.Value != knownRequirement)
+            return null;
+        var plan = new RecipePlan(costs.ToImmutable(), [product])
+        {
+            GoldCost = gold,
+            Broadcast = fields.Number(BroadcastTypeField) == 1,
+            Chance = chance,
+            DisjointerLevel = profession ?? knownRequirement,
+            // Only the explicit type-0 grammar historically permits deterministic equipment batches.
+            SingleAttempt = chance is not null || primary.HasValue || making is not null
+                || output.IsEquipment && (fields.Suffix != 0 || fields.Has("[int data]"))
+        };
+
+        if (primary is { } source)
+            return ChangeEquipment(archive, fields, source, pieces.Count, product.ItemId, making, plan);
+
+        if (fields.HasConversionFlag || fields.Category is not (null or "event")) return null;
+        if (making is null) return plan;
+        if (!output.IsEquipment || RollReinforcement(archive, output.Path) is not { } roll)
+            return null;
+        return plan with { ItemMaking = making with { RollReinforcement = roll } };
     }
 
-    private RecipePlan? ReadMaterialCompound(PvfArchive archive, int materialId, int productId)
+    private static bool? RollReinforcement(PvfArchive archive, string template)
     {
-        if (paths is null || !paths.TryGetValue(materialId, out var materialPath) || !paths.TryGetValue(productId, out var productPath))
+        // A crafting output can omit [minimum level], required by the unrelated equipment upgrade reader.
+        var root = PvfDocument.TryOpen(archive, template, PvfPreamble.Ignore)?.AtRoot().Sections;
+        if (root is null
+            || root.Where(s => s.Name == "[rarity]").ToArray() is not
+                [{ Values: [{ Kind: PvfTokenKind.Int32, Value: >= 0 and <= 6 } rarity] }]
+            || root.Where(s => s.Name == "[equipment type]").ToArray() is not [{ Values: var type }]
+            || type.Count is < 1 or > 2 || !type[0].IsString
+            || type.Count == 2 && type[1] is not { Kind: PvfTokenKind.Int32, Value: >= 0 }
+            || !PvfEquipmentSlots.BusinessByName.TryGetValue(archive.ResolveString(type[0].Value), out var slot)
+            || slot.Space != BusinessInventorySpace.WornEquipment)
             return null;
-        var source = PvfDocument.TryOpen(archive, "stackable/" + materialPath, PvfPreamble.Ignore)?.AtRoot();
-        if (source?.Sections.SingleOrDefault(section => section.Name == "[action type]")?.Values
-            is not [{ IsString: true } action, { Kind: PvfTokenKind.Int32 } target] || target.Value != productId
-            || archive.ResolveString(action.Value) != "[compound item]") return null;
-        var sections = PvfDocument.TryOpen(archive, "stackable/" + productPath, PvfPreamble.Ignore)?.Sections ?? [];
-        var block = sections.SingleOrDefault(section => section.Name == "[compound need material info]");
-        if (block is null) return null;
-        var cost = sections.SkipWhile(section => section != block).Take(5).ToArray();
-        return cost is
-        [
-            { Values.Count: 0 },
-            { Name: "[material count]", Values: [{ Kind: PvfTokenKind.Int32, Value: 1 }] },
-            { Name: "[materials]", Values: [{ Kind: PvfTokenKind.Int32 } material,
-                { Kind: PvfTokenKind.Int32, Value: > 0 and var count }] },
-            { Name: "[/materials]" },
-            { Name: "[/compound need material info]" },
-        ] && material.Value == materialId ? new([new(materialId, count)], [new(productId, 1)]) { MaterialsOnly = true } : null;
+        return rarity.Value != (int)DropRarity.Chronicle && slot != PvfEquipmentSlots.BusinessByName["[title name]"];
     }
 }

@@ -50,6 +50,12 @@ BodyLength = 未知（字段集合已知不完整）
 
 <!-- rks:machine:end -->
 
+## A21 制作点数全量同步
+
+- **WireCaptured / Confirmed**　[A21 参照入场第 86 帧](../../patterns/data/traces/a21-reference-entry-bytes-20260825.md) 的 body 为 `00`，只覆盖空列表。
+- **ClientStatic / High**　上方接收入口 `0x01F97740` 可见计数和每项两次读取。非空列表按 `u8 count + count × (u8 category, u16 points)` 解释，类别与具体装备种类的对应、非空实帧及界面效果待实机核对。
+- **CurrentImplementation / Confirmed**　选角（含重登）和转职刷新由 `SkillPointSlotStateMessage` 编码角色的 `SkillPointSlots`。按类别 0～10 升序发送非零累计点数，每类至多一项。技能页刷新 `0x0013` 不发送本列表。同号的[公会拒绝申请 CMD](../client-to-server/0x015F.md) 独立处理。
+
 <!-- rks:a12:begin -->
 
 > **本区结论得出于 A12 客户端**（SHA-256 `F78F0AEA…`），**A21 上尚未复核**。
@@ -94,3 +100,19 @@ BodyLength = 未知（字段集合已知不完整）
 <!-- 走过的死胡同也要写：它能避免下一个人重复同样的尝试。 -->
 
 <!-- rks:a12:end -->
+
+## A21 制作熟练度全量快照
+
+**ClientStatic / Confirmed**。A21 b1 `0DC93D72…`，以下为 RVA。注册点 `0x01F97A92` 将 NOTI `0x015F` 指向 `0x01F97740`。同号 CMD 属于另一张表。
+
+| Body 偏移 | 编码 | 含义 |
+|---|---|---|
+| 0 | u8 | 条数 n |
+| 1 + 3i | u8 | 制作分类，0～10，对照[分类表和复核脚本](../../../Document/tasks/recipe-175-p0/README.md) |
+| 2 + 3i | u16 LE | 该类累计点数 |
+
+读取量 `1 + 3n`。角色对象存在时先清空其 `+0x5F28` 容器（`0x01F9775E → 0x01452030 → 0x00C4B5B0`），再循环读完每项。`0x01F9778A` 跳过编号 ≥ 11 的应用，合法项在 `0x01F977A1 → 0x01472CC0` 按键相加。重复编号会累加，空表也会清空。发端应在同一份快照中每类至多一项，零点可省。重连可重发完整快照，不能把旧快照后的[增量](NOTI-0x0160.md)再次叠到新快照上。
+
+**WireCaptured / Confirmed**。[A21 参照选角第 86 帧](../../patterns/data/traces/a21-reference-entry-bytes-20260825.md) 仅见 `00`。构造例 `02 00 13 00 01 28 00` 表示武器 19 点、布甲 40 点，其余清零。非空项、重登和转职显示待实机验证。
+
+**CurrentImplementation / Confirmed**。集成基线 `4c2d206` 的 `SkillPointSlotStateMessage` 通过 `EncodeSkillPointSlots` 写入条数和 `(SlotIndex, Value)`。选角和转职已有调用，编码器只检查宽度，分类范围和去重由上游保证。
