@@ -141,6 +141,7 @@ updated: 2026-12-26
   - **主动邀请**由任意队员发起，被邀请者本人确认。两个已有队伍不能通过邀请合并。
   - **申请入队**时，无队玩家可点击任意成员。普通队伍和安图恩小队都只向该队当前队长发送申请，按队长和申请人保存待审批关系。攻坚团长只有兼任目标小队队长时才能审批。换队长后旧申请失效，即使原队长重新接任也须重新申请。批准时复核队长、申请人状态、队伍归属及容量。
   - 待处理请求按 `(Recipient, Sender)` 成对保存，有效期 **30 秒**，避免后发请求静默覆盖先发请求。
+  - [普通邀请的手动拒绝](../../../protocol/game/client-to-server/0x000B.md) 和入队申请的拒绝只消耗应答者与发起者之间该方向的请求。仅未过期且双方队伍代次匹配时向发起方的当前会话提示一次。重复、陈旧或无法识别的拒绝不产生提示，也不进入建队或攻坚小队接受流程。
   - 请求校验要求双方处于同一频道、同一城镇公共区（`StandingInTown`）且均未处于团本租约；批准时复检队伍代次、容量、双方在线与区域一致性。
   - **拒绝回包**：`0x000A` / `0x000B` 的失败体为 **3 字节**（`00 <reason> <reqType>`，缺第 3 字节会导致客户端越界读取）；`0x000C` / `0x000D` / `0x000E` / `0x0079` 失败体为 2 字节（`00 <reason>`）。成功路径维持无 CMD ACK。
 
@@ -205,7 +206,7 @@ A21 的组队目录、候补窗和快速组队各有入口，部分界面共用�
   - [flow-dungeon-entry.md](../../../protocol/patterns/flow-dungeon-entry.md)：组队选图、UDP 主机发布与进图编排。
 - 客户端到服务端（C2S）：
   - [0x0002.md](../../../protocol/game/client-to-server/0x0002.md)：上报 UDP 端点与端口，触发 `NOTI 0x000B` 补发。
-  - [0x000A.md](../../../protocol/game/client-to-server/0x000A.md) / [0x000B.md](../../../protocol/game/client-to-server/0x000B.md)：队伍邀请/入队申请与接受回应（拒绝体为 3 字节）。
+  - [0x000A.md](../../../protocol/game/client-to-server/0x000A.md) / [0x000B.md](../../../protocol/game/client-to-server/0x000B.md)：队伍邀请、入队申请、接受与拒绝回应。
   - [0x000C.md](../../../protocol/game/client-to-server/0x000C.md)：创建队伍或修改设置/标题。
   - [0x000D.md](../../../protocol/game/client-to-server/0x000D.md) / [0x000E.md](../../../protocol/game/client-to-server/0x000E.md) / [0x0079.md](../../../protocol/game/client-to-server/0x0079.md)：离队（含副本内 P2P 超时退队）、踢人与移交队长。
   - [0x00A6.md](../../../protocol/game/client-to-server/0x00A6.md)：请求队员实时摘要。

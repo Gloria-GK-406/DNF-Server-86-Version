@@ -14,6 +14,8 @@ using Dfo.Server.Telemetry.Parsers;
 using Dfo.Server.Telemetry.Processing;
 using Dfo.Server.Telemetry.Storage;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using TouchSocket.Core;
@@ -66,6 +68,78 @@ public sealed class TelemetryWireIsolationTests : IDisposable
         var path = Path.Combine(tempDir, fileName);
         createdDatabases.Add(path);
         return path;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Peer_connect_reports_use_only_the_default_network_telemetry_route(bool enabled)
+    {
+        var dbPath = RegisterDb("peer.db");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Telemetry:Enabled"] = enabled.ToString(),
+            ["Telemetry:DatabasePath"] = dbPath,
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<GameplayProbeDecoder>();
+        new TelemetryModule().ConfigureServices(services, configuration);
+        await using var provider = services.BuildServiceProvider();
+        var routes = provider.GetServices<TelemetryRouteRegistration>().ToArray();
+        var route = Assert.Single(routes, r => r.Selector == 1 && r.Type == 0x0061);
+        Assert.Equal(TelemetryCategory.Network, route.Category);
+        Assert.DoesNotContain(routes, r => r.Selector == 0 && r.Type == 0x0061);
+
+        var worker = provider.GetServices<IHostedService>().OfType<TelemetryBackgroundService>().Single();
+        var pipeline = provider.GetRequiredService<GameTelemetryPipeline>();
+        var session = DispatchProxy.Create<ISession, Session>();
+        var connections = new TouchSocketConnectionRegistry();
+        connections.Add(session, NetworkEndpointKind.Game);
+        var dispatcher = new RecordingDispatcher();
+        var decoders = new GameMessageDecoderRegistry(
+            [new GameMessageDecoderRegistration(0x01, 0x0003, typeof(GameplayProbeDecoder))],
+            routes, provider);
+        var plugin = new GameNetworkPlugin(connections, null!, dispatcher, decoders, pipeline,
+            NullLogger<GameNetworkPlugin>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            // Both A21 bodies from #182, then a short report and an ordinary gameplay frame.
+            await Send(0x0061, 35, [1, 1, 0]);
+            await Send(0x0061, 36, [1, 2, 0]);
+            await Send(0x0061, 37, [1, 2]);
+            await Send(0x0003, 38, []);
+            var next = Assert.IsType<GameplayProbeMessage>(Assert.Single(dispatcher.Messages));
+            Assert.Equal(4L, next.Metadata.InboundOrdinal);
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+
+        if (!enabled)
+        {
+            Assert.False(File.Exists(dbPath));
+            Assert.False(pipeline.Reader.TryRead(out _));
+            return;
+        }
+
+        var query = provider.GetRequiredService<ITelemetryQueryService>();
+        var events = await query.QueryEventsAsync(new TelemetryEventQuery(MessageTypeCode: 0x0061));
+        Assert.Equal(3, events.Count);
+        foreach (var peer in new[] { 1, 2 })
+        {
+            var report = Assert.Single(events, e => e.Sequence == 34 + peer);
+            Assert.Equal(TelemetryParseStatus.Parsed, report.ParseStatus);
+            Assert.Equal($"010{peer}00", report.RawHex);
+            Assert.Equal($"result=1 peer={peer}", report.Summary);
+        }
+        Assert.Equal(TelemetryParseStatus.ParseFailed, Assert.Single(events, e => e.Sequence == 37).ParseStatus);
+
+        async Task Send(ushort type, ushort seq, byte[] body) =>
+            await plugin.OnTcpReceived(session, new ReceivedDataEventArgs(ReadOnlyMemory<byte>.Empty,
+                BuildFrame(1, type, seq, body)));
     }
 
     [Fact]

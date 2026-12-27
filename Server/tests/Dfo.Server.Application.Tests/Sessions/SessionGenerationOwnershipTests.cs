@@ -471,6 +471,7 @@ public sealed class SessionGenerationOwnershipTests
             PartyCharacterSnapshot target,
             PartyInviteDisplayState display) => PartyOperationResult.Success();
 
+        public bool DeclineInvite(CharacterId invitee, CharacterId inviter) => throw new NotSupportedException();
         public PartyOperationResult AcceptInvite(
             PartyCharacterSnapshot invitee,
             PartyCharacterSnapshot inviter) => PartyOperationResult.Success();

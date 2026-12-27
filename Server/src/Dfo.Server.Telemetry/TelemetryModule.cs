@@ -90,6 +90,10 @@ public sealed class TelemetryModule : IServerModule
         services.AddSingleton(TelemetryRouteRegistration.ForGameMessage(
             ClientMessageType.GameRuntimeTingStatistic, TelemetryCategory.Runtime));
 
+        // A21 peer connectivity report. The client does not need an acknowledgement.
+        services.AddSingleton(TelemetryRouteRegistration.ForGameMessage(
+            ClientMessageType.GamePeerConnectResult, TelemetryCategory.Network));
+
         // 10 unparsed one-way client reports (stored as Unparsed with bounded raw hex + hourly rollups)
         services.AddSingleton(TelemetryRouteRegistration.ForGameMessage(
             ClientMessageType.GameFpsPerformanceStatistic, TelemetryCategory.Performance));
@@ -121,6 +125,7 @@ public sealed class TelemetryModule : IServerModule
         services.AddSingleton<ITelemetryPayloadParser, SessionMetricsParser>();
         services.AddSingleton<ITelemetryPayloadParser, CeraQueryParser>();
         services.AddSingleton<ITelemetryPayloadParser, RuntimeTingStatisticParser>();
+        services.AddSingleton<ITelemetryPayloadParser, PeerConnectResultParser>();
         services.AddSingleton<ITelemetryPayloadParser, SecurityStatusParser>();
     }
 

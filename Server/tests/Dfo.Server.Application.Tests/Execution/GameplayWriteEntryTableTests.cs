@@ -427,6 +427,7 @@ public sealed class GameplayWriteEntryTableTests
         ["PartyService.Replace(PartyLease, IReadOnlyList<PartyLeaseSquad>)"] = W,
         ["PartyService.Return(PartyLease)"] = W,
         ["PartyService.AcceptInvite(PartyCharacterSnapshot, PartyCharacterSnapshot)"] = W,
+        ["PartyService.DeclineInvite(CharacterId, CharacterId)"] = W,
         ["PartyService.CleanupCharacter(CharacterId)"] = W,
         ["PartyService.CreateOrUpdateSettings(PartyCharacterSnapshot, PartySettings, PartyTitle)"] = W,
         ["PartyService.FindByKey(PartyKey)"] = R,

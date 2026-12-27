@@ -373,6 +373,28 @@ internal sealed partial class GameResponsePeerCommandHandler(ISelectedSessionDom
             return false;
         }
 
+        // Resolve non-acceptances before admission and raid preparation, which also uses type 0.
+        if (message.InvalidPartyBodyLength is not null || message.Tail.Length != 0)
+        {
+            if (GameRequestFreshness.IsStale(message.Metadata) || !sessions.IsInWorld(invitee)
+                || !sessions.TryGetInWorld(message.InviterWireUserId, out var sender))
+                return false;
+
+            var declined = parties.DeclineInvite(invitee.CharacterId, sender.CharacterId);
+            if (!message.IsPartyDecline)
+            {
+                logger.LogWarning("RESPONSE_PEER invalid type 0 body({Length}B) invitee={Invitee} inviter={Inviter} canceled={Canceled}",
+                    message.InvalidPartyBodyLength ?? 7 + message.Tail.Length, invitee.WireUserId, sender.WireUserId, declined);
+                return false;
+            }
+            if (declined)
+                await outbox.RegisterSessionCmdAsync(sender, new ResponsePeerRefusal(PartyRefusalCode.InvitationDeclined, 0),
+                    cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("RESPONSE_PEER invitee={Invitee} inviter={Inviter} declined={Declined}",
+                invitee.WireUserId, sender.WireUserId, declined);
+            return declined;
+        }
+
         if (!sessions.TryGetInWorld(message.InviterWireUserId, out var inviter))
         {
             logger.LogInformation(

@@ -85,6 +85,7 @@ internal sealed class PartyMutationProbe(IPartyService inner, Action<string, Cha
     public IReadOnlyList<PartySnapshot> Query(PartyDirectoryQuery query) => inner.Query(query);
     public PartyOperationResult CreateOrUpdateSettings(PartyCharacterSnapshot character, PartySettings settings, PartyTitle title) => inner.CreateOrUpdateSettings(character, settings, title);
     public PartyOperationResult RequestInvite(PartyCharacterSnapshot inviter, PartyCharacterSnapshot target, PartyInviteDisplayState display) => inner.RequestInvite(inviter, target, display);
+    public bool DeclineInvite(CharacterId invitee, CharacterId inviter) => inner.DeclineInvite(invitee, inviter);
     public PartyOperationResult AcceptInvite(PartyCharacterSnapshot invitee, PartyCharacterSnapshot inviter) => inner.AcceptInvite(invitee, inviter);
     public PartyOperationResult TransferLeadership(CharacterId leader, CharacterId target) { observe?.Invoke("transfer", leader, target); return inner.TransferLeadership(leader, target); }
     public PartyOperationResult RemoveMember(CharacterId leader, CharacterId target) { observe?.Invoke("remove", leader, target); return inner.RemoveMember(leader, target); }
@@ -108,6 +109,7 @@ internal sealed class RecordingPartyMutations(Action<CharacterId>? observed = nu
     public IReadOnlyList<PartySnapshot> Query(PartyDirectoryQuery query) => directory.Query(query);
     public PartyOperationResult CreateOrUpdateSettings(PartyCharacterSnapshot character, PartySettings settings, PartyTitle title) => throw new NotSupportedException();
     public PartyOperationResult RequestInvite(PartyCharacterSnapshot inviter, PartyCharacterSnapshot target, PartyInviteDisplayState display) => throw new NotSupportedException();
+    public bool DeclineInvite(CharacterId invitee, CharacterId inviter) => throw new NotSupportedException();
     public PartyOperationResult AcceptInvite(PartyCharacterSnapshot invitee, PartyCharacterSnapshot inviter) => throw new NotSupportedException();
     public PartyOperationResult TransferLeadership(CharacterId leader, CharacterId target) => throw new NotSupportedException();
     public PartyOperationResult RemoveMember(CharacterId leader, CharacterId target) => throw new NotSupportedException();

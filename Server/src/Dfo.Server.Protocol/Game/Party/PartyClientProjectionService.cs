@@ -110,6 +110,9 @@ public sealed class PartyClientProjectionService(
         PartyInviteDisplayState display) =>
         Project(inner.RequestInvite(inviter, target, display));
 
+    public bool DeclineInvite(CharacterId invitee, CharacterId inviter) =>
+        inner.DeclineInvite(invitee, inviter);
+
     public PartyOperationResult AcceptInvite(
         PartyCharacterSnapshot invitee, PartyCharacterSnapshot inviter) =>
         Project(inner.AcceptInvite(invitee, inviter));
