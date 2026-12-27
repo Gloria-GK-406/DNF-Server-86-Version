@@ -23,7 +23,7 @@ internal sealed class LevelUpTicketDomainService(IOpeningInventoryDomainService 
         if (identity is null || progress is null || condition is null)
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Character state unavailable.");
         var quests = await states.QuestsAsync(session.AccountId, session.CharacterId, ct).ConfigureAwait(false);
-        var plan = await rules.PlanAsync(source, item, identity, progress, condition.HardcoreMode != 0, quests, at, ct)
+        var plan = await rules.PlanAsync(source, item, identity, progress, condition.HardcoreMode != 0, quests, at, Random.Shared.Next(), ct)
             .ConfigureAwait(false);
         var result = await inventory.ApplyAsync(session, plan.Effects, at, footprint, ct).ConfigureAwait(false);
         var points = await character.RemainingSkillPointsAsync(ct).ConfigureAwait(false)

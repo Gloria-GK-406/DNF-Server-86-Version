@@ -22,5 +22,5 @@ public interface ILevelUpTicketRuleService
 {
     ValueTask<LevelUpTicketPlan> PlanAsync(BusinessSlot source, ItemReference item,
         CharacterIdentityState identity, CharacterProgressionState progress, bool hardcore,
-        QuestStateFacts quests, DateTimeOffset at, CancellationToken ct);
+        QuestStateFacts quests, DateTimeOffset at, int seed, CancellationToken ct);
 }

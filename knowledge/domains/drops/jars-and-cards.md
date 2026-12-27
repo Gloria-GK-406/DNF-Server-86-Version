@@ -74,7 +74,7 @@ evidence:
   - eacd6d279731:Document/SealedTreasure-Research-20261019/README.md
   - Document/GoldSilverHorn-20261019.md
   - eacd6d279731:Document/GoldSilverHorn-Research-20261019/rewards.md
-updated: 2026-12-13
+updated: 2026-12-26
 ---
 
 # 通关翻牌、袖珍罐与特色奖励开启
@@ -110,9 +110,9 @@ updated: 2026-12-13
 ## 2. 袖珍罐（`CMD 0x001B USE_LOTTERY_ITEM`）
 
 ### 2.1 启动缓存与随机抽取
-- Host 启动时（监听前）调用 `ILotteryDefinitionCache.InitializeAsync`，扫描 `stackable.lst` 全量解析 1,569 种 `[upgradable legacy]` 定义，为无诊断错误且单池单抽的定义预计算 `long` 累计权重边界并发布 `FrozenDictionary` 只读快照（A21 启动耗时约 163–171ms）。
+- Host 监听前调用 `ILotteryDefinitionCache.InitializeAsync`。启动缓存和按需解析按相同类型判定 `[int data]` 行宽。`[legacy]` 是模板、权重两列，每次一件。`[stackable legacy]` 与 `[upgradable legacy]` 是模板、权重、数量三列，模板 0 的第三列表示金币金额。无诊断错误且单池单抽才预计算 `long` 累计权重并发布只读快照。缓存命中不保证每种产物都能交付。
 - `Roll(potItemId)` 严格调用缓存 `GetRequired`（不回读 PVF），在 `[0, totalWeight)` 内生成随机整数并二分查找首个大于票据的上界；**采用实际池总权重归一化**（如 `7110=98002`、`7120=98224`、`7150=98000`，不补齐十万，不推测空奖），保留重复条目权重。
-- 开启事务原子完成：校验来源槽位与定义 → 抽取 1 次 → 校验奖励与空间 → 扣除源罐与 `[lottery use cost]` 金币 → 奖励入包。遇到不支持的结果（如时装/宠物/多件/带 `[lottery use need item]`）明确失败且不消耗、不静默重抽。同一选择会话记录最近成功序号防重复请求。
+- 校验来源槽、模式和预留空间后抽一次，校验产物和实际容量，在同一事务扣源罐、`[lottery use cost]` 金币及 `[lottery use need item]` 钥匙并交付。普通模式允许单件装备、消耗品/材料/任务/专家材料堆叠物和金币。未支持结果不重抽、不扣物。相同请求重放仅刷新状态。`[need material]` 只用于商店兑换。
 
 ### 2.2 A21 线格式与 62B 回包越界修复
 - **请求固定 4B**：`u16 mode + i16 sourceSlot`（`mode=0` 普通，`mode=1` 双倍契约；没有“两阶段确认”或 `0x00D9` 确认流程）。
@@ -123,7 +123,7 @@ updated: 2026-12-13
   - **单次抽取、双份独立实例**：一次抽取产生 2 件同名独立装备实例落入两个槽位，仅扣 1 个源罐、1 次金币与 1 次额度，整单原子提交或回滚。
   - **62B ACK**：`count = 2` 引用第一奖励槽，随后下发两件绝对投影、清源槽、金币投影，最后由 `OpeningCompleted` 追加 `CMD 0x036F` 全量快照。
   - **8 / 30 额度与续购重算（本服规则，已实机验收）**：本轮上限 8 次（`lottery_double_reward_used`）、当日累计上限 30 次（`lottery_double_reward_total_used`）。商城续购该项时仅对当前购买角色重算本轮已用为 `8 - Clamp(30 - totalUsed, 0, 8)`（累计达 30 后再续购不恢复可用次数）；非商城授予不触发重算。
-  - **错误码**：无资格/额度用尽回 `0x73`，背包不足两格回 `0x7E`，均不自动降级为普通开罐。
+  - 无资格或额度用尽回 `0x73`，背包不足两格也拒绝，不自动降级为普通开罐。普通和双倍开罐空间不足均回 [CMD 001B](../../../protocol/game/server-to-client/CMD-0x001B.md) 的 `0x04`。
 
 ### 2.4 `NOTI-0x0353` 开罐计数提示边界
 - 客户端 `NOTI-0x0353` 携带 2B 计数与阈值，仅控制 UI 购买按钮是否先弹固定文案 `70985`（“8次/30次”提示框），且普通与双倍成功 ACK 都会递增客户端计数，与双倍额度口径不一致。

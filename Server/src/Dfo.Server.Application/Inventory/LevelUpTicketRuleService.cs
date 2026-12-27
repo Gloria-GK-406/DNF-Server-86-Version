@@ -17,7 +17,7 @@ internal sealed class LevelUpTicketRuleService(IStackableActionDefinitionSource 
 {
     public async ValueTask<LevelUpTicketPlan> PlanAsync(BusinessSlot source, ItemReference item,
         CharacterIdentityState identity, CharacterProgressionState progress, bool hardcore,
-        QuestStateFacts state, DateTimeOffset at, CancellationToken ct)
+        QuestStateFacts state, DateTimeOffset at, int seed, CancellationToken ct)
     {
         var action = await actions.GetAsync(item.ItemId, ct).ConfigureAwait(false);
         if (action is not { IsReadable: true, Action: "[level up ticket]", LevelIncrease: > 0 })
@@ -27,7 +27,7 @@ internal sealed class LevelUpTicketRuleService(IStackableActionDefinitionSource 
             || progress.Level >= scale.TopLevel || hardcore && action.BlockedInHardcore
             || action.ExpiresAtUnixSeconds > 0 && at.ToUnixTimeSeconds() >= action.ExpiresAtUnixSeconds)
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Ticket level, mode or expiration restriction.");
-        var target = (byte)Math.Min(scale.TopLevel, (long)progress.Level + action.LevelIncrease);
+        var target = (byte)Math.Min(scale.TopLevel, (long)progress.Level + DrawIncrease(action, seed));
         var all = await quests.AllAsync(ct).ConfigureAwait(false);
         var cleared = state.Cleared.Select(x => new ClearedQuest(x.QuestId, x.Mark)).ToArray();
         // Match the upstream stage boundary, excluding event, hidden and unnamed stories.
@@ -52,5 +52,19 @@ internal sealed class LevelUpTicketRuleService(IStackableActionDefinitionSource 
             completed = [];
         }
         return new(target, completed, effects.Add(new SetCharacterLevelEffect(progress, target)));
+    }
+
+    internal static int DrawIncrease(StackableActionDefinition action, int seed)
+    {
+        if (action.LevelIncreaseChoices.Count == 0) return action.LevelIncrease;
+        // [levelup range] is the ceiling for a booster. Its one draw sets both quest and level targets.
+        var total = action.LevelIncreaseChoices.Sum(row => (long)row.Weight);
+        var ticket = new Random(seed).NextInt64(total);
+        foreach (var (levels, weight) in action.LevelIncreaseChoices)
+        {
+            ticket -= weight;
+            if (ticket < 0) return levels;
+        }
+        throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Empty level increase pool.");
     }
 }

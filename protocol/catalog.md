@@ -1549,9 +1549,15 @@ DGN120／121／122以独立大会领域服务复用统一门禁、单Cell四轮�
 
 [CMD0003](game/client-to-server/0x0003.md) 改为纯协议成功 ACK，不再撤销登录凭据；断线后使用既有 300 秒重连宽限，新连接交接和密码重新登录失效规则保留。实际切频道日志已定位 EXIT 后的新 LOGIN `ticket_rejected`；Host 回归覆盖先 EXIT 再登录 CH100 与切回普通频道。用户已确认普通频道与CH100切换验收通过；该切换行为为ClientVerified，其他恢复边界仍按自动化证据区分。
 
+## 消耗品规则与原生入口（#41）
+
+**CurrentImplementation**。[个人金库](game/client-to-server/0x0198.md)、[背包](game/client-to-server/0x01AF.md)、[账号金库](game/client-to-server/0x0204.md#账号金库升级工具动作-145) 按各自入口校验固定目标和逐档券。[旧罐](game/client-to-server/0x001B.md) 沿用普通模式与双倍模式。[共享特效](game/client-to-server/0x00FB.md) 补有动画的烟火和玫瑰。[升级券](game/client-to-server/0x01A2.md) 单次抽取目标等级。**ClientStatic**。个人金库动作 45 需要确认，固定工具 50 未见对应右键动作。[真爱玫瑰](game/client-to-server/0x00FB.md) 在发包前检查活动 2004，[接收端](game/server-to-client/NOTI-0x00DB.md#rose2004) 另有专用分支。没有本次请求实帧。[分类与待验项](../Document/tasks/consumable-use-41/README.md)
+
+**ClientStatic / Confirmed**。[升级券确认窗](game/client-to-server/0x01A2.md) 的多级模板 27218 显示起始等级，固定 +10 和随机券共用。[开罐拒绝提示](game/server-to-client/CMD-0x001B.md) 中 04 表示空间不足，7E 触发防沉迷提示。**ClientVerified**。Full41 满包曾触发 7E，服务端日志确认未消耗。**CurrentImplementation**。普通和双倍开罐空间不足统一回 04，已验证编码结果，修正后的画面未复验。
+
 ## 2026-10-07 升级券
 
-[CMD01A2](game/client-to-server/0x01A2.md) 已接入升级券领域服务：PVF 等级范围/升级幅度/模式限制，真实背包扣券与角色 SetLevel、旧主线清理同事务，提交后更新背包、经验点数、任务和技能。请求 `05 00 00` 已观察。首次部署使用原生非零分支，用户反馈升级后弹旧活动窗口；补追确认该分支在等级 >=60 时显示窗口 0x191，当前业务成功改为上游同样的 `00 00` 静默回执，并由 NOTI 同步状态。请求为 WireCaptured，修正为 ClientStatic + CurrentImplementation，修正后 UI 待实机验收。见[说明与验证](../Document/level-up-ticket-20261007.md)。
+[CMD01A2](game/client-to-server/0x01A2.md) 已接入升级券领域服务：PVF 等级范围/升级幅度/模式限制，真实背包扣券与角色 SetLevel、旧主线清理同事务，提交后更新背包、经验点数、任务和技能。请求 `05 00 00` 已观察。首次部署使用原生非零分支，用户反馈升级后弹旧活动窗口；补追确认该分支在等级 >=60 时显示窗口 0x191，当前业务成功改为上游同样的 `00 00` 静默回执，并由 NOTI 同步状态。请求为 WireCaptured，修正为 ClientStatic + CurrentImplementation，2026-12-27 已实测连续升级，未单独记录关窗时序。见[说明与验证](../Document/level-up-ticket-20261007.md)。
 
 ## 2026-10-07 深渊缺票拒绝修正
 

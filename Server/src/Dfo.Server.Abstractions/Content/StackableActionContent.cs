@@ -24,6 +24,7 @@ public sealed record StackableActionDefinition(
     public int EntryIncrease { get; init; }
     public int GuildDungeonExtensionCost { get; init; }
     public int LevelIncrease { get; init; } = 1;
+    public IReadOnlyList<(int Levels, int Weight)> LevelIncreaseChoices { get; init; } = [];
     public bool BlockedInHardcore { get; init; }
     public IReadOnlyList<int>? ListedQuestClear { get; init; }
 

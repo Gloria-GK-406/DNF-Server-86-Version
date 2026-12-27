@@ -441,6 +441,25 @@ public sealed class AvatarCompoundTests
         Assert.Empty(f.Sender.Messages);
     }
     [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Discarding_a_valid_plan_keeps_both_avatars_and_only_confirmation_spends_the_cube(bool confirm)
+    {
+        using var f = Fixture(new() { Rate = 0 });
+        await Seed(f);
+        var plan = await f.Services.GetRequiredService<IAvatarCompoundRuleService>().PlanAsync(0, 80, Input(), 21,
+            new ItemSnapshot { ItemId = 39086 }, new ItemSnapshot { ItemId = 39087 }, 42, default);
+        Assert.Equal(AvatarCompoundRejection.None, plan.Rejection);
+        // A21 opens and cancels locally. Only confirmation sends 0x0063.
+        if (confirm) await Send(f);
+        Assert.Equal(confirm ? 1 : 2, f.Count(21));
+        Assert.Equal(confirm ? 0 : 1, f.Count(39086));
+        Assert.Equal(confirm ? 0 : 1, f.Count(39087));
+        Assert.Equal(confirm ? 1 : 0, f.Count(39088));
+        Assert.Equal(confirm ? 1 : 0, f.Sender.Messages.Count);
+    }
+
+    [SkippableTheory]
     [InlineData(false, 89)]
     [InlineData(true, 131)]
     public async Task Wire_success_contains_consumed_quantities_and_fixed_two_conditional_records(bool rare, int length)
@@ -565,6 +584,7 @@ public sealed class AvatarCompoundTests
     [InlineData(10008512, 1)]
     [InlineData(10008013, 5)]
     [InlineData(10007246, 5)]
+    [InlineData(2683630, 5)]
     public async Task Mismatched_or_undeclared_converters_never_spend_materials(int converter, byte category)
     {
         using var f = Fixture();

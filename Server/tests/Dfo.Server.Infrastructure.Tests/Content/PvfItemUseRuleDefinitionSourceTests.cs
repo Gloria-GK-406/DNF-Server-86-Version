@@ -16,6 +16,23 @@ namespace Dfo.Server.Infrastructure.Tests.Content;
 public sealed class PvfItemUseRuleDefinitionSourceTests
 {
     [SkippableFact]
+    public async Task Shared_animations_are_explicit_and_do_not_enable_unrelated_etc_items()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var source = new PvfItemUseRuleDefinitionSource(provider);
+        foreach (var id in new[] { 2680401, 2680415, 2680718, 2680800, 2749053, 2749112, 2749113, 2749364, 2749713 })
+        {
+            var rule = await source.GetAsync(id, default);
+            Assert.True(rule!.IsReadable);
+            Assert.True(rule.IsConsumedOnUse);
+            Assert.Equal((byte)0, rule.SharedEffectSelector);
+        }
+        foreach (var id in new[] { 50, 10002225, 490700150 })
+            Assert.Null((await source.GetAsync(id, default))!.SharedEffectSelector);
+    }
+
+    [SkippableFact]
     public async Task LostLand_repair_coupon_preserves_action_and_dungeon_restriction()
     {
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
