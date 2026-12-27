@@ -21,6 +21,7 @@ public enum CeraShopRejection
 {
     None, NoSession, InvalidRequest, UnknownProduct, UnsupportedProduct, InvalidChoice,
     PurchaseLevel, InsufficientFunds, NoRoom, StateChanged, StorageFailure, PurchaseRestricted, InsufficientAvatarCoupons,
+    InsufficientGold, GiftDisallowed, CouponUnavailable,
 }
 
 public sealed record CeraShopPurchaseReceipt(SelectedSessionIdentity Session, ImmutableArray<int> ProductIds,

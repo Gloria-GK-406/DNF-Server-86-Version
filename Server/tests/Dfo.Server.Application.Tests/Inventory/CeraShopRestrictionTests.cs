@@ -239,7 +239,7 @@ public sealed class CeraShopRestrictionTests
         await CeraPurchaseWire.SendAsync(shop.Host, Convert.FromHexString(wireHex), 8);
         var repeatAck = Assert.IsType<Dfo.Server.Protocol.Game.CeraShopPurchase.CeraShopPurchaseResponse>(Assert.Single(shop.Host.Sender.Messages));
         Assert.Null(repeatAck.ProductId);
-        Assert.Equal(1, repeatAck.ErrorCode);
+        Assert.Equal(113, repeatAck.ErrorCode);
         Assert.Equal(9000, shop.Cera);
         Assert.Equal(50, shop.Host.Count(selectedItem));
 
@@ -272,11 +272,18 @@ public sealed class CeraShopRestrictionTests
         // Purchase level below 40.
         shop.Host.Sql($"UPDATE characters SET level=39, exp={shop.Host.ExperienceForLevel(39)} WHERE character_id=1;");
         Assert.Equal(CeraShopRejection.PurchaseLevel, (await shop.Buy(valid)).Rejection);
+        await shop.Handle(CeraShopTestContent.Input(valid));
+        var refusal = Assert.IsType<Dfo.Server.Protocol.Game.CeraShopPurchase.CeraShopPurchaseResponse>(
+            Assert.Single(shop.Host.Sender.Messages));
+        Assert.Equal(13, refusal.ErrorCode);
+        Assert.Null(refusal.ProductId);
+        Assert.Equal(100000, shop.Cera);
+        shop.Host.Sender.Messages.Clear();
         shop.Host.Sql($"UPDATE characters SET level=40, exp={shop.Host.ExperienceForLevel(40)} WHERE character_id=1;");
 
         // Gift disallowed.
         var rules = shop.Host.Services.GetRequiredService<ICeraShopRuleService>();
-        Assert.Equal(CeraShopRejection.UnsupportedProduct, (await rules.QuoteAsync(
+        Assert.Equal(CeraShopRejection.GiftDisallowed, (await rules.QuoteAsync(
             new(0, 1, 0, [valid]) { GiftRecipientName = "gift3"u8.ToArray() }, 40, shop.Host.Clock.GetUtcNow(), 1, default)).Rejection);
 
         // Insufficient funds (1679 < 1680).

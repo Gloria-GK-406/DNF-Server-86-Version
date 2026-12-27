@@ -86,7 +86,7 @@ evidence:
   - eacd6d279731:Document/tasks/pvf-package-content-340/README.md
   - protocol/patterns/flow-npc-shop.md
   - protocol/patterns/flow-package-opening.md
-updated: 2026-12-13
+updated: 2026-12-25
 ---
 
 # 商城系统总览
@@ -108,6 +108,8 @@ updated: 2026-12-13
 ## 现行核心机制与数据流
 
 ### 1. CERA 点券商城购买与同步
+
+- 自购与赠礼共用 [CMD 0040 拒绝码表](../../../protocol/game/server-to-client/CMD-0x0040.md#商城拒绝码1792026-12-25)。扩容不符合下一档条件（如账号金库未开通时买 100534、主背包已 24 格时买 101098）归入购买限制 113。等级不足回 13，商品禁赠回 109。优惠券不可用与装扮兑换券不足分别回 162 和 108。仅对拒绝原因分类，不改变扣费、投递和事务条件。
 - **权威报价**：所有商品价格、物品定义、期限档位与选项均由 `PvfCeraShopDefinitionSource` 从当前挂载 PVF（`etc/cerashop.etc` 及关联装备/技能表）读取，不采信客户端自报价格。
 - **扣款优先级与事务**：普通支付按 `欢乐代币券 → 代币券 → 点券` 顺序扣减，声明仅点券或券类时按商品限制校验，金币价一并检查；扣款、限购组记录、契约续期与全部发货在单一 SQLite 事务内提交，任一条目非法或空间不足整笔回滚。
 - **装扮与名称装饰卡**：装扮同时支持装备内联 `[avatar select ability]` 与公共表 `skill/abilitydatas.dat`（`[ability case index]`），按声明 ID 原样校验；名称装饰卡（`[equipment type] [name tag]`）直接激活并写入 `characters.name_tag_item_id` / `name_tag_expire_time`（同款续期、换款覆盖），经 `CharacterUserStateProjection` 发送完整 `USERINFO`（`NOTI 0x0002`）刷新本人与周围可见玩家。
