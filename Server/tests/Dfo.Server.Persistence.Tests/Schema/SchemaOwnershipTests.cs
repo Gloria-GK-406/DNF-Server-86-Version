@@ -53,9 +53,11 @@ public sealed class SchemaOwnershipTests
         // the declarations went missing.
         Assert.Contains("character_potion_buffs(", shape, StringComparison.Ordinal);
         Assert.Contains("account_cera_purchase_groups(", shape, StringComparison.Ordinal);
+        Assert.Contains("player_drop_custody(drop_id:TEXT,item_core:BLOB,item_count:INTEGER,item_id:INTEGER,item_uid:INTEGER,kind:TEXT,owner_id:INTEGER,run_id:TEXT)",
+            shape, StringComparison.Ordinal);
         Assert.Contains("character_item_making_progress(category:INTEGER,character_id:INTEGER,points:INTEGER)",
             shape, StringComparison.Ordinal);
-        Assert.Equal(222, shape.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(223, shape.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Contains("event_dice_board(account_id:INTEGER,bonus_session:TEXT,game_day:INTEGER,laps:INTEGER,position:INTEGER,season_id:TEXT,turn:INTEGER,used_rolls:INTEGER)", shape, StringComparison.Ordinal);
         Assert.Contains("event_fatigue_reward(account_id:INTEGER,day:INTEGER,points:INTEGER,recipient_id:INTEGER,season_id:TEXT)", shape, StringComparison.Ordinal);
         Assert.Contains("event_lucky_pick_draws(", shape, StringComparison.Ordinal);
