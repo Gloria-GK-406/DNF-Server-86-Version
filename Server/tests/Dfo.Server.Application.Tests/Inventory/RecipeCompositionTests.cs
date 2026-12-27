@@ -140,9 +140,25 @@ public sealed class RecipeCompositionTests
             await Read(f, Primary));
     }
 
+    [Fact]
+    public async Task Failed_adjustment_uses_only_the_success_roll_and_leaves_the_primary_unchanged()
+    {
+        var rolls = new Rolls(250000);
+        using var f = Fixture(Adjusted(), rolls);
+        await Seed(f, BladeState());
+        var receipt = await Craft(f);
+
+        Assert.Equal(1, rolls.Count);
+        Assert.Null(receipt.Upgraded);
+        Assert.Equal(BladeState(), await Read(f, Primary));
+        Assert.Null(await Read(f, Secondary));
+        Assert.Equal(2, f.Count(Refund));
+    }
+
     [Theory]
     [InlineData("missing-amp-table")]
     [InlineData("incomplete-row")]
+    [InlineData("invalid-offering")]
     [InlineData("locked-offering")]
     [InlineData("ambiguous-offering")]
     [InlineData("ambiguous-primary")]
@@ -164,6 +180,7 @@ public sealed class RecipeCompositionTests
         using var f = Fixture(plan, rolls);
         var original = reason == "missing-amp-table" ? BladeState() with { AmplifyType = 2, AmplifyValue = 9 } : BladeState();
         await Seed(f, original);
+        if (reason == "invalid-offering") await f.SeedCore(10, OtherState() with { RandomOptionState = 1 });
         if (reason == "locked-offering") await f.SeedCore(10, OtherState() with { EquipmentLockId = 1 });
         if (reason == "ambiguous-offering") await f.SeedCore(11, OtherState());
         await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f));

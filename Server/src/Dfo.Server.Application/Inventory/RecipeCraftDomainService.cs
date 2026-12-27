@@ -11,65 +11,6 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Application.Inventory;
 
-internal sealed class RecipeCraftRuleService(IRecipeContentSource content, IEquipmentDefinitionSource equipment) : IRecipeCraftRuleService
-{
-    public async ValueTask<RecipePlan> GetResultAsync(int drawingId, CancellationToken ct) =>
-        await content.GetAsync(drawingId, ct).ConfigureAwait(false)
-        ?? throw Unsupported(content.ExplainRejection(drawingId) ?? "Unsupported drawing.");
-
-    public async ValueTask<RecipePlan> GetByProductAsync(int productId, CancellationToken ct) =>
-        await content.GetByProductAsync(productId, ct).ConfigureAwait(false)
-        ?? throw Unsupported("Unknown material compound product.");
-
-    public async ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken ct)
-    {
-        var chance = plan.Chance;
-        var change = plan.EquipmentChange;
-        if (change is null && chance is null || chance is { MaintainAbility: false }
-            || plan.Produced is not [{ Count: 1 } product] || plan.ItemMaking is not null)
-            throw Unsupported("Expected an equipment conversion with one product.");
-
-        var pieces = new Dictionary<int, EquipmentDefinition>();
-        foreach (var input in plan.Required)
-        {
-            if (await equipment.GetEquipmentAsync(input.ItemId, ct).ConfigureAwait(false) is not { } definition) continue;
-            if (input.Count != 1 || !pieces.TryAdd(input.ItemId, definition))
-                throw Unsupported("Each equipment input must have a distinct template and quantity one.");
-        }
-
-        // CompoundItem carries no instance selector. Distinct template roles must be explicit.
-        var primary = change?.PrimaryItemId ?? (pieces.Count == 1 ? pieces.Keys.Single() : 0);
-        if (!pieces.Remove(primary, out var from) || primary == product.ItemId
-            || await equipment.GetEquipmentAsync(product.ItemId, ct).ConfigureAwait(false) is not { } to)
-            throw Unsupported("Missing or ambiguous equipment roles.");
-        if (pieces.Any(p => p.Value.IsGrowthEquipment || p.Value.AttachType is not ("trade" or "sealing")))
-            throw Unsupported("Unsupported secondary equipment template.");
-
-        var fail = chance?.FailOutputs ?? [];
-        var returned = fail.Where(x => x.ItemId == primary).ToArray();
-        // The original requiem shape uses an explicit return line; custom conversions keep
-        // the primary instance by definition. Neither may mint a copy on failure.
-        if ((change is null || returned.Length != 0) && returned is not [{ Count: 1 }])
-            throw Unsupported("Invalid equipment return on failure.");
-        var resolved = RecipeEquipmentConversion.Resolve(primary, from, product.ItemId, to);
-        return resolved with
-        {
-            SuccessPerTenThousand = chance?.SuccessPerTenThousand ?? 10000,
-            SuccessPerMillion = chance?.SuccessPerMillion,
-            FailGrants = fail.Where(x => x.ItemId != primary).ToImmutableArray(),
-            Sacrifices = pieces.Keys.Select(id => new RecipeAmount(id, 1)).ToImmutableArray()
-        };
-    }
-
-    /// <remarks>A21 refuses both locally before sending (compound pre-check); the server codes are 0x13 and 0xD9.</remarks>
-    public OpeningRejection AdmitUpgradeInput(RecipeEquipmentUpgrade upgrade, ItemSnapshot piece) =>
-        EquipmentAmplification.IsUnpurified(piece) ? OpeningRejection.EquipmentUnpurified
-        : upgrade.SourceMaxDurability is { } full && piece.Durability < full ? OpeningRejection.EquipmentUnrepaired
-        : OpeningRejection.None;
-
-    private static OpeningRejectedException Unsupported(string detail) => new(OpeningRejection.UnsupportedContent, detail);
-}
-
 internal sealed class RecipeChanceRollSource : IRecipeChanceRollSource
 {
     public int Next() => Random.Shared.Next(10000);
@@ -306,19 +247,11 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var instance = await equipments.Of(session.CharacterId).FindAtAsync(pieceSlot, ct).ConfigureAwait(false)
             ?? throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "The equipment input is gone.");
         var piece = await instance.ReadAsync(ct).ConfigureAwait(false);
-        var admission = rules.AdmitUpgradeInput(upgrade, piece.Snapshot);
-        if (admission != OpeningRejection.None)
-            throw new OpeningRejectedException(admission, "The equipment input is not admitted.");
-        if (plan.EquipmentChange is { } conversionRule)
-            RecipeEquipmentConversion.Validate(conversionRule, upgrade, piece.Snapshot);
-
+        rules.ValidateUpgradeInput(upgrade, piece.Snapshot);
         var secondary = upgrade.Sacrifices.Select(x => Unique(x.ItemId)).ToArray();
         foreach (var other in secondary)
-        {
-            if (EquipmentAmplification.IsUnpurified(other.Snapshot))
-                throw new OpeningRejectedException(OpeningRejection.EquipmentUnpurified, "Unpurified secondary equipment.");
-            RecipeEquipmentConversion.ValidateState(other.Snapshot);
-        }
+            rules.ValidateSacrifice(other.Snapshot);
+
         var standing = await GatherAsync(session, new(drawing, source), false, ct).ConfigureAwait(false);
         var equipmentIds = secondary.Select(x => x.ItemId).Append(upgrade.SourceItemId).ToHashSet();
         var others = plan with { Required = plan.Required.Where(x => !equipmentIds.Contains(x.ItemId)).ToImmutableArray() };
@@ -327,14 +260,13 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             ? await making.PrepareAsync(session.CharacterId, new(category, conversion.MakingLevel), ct, conversion: true).ConfigureAwait(false)
             : null;
         var failure = await FailureGrantsAsync(upgrade.FailGrants, now, ct).ConfigureAwait(false);
-        var succeeded = plan.Chance is null || DrawMillion() < upgrade.ThresholdPerMillion;
-        var convert = succeeded && plan.EquipmentChange is { } change
-            ? RecipeEquipmentConversion.Prepare(change, upgrade, piece.Snapshot, change.Tables is null ? 0 : DrawMillion())
-            : null;
+        var outcome = rules.DecideUpgrade(upgrade, plan.Chance is null ? 0 : DrawMillion());
+        var convert = outcome == RecipeUpgradeOutcome.Failed ? null
+            : rules.PrepareUpgrade(upgrade, piece.Snapshot, outcome == RecipeUpgradeOutcome.SuccessWithAdjustment ? DrawMillion() : 0);
 
         // Only the principal is protected. Each additional instance participates in the
         // same preflight, lifecycle and rollback as the other attempt costs.
-        var effects = plans.Build(source.ItemId, useRule, costs.Items, succeeded ? [] : failure, [], now, gold: plan.GoldCost)
+        var effects = plans.Build(source.ItemId, useRule, costs.Items, convert is null ? failure : [], [], now, gold: plan.GoldCost)
             .InsertRange(0, secondary.Select(x => (DomainEffect)new DestroyEquipmentEffect(new(x, x.ItemId))));
         var application = await inventory.ApplyAsync(session, effects, now, footprint, ct).ConfigureAwait(false);
         var applied = application.Inventory;
@@ -345,14 +277,9 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             consumed = consumed.Add(new(slot, other.ItemId, 1));
             applied = applied with { Cleared = applied.Cleared.Add(slot) };
         }
-        if (!succeeded) return Receipt(application with { Inventory = applied }, consumed);
+        if (convert is null) return Receipt(application with { Inventory = applied }, consumed);
 
-        // Only the probabilistic requiem drawing explicitly promises a newly sealed product.
-        var after = (await instance.TransformAsync(upgrade.OutputItemId, convert ?? (transformed => transformed with
-        {
-            SealFlag = upgrade.OutputSealed ? (byte)1 : transformed.SealFlag,
-            Durability = upgrade.OutputMaxDurability ?? transformed.Durability,
-        }), ct).ConfigureAwait(false)).Snapshot;
+        var after = (await instance.TransformAsync(upgrade.OutputItemId, convert, ct).ConfigureAwait(false)).Snapshot;
         if (growth is not null)
             await making.ApplyAsync(session.CharacterId, growth, ct).ConfigureAwait(false);
         var display = new OpeningRewardDisplay(pieceSlot, after.ItemId, 1, after.Durability, 0, after.ExpireTime, after);

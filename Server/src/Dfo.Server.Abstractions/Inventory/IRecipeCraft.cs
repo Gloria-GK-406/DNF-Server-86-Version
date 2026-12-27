@@ -58,6 +58,7 @@ public sealed record RecipeAdjustmentTables(bool Second, ImmutableArray<int> Rei
 public sealed record RecipeEquipmentUpgrade(int SourceItemId, int OutputItemId, bool OutputSealed, ushort? OutputMaxDurability,
     ushort? SourceMaxDurability, int SuccessPerTenThousand, ImmutableArray<RecipeAmount> FailGrants)
 {
+    public RecipeEquipmentChange? Change { get; init; }
     public ImmutableArray<RecipeAmount> Sacrifices { get; init; } = [];
     /// <summary>A named recipe may use millionths. Native success rate uses ten-thousandths.</summary>
     public int? SuccessPerMillion { get; init; }
@@ -76,15 +77,22 @@ public interface IRecipeContentSource
     string? ExplainRejection(int drawingId) => null;
     ValueTask<RecipePlan?> GetByProductAsync(int productId, CancellationToken ct) => GetAsync(productId, ct);
 }
-/// <summary>Only returns the drawing's requirements and outputs; never reads or writes a player's assets.</summary>
+/// <summary>Only a successful table-based conversion needs a second independent roll.</summary>
+public enum RecipeUpgradeOutcome { Failed, Success, SuccessWithAdjustment }
+
+/// <summary>Resolves drawings and decides conversions without reading or writing player assets.</summary>
 public interface IRecipeCraftRuleService
 {
     ValueTask<RecipePlan> GetResultAsync(int drawingId, CancellationToken cancellationToken);
     ValueTask<RecipePlan> GetByProductAsync(int productId, CancellationToken ct) => GetResultAsync(productId, ct);
     /// <summary>Resolves the unique equipment pair and checks the template constraints of this upgrade.</summary>
     ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken cancellationToken);
-    /// <summary>Whether this piece may be the equipment input; <see cref="OpeningRejection.None"/> when it may.</summary>
-    OpeningRejection AdmitUpgradeInput(RecipeEquipmentUpgrade upgrade, ItemSnapshot piece);
+    /// <summary>Reject invalid equipment before drawing any random values or charging costs.</summary>
+    void ValidateUpgradeInput(RecipeEquipmentUpgrade upgrade, ItemSnapshot piece);
+    void ValidateSacrifice(ItemSnapshot piece);
+    RecipeUpgradeOutcome DecideUpgrade(RecipeEquipmentUpgrade upgrade, int successRoll);
+    /// <summary>Prepares the in-place rewrite for a successful attempt, before any inventory mutation.</summary>
+    Func<ItemSnapshot, ItemSnapshot> PrepareUpgrade(RecipeEquipmentUpgrade upgrade, ItemSnapshot piece, int adjustmentRoll);
 }
 public sealed record RecipeCraftReceipt(OpeningInventoryReceipt Inventory,
     ImmutableArray<OpeningSlotConsumption> Consumed)
