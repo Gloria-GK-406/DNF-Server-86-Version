@@ -10,6 +10,7 @@ protocols:
   - 0x000D
   - 0x0027
   - 0x002B
+  - 0x0061
   - 0x0303
   - NOTI-0x0001
   - NOTI-0x000B
@@ -42,7 +43,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-服务端托管NPC志愿兵-联机验证.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-假人单进程驱动-可行性原型.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/组队70差距修正方案-20261108.md
-updated: 2026-12-13
+updated: 2026-12-27
 ---
 
 # P2P 网络协调与托管 NPC / 志愿兵边界
@@ -68,6 +69,8 @@ updated: 2026-12-13
 - 安图恩多人租约队有一项仅限回环连接的 [NOTI 000B 投影例外](../../../protocol/game/server-to-client/NOTI-0x000B.md)。当所有成员的当前 Game 会话都已取得当前监听的中继授权，采用测试网候选规避多开时的固定端口串队。端点存储不变，中继仍逐帧校验双方队伍。
 - 客户端报告未经地址归属验证，队友可能向错误地址发起探测。发布值不证明 UDP 可达。中继单独校验来源、精确会话和当前队伍，转发只使用已绑定的 TCP 连接。
 - **端点变更补发**：当角色已在真实队伍中且收到新的 `0x0002` 导致端点变化时，服务端向全队补发一次 `NOTI 0x000B`，避免成员在进图前仍持有占位端点（客户端 `0x000B` 处理幂等，在 `addPeer` 建立 P2P 时生效）。
+
+组队后客户端还可发送 [CMD 0x0061 对端连接结果](../../../protocol/game/client-to-server/0x0061.md)。独立遥测入口接收该报告，保留客户端结果码和对端 UID。它不改变队伍成员、已发布端点或中继授权。
 
 ### 1.3 原生 TCP 中继
 

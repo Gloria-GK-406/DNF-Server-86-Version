@@ -1729,6 +1729,7 @@ CMD 的响应与其请求同 type、同属一次交换，因此记在该 type �
 
 | Type | 名称 | 文档 |
 |---|---|---|
+| `0x0061` | `PEER_CONNECT_RESULT` | [0x0061.md](client-to-server/0x0061.md) **(手写)** |
 | `0x0075` | `BOSS_DIE_CHECK` | [0x0075.md](client-to-server/0x0075.md) **(手写)** |
 | `0x0084` | `BACK_2_VILLAGE` | [0x0084.md](client-to-server/0x0084.md) **(手写)** |
 | `0x0095` | `CHANGE_HP` | [0x0095.md](client-to-server/0x0095.md) **(手写)** |

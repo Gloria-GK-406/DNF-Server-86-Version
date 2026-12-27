@@ -449,6 +449,7 @@ public enum ClientMessageType
     GameSyncItemSpace = 0x0001_035C,
     GameDecreaseDurability = 0x0001_0030,
     GameOverflowInfo = 0x0001_00D9,
+    GamePeerConnectResult = 0x0001_0061,
     GameLogDomainConnect = 0x0001_04F1,
     GameLogConnectProcess = 0x0001_04D7,
     GameCharacterStatistic = 0x0001_007B,

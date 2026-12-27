@@ -142,6 +142,7 @@
 | `0x005E` | [0x005E.md](../protocol/game/client-to-server/0x005E.md) | [邮箱系统总览](domains/mail/README.md) |
 | `0x005F` | [0x005F.md](../protocol/game/client-to-server/0x005F.md) | [邮箱系统总览](domains/mail/README.md) |
 | `0x0060` | [0x0060.md](../protocol/game/client-to-server/0x0060.md) | [邮箱系统总览](domains/mail/README.md) |
+| `0x0061` | [0x0061.md](../protocol/game/client-to-server/0x0061.md) | [P2P 网络协调与托管 NPC / 志愿兵边界](domains/party-p2p/p2p-and-companions.md) |
 | `NOTI-0x0061` | [NOTI-0x0061.md](../protocol/game/server-to-client/NOTI-0x0061.md) | [宠物系统](domains/creature/README.md), [邮箱系统总览](domains/mail/README.md) |
 | `0x0062` | [0x0062.md](../protocol/game/client-to-server/0x0062.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `NOTI-0x0062` | [NOTI-0x0062.md](../protocol/game/server-to-client/NOTI-0x0062.md) | [邮箱系统总览](domains/mail/README.md) |

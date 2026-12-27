@@ -6,7 +6,11 @@
 - **WireTest**。主干 `ff3b2c6`，PVF SHA-256 `cede9fb09d57cd616235a96233e86df3b7653a469f109cde513535c3f28fe61a`。在私有 SQLite 和动态端口上运行[双 TCP 测试](../../../Server/tests/Dfo.Server.Networking.Tests/Integration/PartyEstablishmentWireTests.cs)的 `Declining_a_party_invite_keeps_both_connections_and_allows_a_fresh_invite`。B 收到邀请后按静态布局发送拒绝包，下一次等待 CMD `0x04DD` 响应时出现 `EndOfStreamException: member: the server closed the connection`。该结果确认基线服务端关闭 B 连接，无法据此判断真实 A21 当时显示的界面。
 - **WireTest / 候选通过**。同一 PVF 下，同一用例确认两端原连接可用、只有 A 收到一次拒绝提示包、没有建队通知、重复拒绝无提示、迟到接受被拒、重邀可接受。相邻的 `Unknown_party_responses_do_not_join_or_report_a_manual_decline` 也已通过，覆盖异常长度、错误尾码和旧序号。
 
-## A21 双人实机（待验）
+## A21 双人实机（2026-12-27 用户验收通过）
+
+本机 #182 隔离服，UTC+8。服务端日志第 2200–2268 行记录 2 拒绝 1，重邀后接受。第 2322、2330 行记录离队。第 2344–2408 行记录 1 拒绝 2，重邀后接受。期间未见拒绝解码异常或游戏重连。两次接受后的 [CMD 0x0061](../../../protocol/game/client-to-server/0x0061.md) 为独立上报，当时尚未接入遥测。两端没有生成完整 Game 帧日志，无法逐字核验拒绝回执。
+
+### 复测步骤
 
 1. 在隔离候选服上让 A、B 两个不同账号进入同频道同一公共城镇区域。双方无队、无攻坚团、无其他邀请且允许组队。保留两端收发记录和对应服务端日志，记下开始时间。
 2. A 从角色菜单邀请 B。确认 B 看到 A 的普通组队邀请，在 30 秒内手动点击“否”。不要用超时、Esc、关闭窗口、自动拒绝或交易邀请代替。

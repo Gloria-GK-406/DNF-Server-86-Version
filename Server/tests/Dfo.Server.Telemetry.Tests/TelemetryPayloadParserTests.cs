@@ -351,6 +351,31 @@ public sealed class TelemetryPayloadParserTests
 
     #endregion
 
+    [Theory]
+    [InlineData("003412", 0, 0x1234)]
+    [InlineData("FF01FE", 255, 0xFE01)]
+    public void Peer_connect_preserves_raw_result_and_unsigned_little_endian_peer_uid(
+        string hex, int result, int uid)
+    {
+        var parsed = new PeerConnectResultParser().Parse(Convert.FromHexString(hex));
+        Assert.Equal(TelemetryParseStatus.Parsed, parsed.Status);
+        using var json = JsonDocument.Parse(parsed.PayloadJson!);
+        Assert.Equal(result, json.RootElement.GetProperty("result").GetInt32());
+        Assert.Equal(uid, json.RootElement.GetProperty("peerWireUserId").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void Peer_connect_rejects_other_lengths_without_throwing(int length)
+    {
+        var parsed = new PeerConnectResultParser().Parse(new byte[length]);
+        Assert.Equal(TelemetryParseStatus.ParseFailed, parsed.Status);
+        Assert.Null(parsed.PayloadJson);
+    }
+
     #region CeraQuery (0x003F), RuntimeTingStatistic (0x02B3), SecurityStatus (0x0252)
 
     [Fact]

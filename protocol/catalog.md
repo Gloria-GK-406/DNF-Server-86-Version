@@ -1820,8 +1820,9 @@ CMD `0x01DE` / NOTI `0x01A1` = Primary；CMD `0x01F8` / NOTI `0x01B9` = Secondar
 | `0x01` | `0x0007` | `RETURN_SELECT_CHARACTER` | Mutation / 有响应 | 双向验证结束（A21） | [0x0007.md](game/client-to-server/0x0007.md) |
 | `0x01` | `0x0008` | GET_USERINFO | Query / mode 2 名单与 mode 3 当前角色详情 | ClientVerified（A21 mode 2/3） | [0x0008.md](game/client-to-server/0x0008.md) |
 | `0x01` | `0x000A` | `REQUEST_PEER` | Mutation / type 0 组队邀请；type 2 决斗房间邀请（2026-11-14，待实机）；type 1 范围外 | ClientVerified（A21 type 0） | [0x000A.md](game/client-to-server/0x000A.md) |
+| `0x01` | `0x0061` | `PEER_CONNECT_RESULT` | Network 遥测 / 单向连接结果上报，无回包 | WireCaptured（A21 双端换向），CurrentImplementation，WireTest | [0x0061.md](game/client-to-server/0x0061.md) |
 | `0x01` | `0x00A6` | `CALL_PARTY_MEMBER_REALTIME_INFO` | Query / 定向刷新队员实时摘要 | ClientVerified（A21 当前在队查询） | [0x00A6.md](game/client-to-server/0x00A6.md) |
-| `0x01` | `0x000B` | `RESPONSE_PEER` | Mutation / type 0 接受和手动拒绝邀请，type 2 接受决斗房间邀请 | ClientVerified（历史普通接受），ClientStatic（普通拒绝，双端待验），type 2 待实机 | [0x000B.md](game/client-to-server/0x000B.md) |
+| `0x01` | `0x000B` | `RESPONSE_PEER` | Mutation / type 0 接受和手动拒绝邀请，type 2 接受决斗房间邀请 | ClientVerified（普通邀请双向拒绝、重邀和接受），拒绝原始正文待抓，type 2 待实机 | [0x000B.md](game/client-to-server/0x000B.md) |
 | `0x01` | `0x000C` | `SET_PARTY_INFO` | Mutation / 无队时创建、在队时更新；当前成功路径无 CMD 回包 | ClientVerified（既有 A21 12B direct 创建/更新、inline-title 创建）；Normal 编辑残留目标规范化为 CurrentImplementation，新增边界及拒绝仍待实机；inline-title 长度上限 256 B 为 CurrentImplementation，客户端上限待 ClientStatic | [0x000C.md](game/client-to-server/0x000C.md) |
 | `0x01` | `0x000D` | `LEAVE_PARTY` | Mutation / 离队或解散 | ClientVerified（A21 普通成员、多人队长与单人队主动离队） | [0x000D.md](game/client-to-server/0x000D.md) |
 | `0x01` | `0x000E` | `WALKOUT_PARTY_MEMBER` | Mutation / 队长按稳定槽位踢出成员；成功无 CMD 回包 | ClientVerified（A21 城镇两人队成功路径；拒绝与地下城路径待验证） | [0x000E.md](game/client-to-server/0x000E.md) |
