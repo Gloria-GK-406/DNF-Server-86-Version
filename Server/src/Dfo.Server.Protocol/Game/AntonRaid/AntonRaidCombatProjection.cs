@@ -72,8 +72,10 @@ internal static class AntonRaidCombatFrames
         bool includeMovieSymbols = false)
     {
         var frames = new List<IGameNotiMessage> { MapSnapshot(snapshot), Symbols([new(0, 0)]) };
-        // A21 symbols 121–128 play cutscenes. Only the phase start may include them in a snapshot.
-        var symbols = snapshot.Symbols.Where(symbol => includeMovieSymbols || symbol.Key is < 121 or > 128).ToArray();
+        // A21 object 15459 acts on KILL ALL CHARACTER again if a snapshot restores it after the reset.
+        const uint killAllCharacter = 102;
+        var symbols = snapshot.Symbols.Where(symbol => symbol.Key != killAllCharacter
+            && (includeMovieSymbols || symbol.Key is < 121 or > 128)).ToArray();
         if (symbols.Length > 0)
             frames.Add(Symbols(symbols));
         frames.AddRange(snapshot.Timers.Select(Timer));
