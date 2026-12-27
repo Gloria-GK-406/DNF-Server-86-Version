@@ -16,7 +16,9 @@ internal sealed partial class PvfRecipeContentSource
         public bool Has(string key) => Values(key) is not null;
         public int? Number(string key) => Values(key)?[0].Value;
         public string? Text(string key) => Values(key) is [{ IsString: true } t] ? archive.ResolveString(t.Value) : null;
-        public int Type => Values("[stackable type]")![1].Value;
+        public int Suffix => Values("[stackable type]")![1].Value;
+        public bool MatchesMode(bool hasEquipmentInput) =>
+            !Has("[recipe mode]") || Text("[recipe mode]") == (hasEquipmentInput ? "transform" : "direct");
         public string? Category => Text("[item category]");
         public bool HasConversionFlag => Has(MaintainAbilityField) || Has("[custom upgrade type]") || Has("[use 2nd upgrade table]")
             || Has("[recipe adjustment table]") || Has("[recipe remove forging]") || Has("[recipe remove enchant]");

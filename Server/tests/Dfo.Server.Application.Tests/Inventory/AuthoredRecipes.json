@@ -140,11 +140,24 @@
     "rejected": true
   },
   {
+    "id": 97468011,
+    "file": "fifth_vial.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 5],
+      ["[input item]", 3153, 3, 3154, 2],
+      ["[output item]", 1183, 7]
+    ],
+    "stock": [[3153, 3], [3154, 2]],
+    "roll": 0,
+    "after": [[1183, 7]],
+    "rejected": false
+  },
+  {
     "id": 97468010,
     "file": "misplaced_mode.stk",
     "fields": [
       ["[stackable type]", "[recipe]", 0],
-      ["[recipe mode]", "direct"],
+      ["[recipe mode]", "transform"],
       ["[int data]", 2, 1183, 7, 3154, 5, 1, 3174, 9, 0]
     ],
     "stock": [[1183, 7], [3154, 5]],

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Application.Commands;
+using Dfo.Server.Application.Inventory;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Protocol.Game.CompoundItem;
@@ -29,6 +30,19 @@ public sealed class RecipeCompositionTests
         EquipmentChange = new(null, false, "weapon", 1) { RemovesEnchanting = true, PrimaryItemId = Blade },
         Chance = new(2500, [new(Refund, 2)], true),
     };
+
+    [Theory]
+    [InlineData("free", "trade")]
+    [InlineData("free", "free")]
+    [InlineData("account", "sealing")]
+    [InlineData("sealing", "free")]
+    public void Free_input_exception_does_not_lift_other_binding_restrictions(string source, string target)
+    {
+        var definition = new EquipmentDefinition(20, 20, 2, "weapon", 45) { AttachType = source };
+        var refusal = Assert.Throws<OpeningRejectedException>(() =>
+            RecipeEquipmentConversion.Resolve(Blade, definition, Target, definition with { AttachType = target }));
+        Assert.Equal(OpeningRejection.UnsupportedContent, refusal.Reason);
+    }
 
     [Theory]
     [InlineData(0, true)]

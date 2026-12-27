@@ -9,8 +9,10 @@ internal static class RecipeEquipmentConversion
     public static RecipeEquipmentUpgrade Resolve(int source, EquipmentDefinition from,
         int output, EquipmentDefinition to)
     {
-        if (from.EquipmentType != to.EquipmentType || from.IsGrowthEquipment || to.IsGrowthEquipment
-            || from.AttachType is not ("trade" or "sealing") || to.AttachType is not ("trade" or "sealing"))
+        // Old free equipment can become sealable. This does not grant a new seal.
+        var supported = (from.AttachType, to.AttachType) is
+            ("trade" or "sealing", "trade" or "sealing") or ("free", "sealing");
+        if (!supported || from.EquipmentType != to.EquipmentType || from.IsGrowthEquipment || to.IsGrowthEquipment)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Unsupported equipment conversion.");
         return new(source, output, to.AttachType == "sealing", to.MaxDurability, from.MaxDurability, 10000, []);
     }

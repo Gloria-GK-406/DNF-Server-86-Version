@@ -10,7 +10,7 @@ internal sealed partial class PvfRecipeContentSource
 {
     private readonly Dictionary<bool, RecipeAdjustmentTables?> adjustmentTables = [];
 
-    private RecipePlan? ChangeEquipment(PvfArchive archive, RecipeFields fields, int type, int primary,
+    private RecipePlan? ChangeEquipment(PvfArchive archive, RecipeFields fields, int primary,
         int pieceCount, int product, ItemMakingRequirement? making, RecipePlan plan)
     {
         var inherit = fields.Has(MaintainAbilityField);
@@ -40,10 +40,16 @@ internal sealed partial class PvfRecipeContentSource
             // Do not infer a deterministic upgrade just from that category or from an input slot.
             if (tableNumber is null)
             {
-                if (type != 1 || pieceCount != 1 || plan.Chance is not null
-                    || LegacyAdjustments.Find(primary, product) is not { } legacy || legacy.Second != second)
+                if (pieceCount != 1 || plan.Chance is not null) return null;
+                if (LegacyAdjustments.Find(primary, product) is { } legacy)
+                {
+                    if (legacy.Second != second) return null;
+                    legacyForgeLoss = legacy.RemoveForging;
+                }
+                // The old 2/5 scripts share a plain conversion default. Do not apply it to
+                // unresolved event/expiry conversions or infer missing second-table odds.
+                else if (second || (fields.Suffix is not (2 or 5) && !fields.Has("[recipe mode]")))
                     return null;
-                legacyForgeLoss = legacy.RemoveForging;
             }
             else second = tableNumber == 2;
             if (!adjustmentTables.TryGetValue(second, out tables))
@@ -53,7 +59,7 @@ internal sealed partial class PvfRecipeContentSource
         // The native Requiem contract reseals its result and explicitly returns the source
         // on failure. Extended transformations select their own attribute policy instead.
         var declaredPrimary = fields.Number("[recipe primary item]");
-        if (type == 1 && inherit && making is null && removeEnchant is null && removeForging is null
+        if (fields.Suffix == 1 && inherit && making is null && removeEnchant is null && removeForging is null
             && declaredPrimary is null && plan.Chance is { SuccessPerMillion: null } chance
             && chance.FailOutputs.Any(x => x.ItemId == primary) && LegacyReseals.Contains((primary, product)))
             return plan;

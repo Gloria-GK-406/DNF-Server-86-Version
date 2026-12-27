@@ -16,6 +16,90 @@ public sealed class EquipmentDrawingTests
     private static readonly BusinessSlot Drawing = new(BusinessInventorySpace.Consumable, 36);
 
     [SkippableFact]
+    public async Task Legacy_potions_and_fragments_charge_one_drawing_and_grant_the_declared_stack()
+    {
+        var ids = Enumerable.Range(5001, 21).Concat(Enumerable.Range(5024, 33));
+        foreach (var batch in ids.Chunk(18))
+        {
+            using var f = Create(-1);
+            foreach (var id in batch)
+            {
+                var plan = await f.Services.GetRequiredService<IRecipeCraftRuleService>().GetResultAsync(id, default);
+                Assert.Null(plan.EquipmentChange);
+                Assert.Null(plan.Chance);
+                var product = Assert.Single(plan.Produced);
+                var before = f.Count(product.ItemId);
+                await Supply(f, id, plan.Required);
+                var receipt = await Craft(f);
+                Assert.Equal(product.ItemId, Assert.Single(receipt.Inventory.Rewards).ItemId);
+                Assert.Equal(before + product.Count, f.Count(product.ItemId));
+                AssertCharged(f, id, plan);
+            }
+        }
+    }
+
+    [SkippableFact]
+    public async Task A_repeated_stack_must_be_fully_funded_before_conversion()
+    {
+        using var f = Create(1999);
+        var (plan, pair, _) = await Seed(f, 5553);
+        Assert.Equal(2, Assert.Single(plan.Required, x => x.ItemId == 3026).Count);
+        var before = await Read(f);
+        await Supply(f, 5553, plan.Required.Where(x => x.ItemId != pair.SourceItemId)
+            .Select(x => x.ItemId == 3026 ? x with { Count = 1 } : x));
+        var refusal = await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f));
+        Assert.Equal(OpeningRejection.MissingMaterial, refusal.Reason);
+        Assert.Equal(before.Snapshot, (await Read(f)).Snapshot);
+        Assert.Equal(1, f.Count(5553));
+        Assert.Equal(1, f.Count(3026));
+        Assert.Equal(745, f.SharedCount(3037));
+    }
+
+    [SkippableTheory]
+    [InlineData(5200, 10)]
+    [InlineData(5250, 10)]
+    [InlineData(5300, 10)]
+    [InlineData(5500, 12)]
+    [InlineData(5550, 9)]
+    [InlineData(5600, 5)]
+    [InlineData(5650, 4)]
+    [InlineData(5700, 8)]
+    [InlineData(5750, 6)]
+    public async Task Legacy_upgrades_use_table_one_and_keep_the_instance(int first, int count)
+    {
+        using var f = Create(1999);
+        foreach (var id in Enumerable.Range(first, count))
+        {
+            var (plan, pair, original) = await Seed(f, id, amplified: id % 2 != 0);
+            Assert.True(plan.SingleAttempt);
+            Assert.Null(plan.Chance);
+            Assert.False(plan.EquipmentChange?.Tables?.Second);
+            var uid = (await Read(f)).ItemUid;
+            var receipt = await Craft(f);
+            Assert.Equal(Piece, receipt.Upgraded);
+            AssertCharged(f, id, plan);
+            var result = await Read(f);
+            Assert.Equal(uid, result.ItemUid);
+            Assert.Equal(original with
+            {
+                ItemId = pair.OutputItemId, Attribute = 7, EnchantCardId = 0, EnchantUpgradeCount = 0,
+                Durability = pair.OutputMaxDurability ?? original.Durability,
+            }, result.Snapshot.ToCore());
+        }
+        var saved = await Read(f);
+        TestGameplay.Run(f.Services, () => f.Services.GetRequiredService<ICharacterContainerDomainService>().Clear(f.Session.CharacterId));
+        f.Select(1);
+        Assert.Equal(saved.Snapshot, (await Read(f)).Snapshot);
+    }
+
+    private static void AssertCharged(ShopFixture f, int id, RecipePlan plan)
+    {
+        Assert.Equal(0, f.Count(id));
+        foreach (var cost in plan.Required)
+            Assert.Equal(0, AccountMaterialCatalog.ContainsItem(cost.ItemId) ? f.SharedCount(cost.ItemId) : f.Count(cost.ItemId));
+    }
+
+    [SkippableFact]
     public async Task All_seventeen_maintain_drawings_transform_the_same_piece_and_charge_only_recipe_inputs()
     {
         using var f = Create(-1);
@@ -169,9 +253,15 @@ public sealed class EquipmentDrawingTests
             EnchantCardId = 567, EnchantUpgradeCount = 1, Durability = pair.SourceMaxDurability ?? 0, GenuineUpgrade = forge,
         };
         await f.SeedCore(9, piece);
+        await Supply(f, id, plan.Required.Where(c => c.ItemId != pair.SourceItemId));
+        return (plan, pair, piece);
+    }
+
+    private static async Task Supply(ShopFixture f, int id, IEnumerable<RecipeAmount> materials)
+    {
         await f.Seed(101, id, 1);
         var index = 0;
-        foreach (var cost in plan.Required.Where(c => c.ItemId != pair.SourceItemId))
+        foreach (var cost in materials)
         {
             if (AccountMaterialCatalog.TryGetSlotIndex(cost.ItemId, out _))
                 await f.SeedShared(cost.ItemId, cost.Count);
@@ -183,7 +273,6 @@ public sealed class EquipmentDrawingTests
                 await f.Seed(slot.Index, cost.ItemId, cost.Count, placement.ItemKind);
             }
         }
-        return (plan, pair, piece);
     }
 
     private static async Task<ItemReference> Read(ShopFixture f) =>

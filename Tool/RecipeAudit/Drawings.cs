@@ -43,13 +43,14 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
             var skill = Text("[need skill]");
             var decoded = Decode(fields);
             var npc = await npcProduction.FindAsync(id, default);
+            var plan = await recipes.GetAsync(id, default);
             var shape = npc is null ? Shape() : "NPC 加工";
             string Shape()
             {
-                if (type is "[recipe] 2" or "[recipe] 5") return type + " 专用入口";
                 if (fields.Contains("[maintain ability]"))
                     return fields.Contains("[success rate]") ? "概率继承" : category == "event" ? "活动升级" : "属性继承";
                 if (category == "use 2nd upgrade table" || fields.Contains("[use 2nd upgrade table]")) return "第二升级表";
+                if (plan?.EquipmentChange?.Tables is { } tables) return tables.Second ? "第二升级表" : "装备调整表";
                 if (skill != "") return decoded.Outputs.Length != 0 ? "技能显式产出"
                     : type == "[recipe] 0" ? "技能选材" : "技能无产出";
                 if (decoded.Error != "") return decoded.Error;
@@ -60,7 +61,6 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
                 return "特殊产出";
             }
 
-            var plan = await recipes.GetAsync(id, default);
             var job = await jobs.FindDrawingJobAsync(id, default);
             var expert = job is { } j ? await jobs.FindAsync(j, default) : null;
             var production = expert?.Production?.Recipes.GetValueOrDefault(id);

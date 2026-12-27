@@ -58,7 +58,13 @@ public sealed class PvfRecipeContentSourceTests
         Assert.True((await recipes.GetAsync(7089, default))?.SingleAttempt);
         Assert.Equal(9, (await recipes.GetAsync(9405, default))?.DisjointerLevel);
         Assert.Null(plain.ItemMaking);
-        foreach (var id in new[] { 2651300, 10002594, 10002152, 2600054, 5800, 10003594, 5001, 5200,
+        var potion = Assert.IsType<RecipePlan>(await recipes.GetAsync(5001, default));
+        Assert.Equal(new RecipeAmount(1006, 30), Assert.Single(potion.Produced));
+        Assert.Null(potion.EquipmentChange);
+        var sword = Assert.IsType<RecipePlan>(await recipes.GetAsync(5200, default));
+        Assert.Equal(new RecipeAmount(27020, 1), Assert.Single(sword.Produced));
+        Assert.False(sword.EquipmentChange?.Tables?.Second);
+        foreach (var id in new[] { 2651300, 10002594, 10002152, 2600054, 5800, 10003594,
             2654516, 2655005, 5384, 5385 })
             Assert.Null(await recipes.GetAsync(id, default));
     }
@@ -158,7 +164,9 @@ public sealed class PvfRecipeContentSourceTests
     [InlineData(5, "[weapon]", 1, false)]
     [InlineData(2, "[title name]", 1, false)]
     [InlineData(2, "[coat avatar]", 1, null)]
-    [InlineData(2, "[weapon]", 2, null)]
+    [InlineData(2, "[weapon]", 2, true)]
+    [InlineData(2, "[weapon]", 5, true)]
+    [InlineData(2, "[weapon]", 3, null)]
     [InlineData(7, "[weapon]", 1, null)]
     public async Task Reinforcement_uses_product_metadata_only_for_ordinary_equipment(int rarity, string type,
         int mode, bool? expected)

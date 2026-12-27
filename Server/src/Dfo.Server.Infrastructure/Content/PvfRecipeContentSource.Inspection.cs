@@ -63,10 +63,22 @@ internal sealed partial class PvfRecipeContentSource
             if (archive.FindFile(isPiece ? template! : "stackable/" + path) < 0)
                 return $"missing script: {row.ItemId}";
         }
+        foreach (var group in materials.GroupBy(x => x.ItemId))
+        {
+            var total = group.Sum(x => (long)x.Count);
+            if (equipment.ContainsKey(group.Key) && total != 1)
+                return $"invalid equipment quantity: {group.Key}";
+            if (total > int.MaxValue)
+                return $"input quantity overflow: {group.Key}";
+        }
         var pieces = materials.Count(x => equipment.ContainsKey(x.ItemId));
         if (pieces > 1 && !recipe.Has("[recipe primary item]")) return "missing: [recipe primary item]";
-        if (pieces > 0 && (recipe.Type is not (1 or 5) || !equipment.ContainsKey(outputs[0].ItemId)))
+        if (!recipe.MatchesMode(pieces > 0))
+            return "conflict: [recipe mode] and equipment inputs";
+        if (pieces > 0 && !equipment.ContainsKey(outputs[0].ItemId))
             return "unsupported: equipment input requires an equipment transformation";
+        if (pieces > 0)
+            return "unresolved: equipment roles, policy, adjustment table or source/target pair";
         if (fields.Any(f => f.Name is "[maintain ability]" or "[use 2nd upgrade table]" or "[custom upgrade type]" or "[recipe adjustment table]"))
             return "unresolved: equipment policy, adjustment table or source/target pair";
         if (fields.Any(f => f.Name is "[input item]" && f.Values.Where((_, i) => i % 2 == 0).Any(t => t.Value == 0)))
@@ -99,13 +111,9 @@ internal sealed partial class PvfRecipeContentSource
         string? Text(string key) => Values(key) is [{ IsString: true } t] ? archive.ResolveString(t.Value) : null;
         if (Values("[stackable type]") is not [{ IsString: true } type, { Kind: PvfTokenKind.Int32 } code]
             || archive.ResolveString(type.Value) != "[recipe]") return "not a drawing: [stackable type]";
-        if (code.Value switch
-            {
-                0 or 1 => seen.Contains("[recipe mode]"),
-                2 => Text("[recipe mode]") != "direct",
-                5 => Text("[recipe mode]") != "transform",
-                _ => true
-            }) return $"unsupported: [recipe] {code.Value} / [recipe mode]";
+        if (code.Value is not (0 or 1 or 2 or 5)) return $"unsupported: [recipe] {code.Value}";
+        if (seen.Contains("[recipe mode]") && Text("[recipe mode]") is not ("direct" or "transform"))
+            return "invalid: [recipe mode]";
         if (seen.Contains("[string data]") && Text("[string data]") is not
             ("[craftmanship]" or "[weaving]" or "[machinary]" or "[enchant]" or "[chemistry]"))
             return "unsupported: [string data]";
@@ -140,7 +148,7 @@ internal sealed partial class PvfRecipeContentSource
             var ids = new HashSet<int>();
             for (var i = 0; i < rows.Count; i += 2)
             {
-                if (!ids.Add(rows[i].Value)) return "duplicate item: " + name;
+                if (name != "[input item]" && !ids.Add(rows[i].Value)) return "duplicate item: " + name;
                 if (rows[i].Value == 0 && name == "[input item]") return "external: [input item] fee context required";
                 if (rows[i].Value <= 0 || rows[i + 1].Value <= 0) return "invalid id or quantity: " + name;
             }

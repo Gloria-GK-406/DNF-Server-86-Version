@@ -118,11 +118,15 @@ public sealed class PvfRecipeCompositionTests
 
     [Theory]
     [InlineData(5, "transform", true)]
-    [InlineData(5, null, false)]
+    [InlineData(5, null, true)]
+    [InlineData(2, null, true)]
+    [InlineData(2, "transform", true)]
     [InlineData(5, "direct", false)]
     [InlineData(2, "direct", false)]
-    [InlineData(1, "transform", false)]
-    public async Task Equipment_modes_require_matching_permission(int code, string? mode, bool expected)
+    [InlineData(1, "transform", true)]
+    [InlineData(5, "invalid", false)]
+    [InlineData(3, "transform", false)]
+    public async Task Equipment_modes_must_agree_with_the_materials(int code, string? mode, bool expected)
     {
         var builder = Templates();
         var script = builder.AddScript("stackable", "test-91.stk")
@@ -136,6 +140,82 @@ public sealed class PvfRecipeCompositionTests
         var plan = await Read(builder);
         if (!expected) Assert.Null(plan);
         else Assert.Equal(21, plan?.EquipmentChange?.PrimaryItemId);
+    }
+
+    [Theory]
+    [InlineData(2, 11, null, true)]
+    [InlineData(5, 11, null, true)]
+    [InlineData(5, 11, "direct", true)]
+    [InlineData(5, 22, null, true)]
+    [InlineData(2, 22, "direct", true)]
+    [InlineData(2, 11, "transform", false)]
+    [InlineData(5, 22, "transform", false)]
+    [InlineData(5, 11, "unknown", false)]
+    [InlineData(3, 11, null, false)]
+    public async Task Only_stackable_materials_make_a_new_product(int code, int product, string? mode, bool valid)
+    {
+        var builder = Templates();
+        var script = builder.AddScript("stackable", "test-91.stk")
+            .Tag("[stackable type]").Quoted("[recipe]").Int(code)
+            .Tag("[int data]").Int(1).Int(10).Int(4).Int(1).Int(product).Int(product == 11 ? 7 : 1).Int(0);
+        if (mode is not null) script.Tag("[recipe mode]").Quoted(mode);
+        if (product == 22) script.Tag("[minimum itemmaking level]").Quoted("weapon").Int(3);
+        script.End();
+        var plan = await Read(builder);
+        if (!valid) { Assert.Null(plan); return; }
+        Assert.NotNull(plan);
+        Assert.Null(plan.EquipmentChange);
+        Assert.Equal(new RecipeAmount(product, product == 11 ? 7 : 1), Assert.Single(plan.Produced));
+        Assert.Equal(product == 22, plan.ItemMaking?.RollReinforcement ?? false);
+    }
+
+    [Theory]
+    [InlineData(2, null, true)]
+    [InlineData(5, null, true)]
+    [InlineData(2, "direct", false)]
+    [InlineData(5, "missing table", false)]
+    [InlineData(2, "invalid table", false)]
+    [InlineData(5, "second category", false)]
+    [InlineData(2, "stack product", false)]
+    [InlineData(5, "chance", false)]
+    public async Task Plain_equipment_upgrade_requires_an_unambiguous_policy(int code, string? defect, bool valid)
+    {
+        var builder = Templates();
+        var script = builder.AddScript("stackable", "test-91.stk")
+            .Tag("[stackable type]").Quoted("[recipe]").Int(code)
+            .Tag("[input item]").Int(10).Int(3).Int(20).Int(1)
+            .Tag("[output item]").Int(defect == "stack product" ? 11 : 22).Int(1);
+        if (defect == "direct") script.Tag("[recipe mode]").Quoted("direct");
+        if (defect == "second category") script.Tag("[item category]").Quoted("use 2nd upgrade table");
+        if (defect == "chance") script.Tag("[success rate]").Int(1000);
+        script.End();
+        if (defect != "missing table") Adjustment(builder, 1, broken: defect == "invalid table");
+        var plan = await Read(builder);
+        if (!valid) { Assert.Null(plan); return; }
+        Assert.NotNull(plan);
+        Assert.True(plan.SingleAttempt);
+        Assert.Null(plan.Chance);
+        Assert.False(plan.EquipmentChange?.Tables?.Second);
+    }
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    [InlineData(false, int.MaxValue)]
+    [InlineData(true, int.MaxValue)]
+    public async Task Repeated_stack_costs_merge_in_order_without_overflow(bool encoded, int extra)
+    {
+        var builder = Templates();
+        var script = Drawing(builder);
+        if (encoded) script.Tag("[int data]").Int(3);
+        else script.Tag("[input item]");
+        script.Int(10).Int(1).Int(11).Int(4).Int(10).Int(extra);
+        if (encoded) script.Int(1).Int(22).Int(1).Int(0);
+        else script.Tag("[output item]").Int(22).Int(1);
+        script.End();
+        var plan = await Read(builder);
+        if (extra == int.MaxValue) Assert.Null(plan);
+        else Assert.Equal<RecipeAmount>([new(10, 3), new(11, 4)], Assert.IsType<RecipePlan>(plan).Required);
     }
 
     [Theory]

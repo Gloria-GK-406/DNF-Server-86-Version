@@ -63,12 +63,10 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
                 ? ReadLinkedCompound(archive, id) : null;
         if (!ValidRecipeFields(archive, sections)) return null;
         var fields = new RecipeFields(archive, sections);
-        var type = fields.Type;
-        var costs = fields.Inputs();
+        var inputs = fields.Inputs();
         var products = fields.Products();
         if (products is not [var product] || product.ItemId == id
-            || costs.Any(cost => cost.ItemId == id || cost.ItemId == product.ItemId)
-            || costs.DistinctBy(x => x.ItemId).Count() != costs.Length
+            || inputs.Any(cost => cost.ItemId == id || cost.ItemId == product.ItemId)
             || !fields.TryMaking(out var making))
             return null;
 
@@ -83,14 +81,20 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
         }
 
         var pieces = new List<int>();
-        foreach (var cost in costs)
+        // Repeated stack rows are additive (e.g. 5553). Keep first occurrence order and
+        // validate the total before narrowing. Two copies of one equipment stay ambiguous.
+        var costs = ImmutableArray.CreateBuilder<RecipeAmount>();
+        foreach (var group in inputs.GroupBy(x => x.ItemId))
         {
-            if (Template(cost.ItemId) is not { } material) return null;
-            if (!material.IsEquipment) continue;
-            if (cost.Count != 1) return null;
-            pieces.Add(cost.ItemId);
+            if (Template(group.Key) is not { } material) return null;
+            var total = group.Sum(x => (long)x.Count);
+            if (total > int.MaxValue || material.IsEquipment && total != 1) return null;
+            costs.Add(new(group.Key, (int)total));
+            if (material.IsEquipment) pieces.Add(group.Key);
         }
         if (Template(product.ItemId) is not { } output || output.IsEquipment && product.Count != 1)
+            return null;
+        if (!fields.MatchesMode(pieces.Count > 0) || pieces.Count > 0 && !output.IsEquipment)
             return null;
         var primary = fields.Number("[recipe primary item]");
         if (pieces.Count == 1) primary ??= pieces[0];
@@ -112,24 +116,22 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
         var knownRequirement = LegacyDisjointerRank(product.ItemId);
         if (profession.HasValue && knownRequirement != 0 && profession.Value != knownRequirement)
             return null;
-        var plan = new RecipePlan(costs, [product])
+        var plan = new RecipePlan(costs.ToImmutable(), [product])
         {
             Broadcast = fields.Number(BroadcastTypeField) == 1,
             Chance = chance,
             DisjointerLevel = profession ?? knownRequirement,
             // Only the explicit type-0 grammar historically permits deterministic equipment batches.
-            SingleAttempt = chance is not null || output.IsEquipment && (type != 0 || fields.Has("[int data]"))
+            SingleAttempt = chance is not null || primary.HasValue || making is not null
+                || output.IsEquipment && (fields.Suffix != 0 || fields.Has("[int data]"))
         };
 
         if (primary is { } source)
-        {
-            if (type is not (1 or 5) || !output.IsEquipment) return null;
-            return ChangeEquipment(archive, fields, type, source, pieces.Count, product.ItemId, making, plan);
-        }
+            return ChangeEquipment(archive, fields, source, pieces.Count, product.ItemId, making, plan);
 
-        if (type == 5 || fields.HasConversionFlag || fields.Category is not (null or "event")) return null;
+        if (fields.HasConversionFlag || fields.Category is not (null or "event")) return null;
         if (making is null) return plan;
-        if (type == 0 || !output.IsEquipment || RollReinforcement(archive, output.Path) is not { } roll)
+        if (!output.IsEquipment || RollReinforcement(archive, output.Path) is not { } roll)
             return null;
         return plan with { ItemMaking = making with { RollReinforcement = roll } };
     }
