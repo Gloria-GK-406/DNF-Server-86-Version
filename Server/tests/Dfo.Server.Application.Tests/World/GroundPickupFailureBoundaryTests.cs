@@ -328,7 +328,19 @@ public sealed partial class BossTowerDomainServiceTests
         Assert.Equal(DomainTransactionCompletion.Committed,probe.Transactions[1].Completion);
         TestGameplay.Run(f.Services,()=>Assert.Null(f.Services.DungeonRuns().Find(f.Session.CharacterId)!.CurrentCellState.FindGroundItem(ground)));
         var bytes=Assert.Single(retryPhysical.Sends);Assert.Equal((byte)1,bytes[15]);Assert.Equal(new ushort[]{0x2B,0x27},MonsterKillOracle.Types(bytes));
-        await Retry();await probe.Sender.Settled();Assert.Single(retryPhysical.Sends);Assert.Equal(1,f.Count(3000));Assert.Equal(0,retryPhysical.CloseCalls);
+        // The drop is gone. A duplicate pickup must clear the client's pending request without granting again.
+        await Retry();
+        await probe.Sender.Settled();
+        Assert.Collection(retryPhysical.Sends,
+            first => Assert.Equal(bytes, first),
+            duplicate =>
+            {
+                Assert.Equal((byte)1, duplicate[0]);
+                Assert.Equal(new ushort[] { 0x2B }, MonsterKillOracle.Types(duplicate));
+                Assert.Equal(new byte[] { 0, 0x15 }, duplicate[15..]);
+            });
+        Assert.Equal(1, f.Count(3000));
+        Assert.Equal(0, retryPhysical.CloseCalls);
     }
     private sealed class PickupPrepareFault:ITransactionParticipant
     {
