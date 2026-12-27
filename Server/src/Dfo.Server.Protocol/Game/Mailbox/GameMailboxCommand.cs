@@ -115,7 +115,7 @@ public sealed class GameMailboxCommandHandler(ISelectedSessionDomainService sess
         if (failure is MailException rejected)
         {
             error = (byte)(operation == MailboxOperation.Send ? rejected.Reason switch
-            { MailFailure.Blacklisted => 90, MailFailure.CharacterNotFound => 8, MailFailure.InsufficientAssets => 10, MailFailure.InvalidMail => 7, _ => 3 }
+            { MailFailure.Blacklisted => 2, MailFailure.CharacterNotFound => 8, MailFailure.InsufficientAssets => 10, MailFailure.InvalidMail => 7, _ => 3 }
                 : rejected.Reason switch { MailFailure.NoCapacity => 4, MailFailure.GoldLimit => 10, MailFailure.InvalidMail when operation == MailboxOperation.Query => 7, _ => 21 });
             logger.LogInformation("Mailbox rejected character={Character} operation={Operation} id={Id} reason={Reason}", session.CharacterId, operation, wireId, rejected.Reason);
         }
@@ -135,7 +135,14 @@ public sealed class GameMailboxCommandHandler(ISelectedSessionDomainService sess
             _ => new MailboxOpenResponse(checked((ushort)Math.Min(result.Inbox?.NotLoadedCount ?? 0, short.MaxValue)), error)
         };
         logger.LogInformation("Mailbox character={Character} operation={Operation} id={Id} action={Action} error={Error}", session.CharacterId, operation, wireId, action, error);
-        if (error != 0) await outbox.RegisterCmdAsync(connection, reply, token);
+        if (error != 0)
+        {
+            await outbox.RegisterCmdAsync(connection, reply, token);
+            // A21 error 90 refers to a GM, and 77 describes chat. Error 2 clears the send state silently.
+            if (operation == MailboxOperation.Send && failure is MailException { Reason: MailFailure.Blacklisted })
+                await outbox.RegisterNotiAsync(connection,
+                    new GameServerNoticeMessage("您已被收件人加入黑名单，无法发送邮件。", GameServerNoticeModes.Dialog), token);
+        }
         else await notifications.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]), new MailboxCompleted(session, reply, result), token);
         if (error == 0 && operation == MailboxOperation.Claim && result.Assets is { } claimedAssets)
         {

@@ -20,6 +20,7 @@ using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Mail;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
+using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.Mailbox;
 using Dfo.Server.Protocol.Game.StateSynchronization;
 using Microsoft.Extensions.DependencyInjection;
@@ -197,7 +198,10 @@ public sealed class MailboxProtocolIntegrationTests
         var send = new MailboxSendRequest(GameMessageMetadata.Empty, multi, request);
         shop.Sql("INSERT INTO character_relations(owner_id,target_id,kind,created_at) VALUES(2,1,2,1)");
         await MailboxTestWire.Dispatch(shop, send);
-        Assert.Equal(90, Assert.IsType<MailboxSendResponse>(Assert.Single(shop.Sender.Messages)).Error);
+        Assert.Collection(shop.Sender.Messages,
+            ack => Assert.Equal(new MailboxSendResponse(multi, 2), ack),
+            notice => Assert.Equal(new GameServerNoticeMessage("您已被收件人加入黑名单，无法发送邮件。", 0), notice));
+        shop.Sender.Messages.Clear();
         Assert.Equal(20, shop.Count(1000));
         Assert.Equal(100000, shop.Gold);
         Assert.Empty(await Mail(shop).InboxAsync(new(2)));

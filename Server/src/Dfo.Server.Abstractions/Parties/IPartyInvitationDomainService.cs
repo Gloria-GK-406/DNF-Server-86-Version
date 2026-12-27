@@ -1,4 +1,5 @@
 using Dfo.Server.Data.Characters;
+using Dfo.Server.Data.Parties;
 
 namespace Dfo.Server.Abstractions.Parties;
 
@@ -8,6 +9,6 @@ public interface IPartyInvitationDomainService
     /// <summary>Resolve the actual recipient before checking a new request through a clicked member.</summary>
     ValueTask<bool> RejectBlockedRequestAsync(CharacterId sender, CharacterId target, CancellationToken cancellationToken);
 
-    /// <summary>Reject a blocked pair and withdraw any pending request in this direction.</summary>
-    ValueTask<bool> RejectBlockedAsync(CharacterId sender, CharacterId recipient, CancellationToken cancellationToken);
+    /// <summary>On a blocked pair, distinguish a live invitation from an unrelated or expired response.</summary>
+    ValueTask<PartyFailureReason> CheckBlockedAcceptanceAsync(CharacterId sender, CharacterId recipient, CancellationToken cancellationToken);
 }

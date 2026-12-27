@@ -3,6 +3,7 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Abstractions.Trade;
 
+public enum TradeAdmission { Unavailable, Allowed, Blacklisted }
 public enum TradeAction { Cancel, Register, Ready, Confirm }
 public enum TradeAdvance { Rejected, Changed, BothRegistered, Settle, Canceled }
 public sealed record TradeSource(BusinessSlot? Slot, int ItemId);
@@ -24,10 +25,10 @@ public interface IPlayerTradeSession
 public interface IPlayerTradeDomainService
 {
     IPlayerTradeSession? Find(SelectedSessionIdentity actor);
-    ValueTask<bool> CanInviteAsync(SelectedSessionIdentity actor, SelectedSessionIdentity target, CancellationToken ct);
+    ValueTask<TradeAdmission> CheckInviteAsync(SelectedSessionIdentity actor, SelectedSessionIdentity target, CancellationToken ct);
     IPlayerTradeSession? Invite(SelectedSessionIdentity actor, SelectedSessionIdentity target, int peer);
     bool IsUsable(IPlayerTradeSession trade);
-    ValueTask<bool> CanAcceptAsync(IPlayerTradeSession trade, CancellationToken ct);
+    ValueTask<TradeAdmission> CheckAcceptanceAsync(IPlayerTradeSession trade, CancellationToken ct);
     bool Accept(IPlayerTradeSession trade);
     ValueTask<IPreparedTradeOffer?> PrepareOfferAsync(IPlayerTradeSession trade, SelectedSessionIdentity actor,
         TradeSource source, int count, CancellationToken ct);

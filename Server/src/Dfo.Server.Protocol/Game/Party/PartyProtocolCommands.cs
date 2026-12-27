@@ -265,8 +265,7 @@ internal sealed partial class GameRequestPeerCommandHandler(ISelectedSessionDoma
 
         ValueTask RefuseWithAsync(byte reason) => outbox.RegisterExplicitAsync(
             context.Connection.ConnectionId,
-            new GameExplicitMessageDelivery(
-                [new RequestPeerRefusal(reason, message.RequestType)], []),
+            PartyRefusalCode.PartyReply(new RequestPeerRefusal(reason, message.RequestType)),
             cancellationToken);
 
     }
@@ -441,8 +440,9 @@ internal sealed partial class GameResponsePeerCommandHandler(ISelectedSessionDom
         {
             if (admission.RunConflict(invitee, inviter) is not null)
                 return PartyOperationResult.Reject(PartyFailureReason.NotStandingInTown);
-            if (await invitations.RejectBlockedAsync(inviter.CharacterId, invitee.CharacterId, cancellationToken).ConfigureAwait(false))
-                return PartyOperationResult.Reject(PartyFailureReason.Blacklisted);
+            var failure = await invitations.CheckBlockedAcceptanceAsync(inviter.CharacterId, invitee.CharacterId, cancellationToken)
+                .ConfigureAwait(false);
+            if (failure != PartyFailureReason.None) return PartyOperationResult.Reject(failure);
             request.DemandCurrent();
             return parties.AcceptInvite(recipient, sender);
         }
@@ -475,8 +475,7 @@ internal sealed partial class GameResponsePeerCommandHandler(ISelectedSessionDom
 
         ValueTask RefuseWithAsync(byte reason) => outbox.RegisterExplicitAsync(
             context.Connection.ConnectionId,
-            new GameExplicitMessageDelivery(
-                [new ResponsePeerRefusal(reason, message.RequestType)], []),
+            PartyRefusalCode.PartyReply(new ResponsePeerRefusal(reason, message.RequestType)),
             cancellationToken);
     }
 

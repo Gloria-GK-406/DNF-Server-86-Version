@@ -46,6 +46,12 @@ internal static class TradeProjection
             ? outbox.RegisterSessionExplicitAsync(recipient, new([message], []), ct)
             : ValueTask.CompletedTask;
 
+    internal static ValueTask SendBlockedAsync(ISelectedSessionDomainService sessions, IGameCommandOutbox outbox,
+        SelectedSessionIdentity inviter, ushort type, CancellationToken ct) =>
+        sessions.IsInWorld(inviter)
+            ? outbox.RegisterSessionExplicitAsync(inviter, TradePackets.Blacklisted(type), ct)
+            : ValueTask.CompletedTask;
+
     internal static IReadOnlyList<SelectedSessionRecipient> Recipients(SelectedSessionIdentity actor,
         SelectedSessionIdentity other, NetworkConnectionContext connection, GameMessageMetadata metadata) =>
         [new(actor, connection, metadata), new(other, null)];

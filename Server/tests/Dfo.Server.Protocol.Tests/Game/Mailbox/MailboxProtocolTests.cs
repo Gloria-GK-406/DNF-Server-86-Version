@@ -74,6 +74,7 @@ public sealed class MailboxProtocolTests
         bytes[^1] = 1;
         Assert.Throws<InvalidDataException>(() => decoder.Decode(GameMessageMetadata.Empty, bytes));
         Assert.Equal(new byte[] { 1 }, Body(new MailboxSendEncoder().Encode(new MailboxSendResponse(multi))));
+        Assert.Equal(new byte[] { 0, 2 }, Body(new MailboxSendEncoder().Encode(new MailboxSendResponse(multi, 2))));
         Assert.Equal(new byte[] { 0, 3 }, Body(new MailboxSendEncoder().Encode(new MailboxSendResponse(multi, 3))));
     }
 

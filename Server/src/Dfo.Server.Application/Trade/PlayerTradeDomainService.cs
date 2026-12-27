@@ -77,10 +77,11 @@ internal sealed class PlayerTradeDomainService(
 
     public IPlayerTradeSession? Find(SelectedSessionIdentity actor) => active.GetValueOrDefault(actor);
 
-    public async ValueTask<bool> CanInviteAsync(SelectedSessionIdentity actor, SelectedSessionIdentity target,
+    public ValueTask<TradeAdmission> CheckInviteAsync(SelectedSessionIdentity actor, SelectedSessionIdentity target,
         CancellationToken ct) =>
         Find(actor) is null && Find(target) is null && CanMeet(actor, target)
-        && !await BlockedAsync(actor, target, ct).ConfigureAwait(false);
+            ? CheckPairAsync(actor, target, ct)
+            : ValueTask.FromResult(TradeAdmission.Unavailable);
 
     public IPlayerTradeSession? Invite(SelectedSessionIdentity actor, SelectedSessionIdentity target, int peer)
     {
@@ -93,9 +94,14 @@ internal sealed class PlayerTradeDomainService(
         return trade;
     }
 
-    public async ValueTask<bool> CanAcceptAsync(IPlayerTradeSession trade, CancellationToken ct) =>
+    public ValueTask<TradeAdmission> CheckAcceptanceAsync(IPlayerTradeSession trade, CancellationToken ct) =>
         !trade.Accepted && IsUsable(trade)
-        && !await BlockedAsync(trade.Inviter, trade.Invitee, ct).ConfigureAwait(false);
+            ? CheckPairAsync(trade.Inviter, trade.Invitee, ct)
+            : ValueTask.FromResult(TradeAdmission.Unavailable);
+
+    private async ValueTask<TradeAdmission> CheckPairAsync(SelectedSessionIdentity actor, SelectedSessionIdentity target,
+        CancellationToken ct) =>
+        await BlockedAsync(actor, target, ct).ConfigureAwait(false) ? TradeAdmission.Blacklisted : TradeAdmission.Allowed;
 
     public bool Accept(IPlayerTradeSession candidate)
     {

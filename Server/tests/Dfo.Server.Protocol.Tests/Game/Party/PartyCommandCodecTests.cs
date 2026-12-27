@@ -358,6 +358,8 @@ public sealed class PartyCommandCodecTests
     [Fact]
     public void Party_refusals_encode_the_body_each_a21_handler_reads()
     {
+        AssertCmd(new RequestPeerRefusalEncoder(), new RequestPeerRefusal(0x02, 0), 0x000A, "000200");
+        AssertCmd(new ResponsePeerRefusalEncoder(), new ResponsePeerRefusal(0x02, 0), 0x000B, "000200");
         AssertCmd(new RequestPeerRefusalEncoder(), new RequestPeerRefusal(0x04, 0), 0x000A, "000400");
         AssertCmd(new ResponsePeerRefusalEncoder(), new ResponsePeerRefusal(0x12, 0), 0x000B, "001200");
         AssertCmd(new SetPartyInfoRefusalEncoder(), new SetPartyInfoRefusal(0x08), 0x000C, "0008");

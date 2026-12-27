@@ -1,5 +1,6 @@
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.World;
+using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.Party;
 using Dfo.Server.Protocol.Game.Trade;
 using World = Dfo.Server.Protocol.Tests.Game.Admission.ProtocolAdmissionCharacterizationServer;
@@ -17,7 +18,7 @@ namespace Dfo.Server.Protocol.Tests.Game.Admission;
 /// <para>
 /// Each refusal is shown against a control on the same input without the occupancy, so the occupancy is what changes
 /// the answer. The answers are what the client reads: the refusal message and its code (0x13 refused, 0x08 town only,
-/// 0x12 not in a party), and the party and run left as they were. On the acceptance side every reason here maps to
+/// 0x12 not in a party), and the party and run left as they were. On the acceptance side the occupancy checks map to
 /// 0x13, so which judgement refused is not visible there; the order of the judgements is pinned on the invitation
 /// side, where the town and run refusals answer 0x08.
 /// </para>
@@ -60,6 +61,18 @@ public sealed class PartyAdmissionCharacterizationTests
         Assert.Empty(sent.To(invitee));
     }
 
+    private static void AssertPartyBlocked(World.Sent sent, SelectedSessionIdentity other, bool accepting = false)
+    {
+        Assert.Collection(sent.Reply,
+            ack =>
+            {
+                if (accepting) Assert.Equal(new ResponsePeerRefusal(2, 0), ack);
+                else Assert.Equal(new RequestPeerRefusal(2, 0), ack);
+            },
+            notice => Assert.Equal(new GameServerNoticeMessage("存在黑名单关系，无法组队。", 2), notice));
+        Assert.Empty(sent.To(other));
+    }
+
     [Fact]
     public async Task Application_through_a_member_checks_the_leader_and_only_the_leader_can_consume_it()
     {
@@ -72,7 +85,7 @@ public sealed class PartyAdmissionCharacterizationTests
 
         world.Sql($"INSERT INTO character_relations(owner_id,target_id,kind,created_at) VALUES({leader.CharacterId.Value},{applicant.CharacterId.Value},2,1)");
         var blocked = await world.SendAsync(applicant, RequestPeer, Peer(member));
-        AssertInviteRefused(blocked, leader, Refused);
+        AssertPartyBlocked(blocked, leader);
         Assert.Empty(blocked.To(member));
         world.Sql($"DELETE FROM character_relations WHERE owner_id={leader.CharacterId.Value} AND target_id={applicant.CharacterId.Value} AND kind=2");
 
@@ -107,13 +120,12 @@ public sealed class PartyAdmissionCharacterizationTests
         void Unblock() => world.Sql($"DELETE FROM character_relations WHERE owner_id={owner.CharacterId.Value} AND target_id={target.CharacterId.Value} AND kind=2");
 
         Block();
-        AssertInviteRefused(await world.SendAsync(inviter, RequestPeer, Peer(invitee)), invitee, Refused);
+        AssertPartyBlocked(await world.SendAsync(inviter, RequestPeer, Peer(invitee)), invitee);
         Unblock();
         AssertInvited(await world.SendAsync(inviter, RequestPeer, Peer(invitee)), invitee);
         Block();
         var refused = await world.SendAsync(invitee, ResponsePeer, Peer(inviter));
-        Assert.Equal(new ResponsePeerRefusal(Refused, 0), Assert.Single(refused.Reply));
-        Assert.Empty(refused.To(inviter));
+        AssertPartyBlocked(refused, inviter, accepting: true);
         Unblock();
         var replay = await world.SendAsync(invitee, ResponsePeer, Peer(inviter));
         Assert.Equal(new ResponsePeerRefusal(Refused, 0), Assert.Single(replay.Reply));
@@ -143,7 +155,7 @@ public sealed class PartyAdmissionCharacterizationTests
 
         Block();
         var blocked = await world.SendAsync(inviter, RequestPeer, invitation);
-        Assert.Equal<byte>([0, 19, 1], Assert.IsType<TradePeerReply>(Assert.Single(blocked.Reply)).Body);
+        AssertBlockedTrade(blocked.Reply, RequestPeer);
         Assert.Empty(blocked.To(invitee));
 
         world.Sql($"DELETE FROM character_relations WHERE owner_id={owner.CharacterId.Value} AND target_id={target.CharacterId.Value} AND kind=2");
@@ -152,7 +164,40 @@ public sealed class PartyAdmissionCharacterizationTests
         Block();
         var refused = await world.SendAsync(invitee, ResponsePeer, acceptance);
         Assert.Empty(refused.Reply);
-        Assert.Equal<byte>([0, 0x85, 1], Assert.IsType<TradePeerReply>(Assert.Single(refused.To(inviter))).Body);
+        AssertBlockedTrade(refused.To(inviter), ResponsePeer);
+
+        static void AssertBlockedTrade(IReadOnlyList<IServerNetworkMessage> messages, ushort type) =>
+            Assert.Collection(messages,
+                message =>
+                {
+                    var ack = Assert.IsType<TradePeerReply>(message);
+                    Assert.Equal(type, ack.Type);
+                    Assert.Equal<byte>([0, 2, 1], ack.Body);
+                },
+                notice => Assert.Equal(new GameServerNoticeMessage("存在黑名单关系，无法交易。", 2), notice));
+    }
+
+    [Fact]
+    public async Task Busy_trade_and_manual_decline_keep_their_native_reasons_without_a_notice()
+    {
+        await using var world = new World();
+        var inviter = world.Join();
+        var invitee = world.Join();
+        var invitation = Peer(invitee);
+        invitation[2] = 1;
+        var response = Peer(inviter);
+        response[2] = 1;
+        var first = await world.SendAsync(inviter, RequestPeer, invitation);
+        Assert.Single(first.To(invitee));
+
+        var busy = await world.SendAsync(inviter, RequestPeer, invitation);
+        Assert.Equal<byte>([0, 0x13, 1], Assert.IsType<TradePeerReply>(Assert.Single(busy.Reply)).Body);
+        Assert.Empty(busy.To(invitee));
+
+        var declined = await world.SendAsync(invitee, ResponsePeer, [.. response, 0x85, 0]);
+        Assert.Empty(declined.Reply);
+        Assert.Equal<byte>([0, 0x85, 1], Assert.IsType<TradePeerReply>(Assert.Single(declined.To(inviter))).Body);
+        Assert.Single((await world.SendAsync(inviter, RequestPeer, invitation)).To(invitee));
     }
 
     // ---- Q1 / Q5: the duel seat (A6) --------------------------------------------------------------------------------
