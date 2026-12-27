@@ -138,10 +138,11 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
 
     private static void Validate(RecipePlan plan)
     {
-        if (plan.Required.IsDefaultOrEmpty || plan.Produced.IsDefaultOrEmpty
+        if (plan.GoldCost < 0 || plan.Required.IsDefault || plan.Required.IsEmpty && plan.GoldCost == 0
+            || plan.Produced.IsDefaultOrEmpty
             || plan.Required.Length > 64 || plan.Produced.Length > 64
             || plan.Required.Concat(plan.Produced).Any(x => x.ItemId <= 0 || x.Count <= 0)
-            || plan.MaterialsOnly && (plan.Produced.Length != 1 || plan.EquipmentChange is not null
+            || plan.MaterialsOnly && (plan.GoldCost != 0 || plan.Produced.Length != 1 || plan.EquipmentChange is not null
                 || plan.Chance is not null || plan.ItemMaking is not null || plan.DisjointerLevel != 0)
             || plan.Broadcast && plan.Produced.Length != 1)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe composition.");
@@ -196,6 +197,9 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
     {
         if (drawing is not null && drawing.Item.Snapshot.EquipmentLockId != 0)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid or locked recipe.");
+        if (plan.GoldCost > int.MaxValue / quantity)
+            throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Crafting gold cost overflow.");
+        var gold = plan.GoldCost * quantity;
         var standing = await GatherAsync(session, drawing, plan.MaterialsOnly, ct).ConfigureAwait(false);
         var costs = plan.MaterialsOnly
             ? plans.MaterialCosts(plan.Required, quantity, standing, now)
@@ -240,16 +244,16 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             var failure = await FailureGrantsAsync(chance.FailOutputs, now, ct).ConfigureAwait(false);
             if (DrawMillion() >= chance.ThresholdPerMillion)
             {
-                var failedEffects = plans.Build(drawing!.Item.ItemId, useRule!, fullCosts.Items, failure, [], now);
+                var failedEffects = plans.Build(drawing!.Item.ItemId, useRule!, fullCosts.Items, failure, [], now, gold: gold);
                 var failed = await inventory.ApplyAsync(session, failedEffects, now, footprint, ct).ConfigureAwait(false);
-                return Receipt(failed.Inventory, fullCosts.Items);
+                return Receipt(failed, fullCosts.Items);
             }
         }
         var effects = plan.MaterialsOnly
             ? plans.MaterialCraftEffects(costs, grants.Single()).ToArray()
-            : plans.Build(drawing!.Item.ItemId, useRule!, costs.Items, grants, [], now).ToArray();
+            : plans.Build(drawing!.Item.ItemId, useRule!, costs.Items, grants, [], now, gold: gold).ToArray();
         var applied = await inventory.ApplyAsync(session, effects, now, footprint, ct).ConfigureAwait(false);
-        var receipt = Receipt(applied.Inventory, costs.Items);
+        var receipt = Receipt(applied, costs.Items);
         if (plan.Broadcast)
         {
             var product = plan.Produced.Single().ItemId;
@@ -261,11 +265,14 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         return receipt with { ItemMaking = decision?.Change, MaterialsSaved = saved };
     }
 
-    private static RecipeCraftReceipt Receipt(OpeningInventoryReceipt inventory, ImmutableArray<OpeningSlotConsumption> consumed)
+    private static RecipeCraftReceipt Receipt(OpeningEffectsApplication application, ImmutableArray<OpeningSlotConsumption> consumed)
     {
-        if (consumed.Length > byte.MaxValue || inventory.Rewards.Length > byte.MaxValue)
+        if (consumed.Length > byte.MaxValue || application.Inventory.Rewards.Length > byte.MaxValue)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Crafting receipt exceeds the wire limit.");
-        return new(inventory, consumed);
+        return new(application.Inventory, consumed)
+        {
+            GoldAfter = application.Applied.Changes<GoldEffectChange>().SingleOrDefault()?.Remaining
+        };
     }
 
     private async ValueTask<RecipeCraftReceipt> UpgradeAsync(SelectedSessionIdentity session, BusinessSlot drawing,
@@ -327,9 +334,10 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
 
         // Only the principal is protected. Each additional instance participates in the
         // same preflight, lifecycle and rollback as the other attempt costs.
-        var effects = plans.Build(source.ItemId, useRule, costs.Items, succeeded ? [] : failure, [], now)
+        var effects = plans.Build(source.ItemId, useRule, costs.Items, succeeded ? [] : failure, [], now, gold: plan.GoldCost)
             .InsertRange(0, secondary.Select(x => (DomainEffect)new DestroyEquipmentEffect(new(x, x.ItemId))));
-        var applied = (await inventory.ApplyAsync(session, effects, now, footprint, ct).ConfigureAwait(false)).Inventory;
+        var application = await inventory.ApplyAsync(session, effects, now, footprint, ct).ConfigureAwait(false);
+        var applied = application.Inventory;
         var consumed = costs.Items;
         foreach (var other in secondary)
         {
@@ -337,7 +345,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             consumed = consumed.Add(new(slot, other.ItemId, 1));
             applied = applied with { Cleared = applied.Cleared.Add(slot) };
         }
-        if (!succeeded) return Receipt(applied, consumed);
+        if (!succeeded) return Receipt(application with { Inventory = applied }, consumed);
 
         // Only the probabilistic requiem drawing explicitly promises a newly sealed product.
         var after = (await instance.TransformAsync(upgrade.OutputItemId, convert ?? (transformed => transformed with
@@ -351,11 +359,12 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         if (plan.Broadcast)
             await events.EnqueueAsync(new RecipeCraftAnnounced(session.CharacterId, after.ItemId, after.ReinforcementLevel), ct)
                 .ConfigureAwait(false);
-        return Receipt(applied with
+        applied = applied with
         {
             Updates = applied.Updates.Add(new(pieceSlot, piece.ItemUid, after)),
             Rewards = applied.Rewards.Add(display),
             Replaced = applied.Replaced.Add(pieceSlot),
-        }, consumed) with { Upgraded = pieceSlot, ItemMaking = growth?.Change };
+        };
+        return Receipt(application with { Inventory = applied }, consumed) with { Upgraded = pieceSlot, ItemMaking = growth?.Change };
     }
 }

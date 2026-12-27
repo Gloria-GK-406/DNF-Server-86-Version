@@ -73,7 +73,7 @@ internal static class InspectRecipes
             {
                 id, scan.Path, route, other, Diagnostic = route == "无计划" ? scan.Diagnostic : null,
                 Raw = Raw(archive, scan.Fields), Growth = growth, Gross = plan?.Required, SuccessCosts = successCosts,
-                plan?.Produced, plan?.Chance, plan?.Broadcast, plan?.SingleAttempt, plan?.DisjointerLevel, requirement,
+                plan?.GoldCost, plan?.Produced, plan?.Chance, plan?.Broadcast, plan?.SingleAttempt, plan?.DisjointerLevel, requirement,
                 Conversion = change is null ? null : new { change.PrimaryItemId, change.RemovesEnchanting, change.RemovesForging,
                     Table = change.Tables is null ? "keep" : change.Tables.Amplification.IsDefaultOrEmpty ? "custom"
                         : change.Tables.Second ? "second" : "first" }

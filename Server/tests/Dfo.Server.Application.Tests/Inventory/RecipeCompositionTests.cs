@@ -50,7 +50,7 @@ public sealed class RecipeCompositionTests
     public async Task A_one_in_a_million_stack_recipe_settles_and_announces_only_once_on_replay(int roll, bool won)
     {
         var rolls = new Rolls(roll);
-        using var f = Fixture(Ordinary, rolls);
+        using var f = Fixture(Ordinary with { GoldCost = 234 }, rolls);
         await Seed(f, copies: 2);
 
         await EffectRequestTransport.Send(f, new CompoundItemRequest(new GameMessageMetadata(1, 0x19, 0, 7)
@@ -59,6 +59,8 @@ public sealed class RecipeCompositionTests
             { InboundOrdinal = 2, SequenceIsFresh = false }, 101, 0, 1));
 
         var receipt = Assert.IsType<RecipeCraftReceipt>(Assert.Single(f.Sender.Messages.OfType<CompoundItemResponse>()).Receipt);
+        Assert.Equal(99766, f.Gold);
+        Assert.Equal(f.Gold, receipt.GoldAfter);
         Assert.Equal(won ? Stack : Refund, Assert.Single(receipt.Inventory.Rewards).ItemId);
         Assert.Equal(won ? 3 : 0, f.Count(Stack));
         Assert.Equal(won ? 0 : 2, f.Count(Refund));
@@ -99,10 +101,12 @@ public sealed class RecipeCompositionTests
     [InlineData(250000, false)]
     public async Task Fusion_consumes_the_other_piece_and_protects_the_primary_uid(int roll, bool won)
     {
-        using var f = Fixture(Fusion, new(roll));
+        using var f = Fixture(Fusion with { GoldCost = 700 }, new(roll));
         await Seed(f, BladeState());
         var uid = Uid(f);
         var receipt = await Craft(f);
+        Assert.Equal(99300, f.Gold);
+        Assert.Equal(f.Gold, receipt.GoldAfter);
         Assert.Equal(won ? Primary : (BusinessSlot?)null, receipt.Upgraded);
         Assert.Contains(Secondary, receipt.Inventory.Cleared);
         Assert.Contains(receipt.Consumed, x => x.Slot == Secondary && x.ItemId == Offering && x.Count == 1);

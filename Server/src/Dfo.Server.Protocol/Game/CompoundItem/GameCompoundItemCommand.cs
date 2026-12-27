@@ -62,7 +62,7 @@ public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService
                         var receipt = message.SourceMode == 0
                             ? await recipes.CraftAsync(session, drawing, message.Count, at, footprint, token).ConfigureAwait(false)
                             : await recipes.CraftByProductAsync(session, message.Source, message.Count, at, footprint, token).ConfigureAwait(false);
-                        return new ActionOutcome(receipt, null);
+                        return new ActionOutcome(receipt, null, receipt.GoldAfter);
                     }
                     catch (Exception failure) when (failure is not OperationCanceledException && !TransactionOutcomeUncertainException.Contains(failure))
                     {

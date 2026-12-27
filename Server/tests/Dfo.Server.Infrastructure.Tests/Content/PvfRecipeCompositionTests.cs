@@ -7,6 +7,54 @@ namespace Dfo.Server.Infrastructure.Tests.Content;
 public sealed class PvfRecipeCompositionTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Gold_rows_are_separate_from_stack_costs_in_either_grammar(bool encoded)
+    {
+        var builder = Templates();
+        var script = Drawing(builder);
+        if (encoded) script.Tag("[int data]").Int(4);
+        else script.Tag("[input item]");
+        script.Int(0).Int(12).Int(10).Int(2).Int(0).Int(8).Int(10).Int(1);
+        if (encoded) script.Int(1).Int(11).Int(1).Int(0);
+        else script.Tag("[output item]").Int(11).Int(1);
+        script.End();
+        var plan = Assert.IsType<RecipePlan>(await Read(builder));
+        Assert.Equal(20, plan.GoldCost);
+        Assert.Equal(new RecipeAmount(10, 3), Assert.Single(plan.Required));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 11)]
+    [InlineData(-1, 2, 11)]
+    [InlineData(int.MaxValue, 1, 11)]
+    [InlineData(1, 1, 0)]
+    public async Task Invalid_gold_or_zero_product_never_compiles(int first, int second, int product)
+    {
+        foreach (var encoded in new[] { true, false })
+        {
+            var builder = Templates();
+            var script = Drawing(builder);
+            if (encoded) script.Tag("[int data]").Int(2);
+            else script.Tag("[input item]");
+            script.Int(0).Int(first).Int(0).Int(second);
+            if (encoded) script.Int(1).Int(product).Int(1).Int(0);
+            else script.Tag("[output item]").Int(product).Int(1);
+            script.End();
+            Assert.Null(await Read(builder));
+        }
+    }
+
+    [Fact]
+    public async Task Zero_id_cannot_be_a_failure_reward()
+    {
+        var builder = Templates();
+        Drawing(builder).Tag("[input item]").Int(0).Int(123).Tag("[output item]").Int(11).Int(1)
+            .Tag("[success rate]").Int(5000).Tag("[fail output]").Int(0).Int(25).End();
+        Assert.Null(await Read(builder));
+    }
+
+    [Theory]
     [InlineData(91, true)]
     [InlineData(90400123, false)]
     public async Task A_new_drawing_can_combine_difficulty_profession_chance_refund_and_broadcast(int drawing, bool encoded)

@@ -14,6 +14,7 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
     internal const string MaintainAbilityField = "[maintain ability]";
     internal const string BroadcastTypeField = "[broadcast type]";
 
+    private readonly Lazy<HashSet<int>> reservedProduction = new(() => PvfNpcProductionContentSource.ReservedDrawings(provider));
     private readonly Lock gate = new();
     private readonly Dictionary<int, RecipePlan?> cache = [];
     private IReadOnlyDictionary<int, string>? paths;
@@ -80,15 +81,22 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
             return archive.FindFile(fullPath) >= 0 ? (fullPath, isPiece) : null;
         }
 
+        var gold = 0;
         var pieces = new List<int>();
         // Repeated stack rows are additive (e.g. 5553). Keep first occurrence order and
         // validate the total before narrowing. Two copies of one equipment stay ambiguous.
         var costs = ImmutableArray.CreateBuilder<RecipeAmount>();
         foreach (var group in inputs.GroupBy(x => x.ItemId))
         {
-            if (Template(group.Key) is not { } material) return null;
             var total = group.Sum(x => (long)x.Count);
-            if (total > int.MaxValue || material.IsEquipment && total != 1) return null;
+            if (total > int.MaxValue) return null;
+            if (group.Key == 0)
+            {
+                if (reservedProduction.Value.Contains(id)) return null;
+                gold = (int)total;
+                continue;
+            }
+            if (Template(group.Key) is not { } material || material.IsEquipment && total != 1) return null;
             costs.Add(new(group.Key, (int)total));
             if (material.IsEquipment) pieces.Add(group.Key);
         }
@@ -118,6 +126,7 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
             return null;
         var plan = new RecipePlan(costs.ToImmutable(), [product])
         {
+            GoldCost = gold,
             Broadcast = fields.Number(BroadcastTypeField) == 1,
             Chance = chance,
             DisjointerLevel = profession ?? knownRequirement,

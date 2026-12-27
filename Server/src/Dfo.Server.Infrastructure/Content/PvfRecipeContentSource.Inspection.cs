@@ -38,13 +38,13 @@ internal sealed partial class PvfRecipeContentSource
             if (fields is null) return new(path, [], null, "missing: " + path);
             if (!cache.TryGetValue(id, out var plan)) cache[id] = plan = Read(id);
             if (plan is not null) return new(path, fields, plan, null);
-            return new(path, fields, null, FieldIssue(archive, fields) ?? Unresolved(archive, fields));
+            return new(path, fields, null, FieldIssue(archive, fields) ?? Unresolved(archive, fields, id));
         }
     }
 
     public string? ExplainRejection(int drawingId) => Inspect(drawingId).Diagnostic;
 
-    private string Unresolved(PvfArchive archive, IReadOnlyList<PvfSection> fields)
+    private string Unresolved(PvfArchive archive, IReadOnlyList<PvfSection> fields, int recipeId)
     {
         if (fields.Any(f => f.Name is "[compound need material info]" or "[action type]"))
             return "unresolved: [action type] / [compound need material info] linkage or event";
@@ -54,7 +54,7 @@ internal sealed partial class PvfRecipeContentSource
         var materials = recipe.Inputs();
         var outputs = recipe.Products();
         if (outputs.Length != 1) return "unsupported: exactly one product required";
-        foreach (var row in materials.Concat(outputs))
+        foreach (var row in materials.Where(x => x.ItemId != 0).Concat(outputs))
         {
             var isPiece = equipment.TryGetValue(row.ItemId, out var template);
             var isStack = paths.TryGetValue(row.ItemId, out var path);
@@ -71,7 +71,9 @@ internal sealed partial class PvfRecipeContentSource
             if (total > int.MaxValue)
                 return $"input quantity overflow: {group.Key}";
         }
-        var pieces = materials.Count(x => equipment.ContainsKey(x.ItemId));
+        if (materials.Any(x => x.ItemId == 0) && reservedProduction.Value.Contains(recipeId))
+            return "external: NPC production menu";
+        var pieces = materials.Count(x => x.ItemId != 0 && equipment.ContainsKey(x.ItemId));
         if (pieces > 1 && !recipe.Has("[recipe primary item]")) return "missing: [recipe primary item]";
         if (!recipe.MatchesMode(pieces > 0))
             return "conflict: [recipe mode] and equipment inputs";
@@ -81,8 +83,6 @@ internal sealed partial class PvfRecipeContentSource
             return "unresolved: equipment roles, policy, adjustment table or source/target pair";
         if (fields.Any(f => f.Name is "[maintain ability]" or "[use 2nd upgrade table]" or "[custom upgrade type]" or "[recipe adjustment table]"))
             return "unresolved: equipment policy, adjustment table or source/target pair";
-        if (fields.Any(f => f.Name is "[input item]" && f.Values.Where((_, i) => i % 2 == 0).Any(t => t.Value == 0)))
-            return "external: [input item] zero id requires NPC or profession fee context";
         return "unresolved: input/output template, instance selection or unsupported combination";
     }
 
@@ -135,7 +135,9 @@ internal sealed partial class PvfRecipeContentSource
                 || data[0].Value is < 1 or > 64 || data.Count != data[0].Value * 2 + 5
                 || data[^4].Value != 1 || data[^1].Value != 0)
                 return "unsupported: [int data] length, output count or conditional tail";
-            if (data.Take(data.Count - 1).Any(t => t.Value <= 0)) return "invalid: [int data] id or quantity";
+            if (data[^3].Value <= 0 || data[^2].Value <= 0) return "invalid: [int data] product";
+            for (var i = 1; i < data.Count - 4; i += 2)
+                if (data[i].Value < 0 || data[i + 1].Value <= 0) return "invalid: [int data] id or quantity";
         }
         foreach (var name in new[] { "[input item]", "[output item]", "[fail output]" })
         {
@@ -149,8 +151,8 @@ internal sealed partial class PvfRecipeContentSource
             for (var i = 0; i < rows.Count; i += 2)
             {
                 if (name != "[input item]" && !ids.Add(rows[i].Value)) return "duplicate item: " + name;
-                if (rows[i].Value == 0 && name == "[input item]") return "external: [input item] fee context required";
-                if (rows[i].Value <= 0 || rows[i + 1].Value <= 0) return "invalid id or quantity: " + name;
+                if (rows[i].Value < 0 || rows[i].Value == 0 && name != "[input item]" || rows[i + 1].Value <= 0)
+                    return "invalid id or quantity: " + name;
             }
         }
         if (seen.Contains("[success rate]") && seen.Contains("[recipe success ppm]"))

@@ -25,6 +25,15 @@ internal sealed class PvfNpcProductionContentSource(PvfArchiveProvider provider,
         return ValueTask.FromResult(declared.Value ? indexed : 0);
     }
 
+    // A service drawing must not gain a second, carried-item entry just because its price is readable.
+    internal static HashSet<int> ReservedDrawings(PvfArchiveProvider provider)
+    {
+        var archive = provider.Archive;
+        if (archive.FindFile("npc/npc.lst") < 0 || archive.FindFile("itemshop/itemshop.lst") < 0) return [];
+        var menu = new PvfNpcShopDefinitionSource(provider).GetShopVariant(Roger, Menu);
+        return menu?.Pages.SelectMany(page => page.ItemIds).ToHashSet() ?? [];
+    }
+
     private static bool HasProductionRole(PvfArchive archive)
     {
         var path = PvfListFile.Paths(archive, "npc/npc.lst").GetValueOrDefault(Roger);

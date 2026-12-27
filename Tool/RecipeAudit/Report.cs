@@ -15,7 +15,7 @@ internal sealed class Report(List<Drawing> drawings, Dependencies graph)
     private bool Has(Drawing r, string kind) => graph.Sources[r.Id].Any(s => s.Kind == kind);
     private bool Core(Drawing r) => Has(r, "pool") || Has(r, "shop") || Has(r, "independent");
     private bool Linked(Drawing r) => graph.Depth.ContainsKey(r.Id);
-    private bool CompleteInputs(Drawing r) => r.Inputs.Length > 0 &&
+    private bool CompleteInputs(Drawing r) => (r.Inputs.Length > 0 || r.GoldCost > 0) &&
         r.Inputs.All(a => a.Count > 0 && graph.Depth.ContainsKey(a.ItemId));
 
     public void Write(string output, string hash, SortedDictionary<string, int> scanned, PvfArchive archive)
@@ -43,7 +43,8 @@ internal sealed class Report(List<Drawing> drawings, Dependencies graph)
                 Row(file, d.Id, d.Name, d.Type, d.Level, d.Shape, d.Encoding, d.Restrictions, d.Route, d.Job,
                     d.Settlement, Amounts(d.Inputs), Amounts(d.Outputs), kinds,
                     d.Route == "0019 NPC" ? "菜单服务，免持图" : graph.Status(d.Id),
-                    d.Inputs.Length == 0 ? "用料未解析" : CompleteInputs(d) ? "所列材料有候选链" : "缺候选链或数量异常",
+                    d.Inputs.Length == 0 ? (d.GoldCost > 0 ? "仅需金币" : "用料未解析")
+                        : CompleteInputs(d) ? "所列材料有候选链" : "缺候选链或数量异常",
                     string.Join('|', missing), d.Issues, d.TemplateWarnings, "获取、存量和结算未验证", d.Path, d.Raw);
             }
         }

@@ -1,5 +1,21 @@
 [
   {
+    "id": 97468012,
+    "file": "toll_vial.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 1],
+      ["[input item]", 0, 150, 3153, 6, 0, 50],
+      ["[output item]", 1183, 3],
+      ["[success rate]", 5000],
+      ["[fail output]", 3153, 2]
+    ],
+    "stock": [[3153, 7]],
+    "roll": 500000,
+    "after": [[3153, 3]],
+    "goldSpent": 200,
+    "rejected": false
+  },
+  {
     "id": 97468001,
     "file": "amber_vial.stk",
     "fields": [

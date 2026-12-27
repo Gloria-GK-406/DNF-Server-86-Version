@@ -64,7 +64,14 @@ public sealed class PvfRecipeContentSourceTests
         var sword = Assert.IsType<RecipePlan>(await recipes.GetAsync(5200, default));
         Assert.Equal(new RecipeAmount(27020, 1), Assert.Single(sword.Produced));
         Assert.False(sword.EquipmentChange?.Tables?.Second);
-        foreach (var id in new[] { 2651300, 10002594, 10002152, 2600054, 5800, 10003594,
+        var bracelet = Assert.IsType<RecipePlan>(await recipes.GetAsync(10002152, default));
+        Assert.Equal(500000, bracelet.GoldCost);
+        Assert.Empty(bracelet.Required);
+        Assert.Equal(new RecipeAmount(2747859, 1), Assert.Single(bracelet.Produced));
+        var crystal = Assert.IsType<RecipePlan>(await recipes.GetAsync(5103, default));
+        Assert.Equal(500, crystal.GoldCost);
+        Assert.Equal(new RecipeAmount(3239, 3), Assert.Single(crystal.Required));
+        foreach (var id in new[] { 5074, 5086, 10003019, 10004004, 2651300, 10002594, 2600054, 5800, 10003594,
             2654516, 2655005, 5384, 5385 })
             Assert.Null(await recipes.GetAsync(id, default));
     }

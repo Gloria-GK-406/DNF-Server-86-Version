@@ -13,6 +13,82 @@ namespace Dfo.Server.Application.Tests.Inventory;
 
 public sealed class RecipeCraftTests
 {
+    [Theory]
+    [InlineData(50001, OpeningRejection.MissingMaterial)]
+    [InlineData(int.MaxValue, OpeningRejection.InvalidRequest)]
+    [InlineData(-1, OpeningRejection.UnsupportedContent)]
+    public async Task Unaffordable_or_invalid_batch_fee_leaves_all_assets_intact(int fee, OpeningRejection expected)
+    {
+        var recipes = new Recipes();
+        recipes.Plan = recipes.Plan! with { GoldCost = fee };
+        using var f = Fixture(recipes);
+        await Seed(f, 2);
+        Assert.Equal(expected, (await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f, 2))).Reason);
+        Assert.Equal(100000, f.Gold);
+        Assert.Equal(2, f.Count(1287));
+        Assert.Equal(50, f.Count(3244));
+        Assert.Equal(200, f.SharedCount(3262, 1));
+        Assert.Equal(0, f.Count(1286));
+    }
+
+    [SkippableTheory]
+    [InlineData(10002152, 500000, 2747859)]
+    [InlineData(10002153, 1000000, 2747854)]
+    [InlineData(10002154, 500000, 2747855)]
+    [InlineData(10002155, 3000000, 2747856)]
+    [InlineData(10002156, 3000000, 2747857)]
+    public async Task Gold_only_drawing_charges_exact_balance_and_grants_one_piece(int drawing, int gold, int product)
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH is not available.");
+        using var f = new ShopFixture(s => s.AddSingleton<IItemPlacementDefinitionSource, PvfItemPlacementDefinitionSource>(),
+            useArchive: true);
+        f.SetLevel(86);
+        f.Sql($"UPDATE character_stats SET carried_gold={gold} WHERE character_id=1");
+        await f.Seed(101, drawing, 1);
+        var receipt = await Craft(f);
+        Assert.Equal(0, f.Gold);
+        Assert.Equal(0, receipt.GoldAfter);
+        Assert.Equal(drawing, Assert.Single(receipt.Consumed).ItemId);
+        Assert.Equal(0, f.Count(drawing));
+        Assert.Equal(product, Assert.Single(receipt.Inventory.Rewards).ItemId);
+    }
+
+    [SkippableTheory]
+    [InlineData(5103, 3239, 3, 500, 3246)]
+    [InlineData(5104, 3246, 3, 1000, 3247)]
+    [InlineData(5105, 3247, 3, 2000, 3248)]
+    [InlineData(5107, 3241, 3, 500, 3292)]
+    [InlineData(5108, 3292, 10, 500, 3291)]
+    [InlineData(5109, 3248, 1, 200, 3287)]
+    [InlineData(5110, 3287, 3, 500, 3288)]
+    [InlineData(5111, 3288, 3, 1000, 3289)]
+    [InlineData(5112, 3289, 3, 2000, 3290)]
+    public async Task Mixed_gold_recipe_projects_balance_once_and_replay_cannot_charge_again(
+        int drawing, int material, int count, int fee, int product)
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH is not available.");
+        using var f = new ShopFixture(s => s.AddSingleton<IItemPlacementDefinitionSource, PvfItemPlacementDefinitionSource>(),
+            useArchive: true);
+        f.SetLevel(86);
+        await f.Seed(101, drawing, 4);
+        await f.Seed(140, material, count * 4, 3);
+        foreach (var fresh in new[] { true, false })
+            await EffectRequestTransport.Send(f, new CompoundItemRequest(new GameMessageMetadata(1, 0x19, 0, 7)
+                { InboundOrdinal = fresh ? 1 : 2, SequenceIsFresh = fresh }, 101, 0, 2));
+        var receipt = Assert.Single(f.Sender.Messages.OfType<CompoundItemResponse>()).Receipt;
+        Assert.NotNull(receipt);
+        Assert.Equal(2, receipt.Consumed.Length);
+        Assert.DoesNotContain(receipt.Consumed, x => x.ItemId == 0);
+        var remaining = 100000 - fee * 2;
+        Assert.Equal(remaining, f.Gold);
+        Assert.Equal(2, f.Count(drawing));
+        Assert.Equal(count * 2, f.Count(material));
+        Assert.Equal(2, f.Count(product));
+        Assert.Contains(f.Sender.Batches.SelectMany(b => b.Frames), frame =>
+            frame[0] == 0 && BitConverter.ToUInt16(frame, 1) == 0x0E && frame[15] == 0
+            && BitConverter.ToUInt16(frame, 18) == 0 && BitConverter.ToInt32(frame, 24) == remaining);
+    }
+
     [Fact]
     public async Task Equipment_drawing_can_consume_a_quest_stack()
     {
@@ -214,10 +290,13 @@ public sealed class RecipeCraftTests
     [Fact]
     public async Task No_room_rolls_back_account_debit_as_well_as_physical_costs()
     {
-        using var f = Fixture(); await Seed(f, 2);
+        var recipes = new Recipes();
+        recipes.Plan = recipes.Plan! with { GoldCost = 231 };
+        using var f = Fixture(recipes); await Seed(f, 2);
         await f.Seed(65, 6000, 1); await f.Seed(66, 6000, 1);
         for (var slot = 3; slot <= 8; slot++) await f.Seed(slot, 6000, 1);
         var rejected = await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f));
+        Assert.Equal(100000, f.Gold);
         Assert.Equal(OpeningRejection.NoRoom, rejected.Reason); Assert.Equal(200, f.SharedCount(3262, 1));
         Assert.Equal(2, f.Count(1287)); Assert.Equal(50, f.Count(3244)); Assert.Equal(0, f.Count(1286));
     }

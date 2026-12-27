@@ -114,12 +114,17 @@ internal sealed class PvfNpcShopDefinitionSource(PvfArchiveProvider provider) : 
     public ValueTask<NpcShopDefinition?> GetShopVariantAsync(int npcId, int shopId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(GetShopVariant(npcId, shopId));
+    }
+
+    internal NpcShopDefinition? GetShopVariant(int npcId, int shopId)
+    {
         lock (gate)
         {
             var key = (npcId, shopId);
             if (!variants.TryGetValue(key, out var shop))
                 variants[key] = shop = ReadShop(npcId, shopId);
-            return ValueTask.FromResult(shop);
+            return shop;
         }
     }
 

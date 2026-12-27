@@ -9,7 +9,7 @@ using Dfo.Server.Infrastructure.Content;
 
 internal sealed record Drawing(int Id, string Path, string Name, string Type, string Level, string Shape,
     string Encoding, string Restrictions, string Route, string Job, string Settlement,
-    RecipeAmount[] Inputs, RecipeAmount[] Outputs, string Issues, string TemplateWarnings, string Raw);
+    RecipeAmount[] Inputs, RecipeAmount[] Outputs, string Issues, string TemplateWarnings, string Raw, int GoldCost);
 
 internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions options,
     PvfItemPlacementDefinitionSource placements, PvfPackageOpeningDefinitionSource packages)
@@ -54,7 +54,10 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
                 if (skill != "") return decoded.Outputs.Length != 0 ? "技能显式产出"
                     : type == "[recipe] 0" ? "技能选材" : "技能无产出";
                 if (decoded.Error != "") return decoded.Error;
-                if (decoded.Inputs.Concat(decoded.Outputs).Any(a => a.ItemId <= 0 || a.Count <= 0)) return "零值或负值";
+                if (decoded.Inputs.Any(a => a.ItemId < 0 || a.Count <= 0)
+                    || decoded.Outputs.Any(a => a.ItemId <= 0 || a.Count <= 0)) return "零值或负值";
+                if (decoded.Inputs.Any(a => a.ItemId == 0))
+                    return decoded.Inputs.All(a => a.ItemId == 0) ? "纯金币" : "材料与金币";
                 if (decoded.Inputs.Any(a => !stackables.ContainsKey(a.ItemId))) return "非堆叠索引输入";
                 if (decoded.Outputs is [{ Count: 1 } output] && equipmentIds.Contains(output.ItemId)) return "单件装备候选";
                 if (decoded.Outputs.All(a => stackables.ContainsKey(a.ItemId))) return "堆叠产出";
@@ -81,6 +84,12 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
                 : plan is not null ? $"single={plan.SingleAttempt} disjointer={plan.DisjointerLevel} broadcast={plan.Broadcast}"
                 : production is not null ? $"level={production.RequiredLevel} gold={production.GoldCost}"
                 : card is not null ? $"level={card.RequiredLevel} cardOptions={card.BeadsByCardId.Count} beadCosts={Amounts(card.BeadMaterials)}" : "";
+            if (plan is { GoldCost: > 0 }) settlement += $" gold={plan.GoldCost}";
+            if (route == "无计划" && inputs.Any(x => x.ItemId == 0 && x.Count > 0))
+            {
+                settlement = $"declaredGold={inputs.Where(x => x.ItemId == 0 && x.Count > 0).Sum(x => (long)x.Count)}";
+                inputs = inputs.Where(x => x.ItemId != 0 || x.Count <= 0).ToArray();
+            }
             var use = await uses.GetAsync(id, default);
             var restrictions = $"level={use?.MinimumLevel}-{use?.MaximumLevel} jobs={Text("[usable job]")} " +
                 $"place={Text("[action usable place]")} skill={skill} category={category} impossible={Text("[impossible contents]")}";
@@ -125,7 +134,7 @@ internal sealed class Drawings(PvfArchiveProvider provider, PvfContentOptions op
                     or "[success rate]" or "[fail output]" or "[maintain ability]" or "[custom upgrade type]" or "[action type]")
                 .Select(s => s.Name).Distinct().Select(k => k + Text(k)));
             drawings.Add(new(id, path, Text("[name]"), type, level, shape, decoded.Encoding, restrictions,
-                route, job?.ToString() ?? "", settlement, inputs, outputs, problems, string.Join('|', warnings), raw));
+                route, job?.ToString() ?? "", settlement, inputs, outputs, problems, string.Join('|', warnings), raw, plan?.GoldCost ?? 0));
             if (npc is not null)
                 sources.Add(new(npc.ProductId, "npcProduction", $"{npc.NpcId}/{npc.MenuId}/{id}",
                     $"gold={npc.Gold} count=1", inputs, problems));

@@ -13,7 +13,7 @@ namespace Dfo.Server.Application.Tests.Inventory;
 public sealed class AuthoredRecipeTests
 {
     private sealed record Example(int Id, string File, JsonElement[][] Fields, int[][] Stock,
-        int Roll, int[][] After, bool Rejected);
+        int Roll, int[][] After, bool Rejected, int GoldSpent = 0);
 
     private static readonly int[] Templates = [3153, 3154, 3155, 3174, 1183];
 
@@ -90,6 +90,7 @@ public sealed class AuthoredRecipeTests
             await Assert.ThrowsAsync<OpeningRejectedException>(Craft);
         }
         else await Craft();
+        Assert.Equal(100000 - e.GoldSpent, f.Gold);
         Assert.Equal(e.Rejected ? 1 : 0, f.Count(e.Id));
         var expected = e.After.ToDictionary(x => x[0], x => x[1]);
         foreach (var id in Templates)

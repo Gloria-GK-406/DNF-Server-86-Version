@@ -14,6 +14,9 @@ public sealed record ItemMakingRequirement(string Category, int Level)
 
 public sealed record RecipePlan(ImmutableArray<RecipeAmount> Required, ImmutableArray<RecipeAmount> Produced)
 {
+    /// <summary>Carried gold per attempt. Never a physical item or eligible for material savings.</summary>
+    public int GoldCost { get; init; }
+
     /// <summary>Category and difficulty declared by a new-equipment drawing, independent of character level.</summary>
     public ItemMakingRequirement? ItemMaking { get; init; }
 
@@ -87,6 +90,7 @@ public sealed record RecipeCraftReceipt(OpeningInventoryReceipt Inventory,
     ImmutableArray<OpeningSlotConsumption> Consumed)
 {
     public ItemMakingChange? ItemMaking { get; init; }
+    public int? GoldAfter { get; init; }
     public int MaterialsSaved { get; init; }
     /// <summary>The equipment piece a successful upgrade recipe converted in place; its product row is display-only.</summary>
     public BusinessSlot? Upgraded { get; init; }
