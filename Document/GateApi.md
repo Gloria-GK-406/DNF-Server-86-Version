@@ -149,9 +149,9 @@ token 正确的请求带可解析的 `X-Forwarded-For` 时，取最后一个逗�
 5. 把单机启动器的 token 改错，应提示 token 错误，而不是账号或密码错误。
 6. 回归：GM 后台登录，并查看服务端信息页。
 
-### 改密联调（待[启动器与网关 #1](https://github.com/Gloria-GK-406/DNF-JP-86-Launcher/issues/1) 接入）
+### 改密联调（[启动器与网关 #1](https://github.com/Gloria-GK-406/DNF-JP-86-Launcher/issues/1)）
 
 1. 通过网关注册合成账号并记住密码。确认网关将 `POST /api/launcher/v2/password` 转发至 `POST /api/gate/v1/password`，附上 Gate token 和 `X-Forwarded-For`，保留状态码与错误体。日志中不得记录请求体、密码或 token。
 2. 分别使用错误旧密码、不存在的账号，应得到相同的 401 `invalid_credentials`。新密码过短应返回 400 且标出 `newPassword`，原密码仍能登录。
-3. 使用正确旧密码和不同的合规新密码，确认返回 204，立即用旧密码登录应为 401，新密码应为 200。重开启动器，确认记住的密码已更新或清除。
+3. 使用正确旧密码和不同的合规新密码，确认返回 204，立即用旧密码登录应为 401，新密码应为 200。重开启动器，确认同一账号的旧密码已清除。联网版与纯 WPF 兼容版使用同一偏好文件，单机版直连 Gate 并使用独立文件。界面上的“登录”只暂存凭据，点“开始游戏”才请求登录接口。
 4. 在隔离环境验证 token 错误（401 `unauthorized`）和服务未就绪（503 `service_unavailable`）的提示与旧密码错误有别。维护或无法连通时，网关按登录的处理方式提示。
