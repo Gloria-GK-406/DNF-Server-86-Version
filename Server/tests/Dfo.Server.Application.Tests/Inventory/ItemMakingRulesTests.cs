@@ -56,6 +56,16 @@ public sealed class ItemMakingRulesTests
     }
 
     [Fact]
+    public void Refusal_reports_the_actual_threshold_and_effective_level_after_character_cap()
+    {
+        ItemMakingDecision Roll(int characterLevel) =>
+            ItemMakingRuleService.Decide(Table, 7, 8, characterLevel, 140, false, _ => 0);
+        var error = Assert.Throws<OpeningRejectedException>(() => Roll(69));
+        Assert.Equal(new ItemMakingLevelShortfall(7, 7, 6), error.LevelShortfall);
+        Assert.Equal(7, Roll(70).Level);
+    }
+
+    [Fact]
     public void Only_new_ordinary_equipment_enforces_the_limit()
     {
         for (byte category = 0; category < 11; category++)
@@ -63,7 +73,11 @@ public sealed class ItemMakingRulesTests
             ItemMakingDecision Roll(bool conversion) =>
                 ItemMakingRuleService.Decide(Table, category, 3, 86, 0, false, n => 0, conversion);
             if (category < 9)
-                Assert.Equal(OpeningRejection.ItemMakingLevelTooLow, Assert.Throws<OpeningRejectedException>(() => Roll(false)).Reason);
+            {
+                var error = Assert.Throws<OpeningRejectedException>(() => Roll(false));
+                Assert.Equal(OpeningRejection.ItemMakingLevelTooLow, error.Reason);
+                Assert.Equal(new ItemMakingLevelShortfall(category, 2, 1), error.LevelShortfall);
+            }
             else Assert.Equal(1, Roll(false).PointsAfter);
             Assert.Equal(1, Roll(true).PointsAfter);
             Assert.Equal(default, Roll(true).Bonus);

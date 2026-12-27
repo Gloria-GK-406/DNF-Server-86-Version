@@ -91,9 +91,18 @@ public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService
         if (result is null)
         {
             await outbox.RegisterCmdAsync(connection, new CompoundItemResponse(null, error), ct).ConfigureAwait(false);
-            if (action.Failure is OpeningRejectedException { Reason: OpeningRejection.ItemMakingLevelTooLow })
-                await outbox.RegisterNotiAsync(connection, new GameServerNoticeMessage(
-                    "制作等级不足，最多可越1级制作。", GameServerNoticeModes.FloatingToast), ct).ConfigureAwait(false);
+            if (action.Failure is OpeningRejectedException
+                { Reason: OpeningRejection.ItemMakingLevelTooLow, LevelShortfall: { } levels })
+            {
+                var category = levels.Category switch
+                {
+                    0 => "武器", 1 => "布甲", 2 => "皮甲", 3 => "轻甲", 4 => "重甲", 5 => "板甲",
+                    6 => "项链", 7 => "手镯", 8 => "戒指", _ => "该类装备"
+                };
+                var text = $"无法制作。{category}制作最低需要{levels.Minimum}级，当前{levels.Current}级。";
+                await outbox.RegisterNotiAsync(connection, new GameServerNoticeMessage(text, GameServerNoticeModes.Dialog), ct)
+                    .ConfigureAwait(false);
+            }
         }
         else
         {
@@ -102,7 +111,7 @@ public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService
             var following = new List<IServerNetworkMessage>();
             if (result.ItemMaking is { } change) following.Add(new ItemMakingPointMessage(change));
             if (result.MaterialsSaved > 0)
-                following.Add(new GameServerNoticeMessage($"制作奖励！本次节省 {result.MaterialsSaved} 个材料。", GameServerNoticeModes.FloatingToast));
+                following.Add(new GameServerNoticeMessage($"制作奖励！本次节省 {result.MaterialsSaved} 个材料。", GameServerNoticeModes.ChatLine));
             var completed = new OpeningCompleted(result.Inventory, [new CompoundItemResponse(result)], action.GoldAfter,
                 FollowingMessages: following);
             await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]), completed, ct)

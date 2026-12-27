@@ -55,9 +55,13 @@ internal sealed class ItemMakingRuleService(IItemMakingDefinitionSource definiti
         // Support and magic stone have no low-level training drawings in this archive.
         var ordinary = !conversion && category < 9;
         var difference = level - difficulty;
-        if (ordinary && difference < -1)
+        var minimumLevel = Math.Max(1, difficulty - 1);
+        if (ordinary && level < minimumLevel)
             throw new OpeningRejectedException(OpeningRejection.ItemMakingLevelTooLow,
-                $"Craft category {category} level {level}, drawing level {difficulty}.");
+                $"Craft category {category} level {level}, drawing level {difficulty}.")
+            {
+                LevelShortfall = new(category, minimumLevel, level)
+            };
         var bonus = ordinary ? CraftMasteryBonus.ForDifference(difference) : default;
         byte upgrade = 0;
         if (reinforce && !conversion)

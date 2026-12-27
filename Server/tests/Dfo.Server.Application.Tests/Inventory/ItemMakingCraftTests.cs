@@ -27,6 +27,7 @@ public sealed class ItemMakingCraftTests
         Assert.NotNull(receipt);
         var gain = Assert.Single(f.Sender.Messages.OfType<ItemMakingPointMessage>()).Change;
         Assert.Equal(receipt.ItemMaking, gain);
+        Assert.Empty(f.Sender.Messages.OfType<GameServerNoticeMessage>());
         Assert.Equal(0, gain.Category);
         Assert.InRange((int)gain.Gain, 2, 3);
         Assert.Equal(19 + gain.Gain, Read(f, 0));
@@ -57,8 +58,8 @@ public sealed class ItemMakingCraftTests
         await Send(f, true);
         Assert.Null(Assert.Single(f.Sender.Messages.OfType<CompoundItemResponse>()).Receipt);
         var notice = Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>());
-        Assert.Equal(GameServerNoticeModes.FloatingToast, notice.Mode);
-        Assert.Contains("制作等级不足", notice.Text);
+        Assert.Equal(0, notice.Mode);
+        Assert.Equal("无法制作。武器制作最低需要4级，当前1级。", notice.Text);
         Assert.Equal(0, Read(f, 0));
         Assert.Equal(1, f.Count(2631000));
         Assert.Equal(0, f.Count(510013));
@@ -83,7 +84,7 @@ public sealed class ItemMakingCraftTests
         Assert.InRange((int)piece.ReinforcementLevel, 8, 12);
         await Send(f, false);
         var notice = Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>());
-        Assert.Equal(GameServerNoticeModes.FloatingToast, notice.Mode);
+        Assert.Equal(GameServerNoticeModes.ChatLine, notice.Mode);
         Assert.Contains("22", notice.Text);
         Assert.Equal(20, f.SharedCount(3037));
         Assert.Equal(2, f.Count(3153));

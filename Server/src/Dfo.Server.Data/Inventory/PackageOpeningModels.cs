@@ -72,7 +72,10 @@ public sealed record PackageOpeningResult(OpeningRejection Rejection, OpeningInv
 public sealed record MagicBoxOpeningResult(OpeningRejection Rejection, OpeningInventoryReceipt? Receipt = null,
     ImmutableArray<OpeningRewardDisplay> Primary = default, ImmutableArray<OpeningRewardDisplay> Bonus = default,
     int? LuckBefore = null, int? LuckAfter = null, string? Detail = null);
+public sealed record ItemMakingLevelShortfall(byte Category, int Minimum, int Current);
+
 public sealed class OpeningRejectedException(OpeningRejection reason, string detail) : Exception(detail)
 {
     public OpeningRejection Reason { get; } = reason;
+    public ItemMakingLevelShortfall? LevelShortfall { get; init; }
 }

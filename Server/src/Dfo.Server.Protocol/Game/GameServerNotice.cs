@@ -5,6 +5,9 @@ namespace Dfo.Server.Protocol.Game;
 
 internal static class GameServerNoticeModes
 {
+    /// <summary>A21 custom text window (NOTI 0x01F7, mode 0, window 0x209).</summary>
+    public const byte Dialog = 0;
+
     /// <summary>An A21 chat-box system line (category 0x1E).</summary>
     public const byte ChatLine = 2;
 

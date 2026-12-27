@@ -6,7 +6,7 @@
 
 ## 普通新制装备等级差（#175，2026-12-27）
 
-[0x0019](game/client-to-server/0x0019.md) 沿用原请求，新增制作等级限制、按实际消耗结算与屏幕浮动提示框。[规则及实测步骤](../Document/tasks/bug-043-175/Mastery.md)。CurrentImplementation，待实机。
+[0x0019](game/client-to-server/0x0019.md) 沿用原请求，按实际消耗结算。等级不足时公告框列出最低和当前制作等级（Fresh175 巨剑图 ClientVerified），节省材料时只发聊天系统行（CurrentImplementation）。[规则及实测步骤](../Document/tasks/bug-043-175/Mastery.md)。
 
 ## 罗杰材料加工（#175 P6，2026-12-26）
 
@@ -1891,7 +1891,7 @@ CMD `0x01DE` / NOTI `0x01A1` = Primary；CMD `0x01F8` / NOTI `0x01B9` = Secondar
 | `0x01` CMD | `0x0041` | `GEN_CERATICKET` response | Response | 实现服务端功能（失败分支，待实机） | [0x0041.md](game/client-to-server/0x0041.md) |
 | `0x01` CMD | `0x01CC` | `AVATAR_OPTION_CHANGE` response | Response | ClientStatic / CurrentImplementation / ClientVerified（选项提示） | [0x01CC.md](game/client-to-server/0x01CC.md) |
 | `0x01` CMD | `0x01F3` | `USE_DYE` response | Response | ClientStatic / CurrentImplementation / ClientVerified（本人染色、洗色） | [0x01F3.md](game/client-to-server/0x01F3.md) |
-| `0x00` NOTI | `0x01F7` | `SERVER_NOTICE_MESSAGE` | Notification | A21 mode 0 弹窗、3 浮动提示 ClientStatic；mode 2 聊天系统行在 #102 双人地图前置拒绝已实测 | [NOTI-0x01F7.md](game/server-to-client/NOTI-0x01F7.md) |
+| `0x00` NOTI | `0x01F7` | `SERVER_NOTICE_MESSAGE` | Notification | A21 ClientVerified，mode 0 公告确认框（#175）、mode 2 聊天系统行（#102、#598）、mode 3 浮动提示（#598） | [NOTI-0x01F7.md](game/server-to-client/NOTI-0x01F7.md) |
 | `0x00` NOTI | `0x0289` | `HONOR_LEVEL_INFO` | Notification | A21 ClientVerified（荣誉进度、跨品级及同账号两名满级角色共享）；字段见 ClientStatic、WireCaptured | [NOTI-0x0289.md](game/server-to-client/NOTI-0x0289.md) |
 | `0x00` NOTI | `0x0003` | `USER_STATE` | Notification | 实现服务端功能 | [NOTI-0x0003.md](game/server-to-client/NOTI-0x0003.md) |
 | `0x00` NOTI | `0x0002` | `USERINFO` | Notification | ClientVerified（A21 subtype 0 城镇同屏、subtype 1 首房队友虚弱、subtype 3 角色详情） | [NOTI-0x0002.md](game/server-to-client/NOTI-0x0002.md) |
