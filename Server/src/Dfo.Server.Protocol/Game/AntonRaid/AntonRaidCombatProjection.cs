@@ -5,11 +5,12 @@ using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.Raids;
 using Dfo.Server.Data.World;
+using Microsoft.Extensions.Logging;
 
 namespace Dfo.Server.Protocol.Game.AntonRaid;
 
 internal sealed class AntonRaidCombatNotificationSubscriber(IEventService events, IAntonRaidDomainService raids,
-    ISelectedSessionDomainService sessions, TimeProvider clock)
+    ISelectedSessionDomainService sessions, TimeProvider clock, ILogger<AntonRaidCombatNotificationSubscriber> logger)
     : IDomainEventSubscriber<AntonRaidCombatChanged>
 {
     public async ValueTask HandleAsync(DomainEventEnvelope<AntonRaidCombatChanged> message, CancellationToken ct)
@@ -21,15 +22,55 @@ internal sealed class AntonRaidCombatNotificationSubscriber(IEventService events
             .ToArray();
         if (recipients.Length == 0)
             return;
+        if (AntonRaidCombatFrames.ShieldChanged(change))
+            LogShield(change.Snapshot, null, recipients.Length);
+        else if (change.ParticipationChanges.Count != 0 && change.Snapshot.Phase == 1)
+            await SyncVolcanoArrivalsAsync(change, recipients, ct).ConfigureAwait(false);
         var notices = AntonRaidCombatFrames.Change(change, clock.GetUtcNow());
         if (notices.Count > 0)
             _ = await events.ProjectAsync(new NotificationAudience.TheseSessions(recipients),
                 new AntonRaidRuntimeChanged(notices), ct).ConfigureAwait(false);
     }
+
+    private async ValueTask SyncVolcanoArrivalsAsync(AntonRaidCombatChanged change,
+        SelectedSessionIdentity[] recipients, CancellationToken ct)
+    {
+        foreach (var entry in change.ParticipationChanges)
+        {
+            if (entry.DungeonId != 219 || entry.Kind is not (AntonRaidParticipationKind.Ready or AntonRaidParticipationKind.AdditionalReady))
+                continue;
+            foreach (var session in recipients.Where(s => entry.Members.Contains(s.CharacterId)))
+            {
+                var sortie = change.Snapshot.Sorties.FirstOrDefault(s => s.DungeonId == 219 && s.Participants.Contains(session.CharacterId));
+                if (sortie is null || raids.CombatSnapshot(session) is not { } current
+                    || current.Instance != change.Snapshot.Instance || current.Phase != change.Snapshot.Phase
+                    || !current.Sorties.Any(s => s.Run == sortie.Run && !s.Cleared && s.Participants.Contains(session.CharacterId)))
+                    continue;
+                _ = await events.ProjectAsync(new NotificationAudience.TheseSessions([session]),
+                    new AntonRaidRuntimeChanged([AntonRaidCombatFrames.VolcanoShield(current)]), ct).ConfigureAwait(false);
+                LogShield(current, sortie.Run, 1);
+            }
+        }
+    }
+
+    private void LogShield(AntonRaidCombatSnapshot snapshot, Guid? run, int recipients) =>
+        logger.LogInformation("Anton volcano instance={Instance} phase={Phase} run={Run} reason={Reason} energy={Energy} open={Open} recipients={Recipients}",
+            snapshot.Instance, snapshot.Phase, run, run.HasValue ? "ready" : snapshot.Symbols[111] == 1 ? "break" : "recover",
+            snapshot.Symbols[110], snapshot.Symbols[111], recipients);
 }
 
 internal static class AntonRaidCombatFrames
 {
+    internal static bool ShieldChanged(AntonRaidCombatChanged change) =>
+        change.Snapshot.Phase == 1 && change.Symbols.Any(symbol => symbol.Key == 111);
+
+    internal static AntonRaidRuntimeNotice VolcanoShield(AntonRaidCombatSnapshot snapshot)
+    {
+        var open = snapshot.Symbols[111];
+        return Symbols([new(open == 1 ? 127u : 126u, 0), new(110, snapshot.Symbols[110]),
+            new(111, open), new(open == 1 ? 126u : 127u, 1)]);
+    }
+
     internal static IReadOnlyList<IGameNotiMessage> Change(AntonRaidCombatChanged change, DateTimeOffset now)
     {
         var frames = new List<IGameNotiMessage>();
@@ -42,9 +83,20 @@ internal static class AntonRaidCombatFrames
             }));
         if (change.InfectedMapChanged)
             frames.Add(MapSnapshot(change.Snapshot));
-        // A repeated script pulse must occupy a separate frame.
+        // Only the barrier transition is a single ordered group. Preserve unrelated script pulses.
+        var transition = ShieldChanged(change);
+        var projected = false;
         foreach (var symbol in change.Symbols)
-            frames.Add(Symbols([symbol]));
+        {
+            if (transition && symbol.Key is 110 or 111 or 126 or 127)
+            {
+                if (!projected)
+                    frames.Add(VolcanoShield(change.Snapshot));
+                projected = true;
+            }
+            else
+                frames.Add(Symbols([symbol]));
+        }
         foreach (var timer in change.Timers)
         {
             frames.Add(Timer(timer));

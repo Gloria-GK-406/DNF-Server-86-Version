@@ -230,6 +230,8 @@ updated: 2026-12-27
 
 ### 6.2 安徒恩攻坚团本（Anton Raid）
 
+- **黑色火山（219）**。二阶段攻坚实例以 [111](../../../protocol/game/server-to-client/NOTI-0x0248.md#黑色火山屏障-111) 保存屏障解除状态。能量原始值归零解除，部分回充保持，回满 10000 恢复。全团同步两次边界变化，首房逐人就绪补发当前值，重入快照保留开关。实机需分别验证图内破盾、破盾后进图、回满再次破盾及实际过门。
+
 - **三层成员与小队容器租借**：
   - **团员**归攻坚实例（`IAntonRaidDomainService`），**小队成员**归向 `PartyService` 独占租借的空小队容器（保留稳定 `PartyKey` 与共享角色归属索引，过滤公开队伍目录），**出战成员**归每次进图的普通 `DungeonRun`。
   - 团本保留「副本内掉线回城」约定：掉线经 `AntonRaidLeaseDepartureParticipant`（排在 `PartyDepartureParticipant` 之前）先移出容器再结束本局，团员身份保留于攻坚实例，由 `CMD 0x029D`（`REJOIN_RAID`）恢复。

@@ -1,8 +1,12 @@
+using Dfo.Server.Abstractions.DomainEvents;
+using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Raids;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Data.Raids;
 using Dfo.Server.Protocol.Game;
 using Dfo.Server.Protocol.Game.AntonRaid;
+using Dfo.Server.Testing;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Dfo.Server.Protocol.Tests.Game.AntonRaid;
@@ -195,11 +199,83 @@ public sealed class AntonRaidCombatFramesTests
     }
 
     [Fact]
+    public Task Volcano_ready_sync_targets_only_new_arrivals_in_the_current_run() => TestGameplay.RunAsync(async () =>
+    {
+        var sessions = TestSessions.Directory(out var registry);
+        var first = sessions.InWorld(registry, new(1), new(1), "first", 10200);
+        var late = sessions.InWorld(registry, new(2), new(2), "late", 10200);
+        var now = DateTimeOffset.UnixEpoch;
+        var sortie = new AntonRaidSortieSnapshot(Guid.NewGuid(), 219, 1, [first.CharacterId, late.CharacterId], false, 0, []);
+        var snapshot = new AntonRaidCombatSnapshot(Guid.NewGuid(), 1, 1, now, 0,
+            new Dictionary<int, AntonRaidMapStatus> { [219] = AntonRaidMapStatus.Open },
+            new Dictionary<uint, uint> { [110] = 3000, [111] = 1 }, [], [sortie]);
+        var current = snapshot;
+        var raids = TestRequired.Absent<IAntonRaidDomainService>((method, _) => method.Name switch
+        {
+            nameof(IAntonRaidDomainService.IsInCombatPhase) => true,
+            nameof(IAntonRaidDomainService.CombatSnapshot) => current,
+            _ => null,
+        });
+        var syncs = new List<(NotificationAudience.TheseSessions To, byte[] Body)>();
+        var events = TestRequired.Absent<IEventService>((method, args) =>
+        {
+            Assert.Equal(nameof(IEventService.ProjectAsync), method.Name);
+            var to = Assert.IsType<NotificationAudience.TheseSessions>(args![0]);
+            foreach (var frame in Assert.IsType<AntonRaidRuntimeChanged>(args[1]).Messages.OfType<AntonRaidRuntimeNotice>())
+                if (frame.MessageType == ServerMessageType.GameAntonRaidSymbols)
+                    syncs.Add((to, frame.Body.ToArray()));
+            return ValueTask.FromResult(new NotificationDelivery([]));
+        });
+        var subscriber = new AntonRaidCombatNotificationSubscriber(events, raids, sessions, TimeProvider.System,
+            NullLogger<AntonRaidCombatNotificationSubscriber>.Instance);
+        async Task Send(params AntonRaidParticipationChange[] changes)
+        {
+            var change = new AntonRaidCombatChanged(snapshot, [first.CharacterId, late.CharacterId], [], [], [], [], true)
+                { ParticipationChanges = changes };
+            await subscriber.HandleAsync(new(Guid.NewGuid(), Guid.NewGuid(), now, Guid.NewGuid(), change), default);
+        }
+        await Send(new AntonRaidParticipationChange(219, AntonRaidParticipationKind.Ready, [first.CharacterId]));
+        await Send(new AntonRaidParticipationChange(219, AntonRaidParticipationKind.AdditionalReady, [late.CharacterId]));
+        await Send();
+        await Send(new AntonRaidParticipationChange(218, AntonRaidParticipationKind.Ready, [late.CharacterId]));
+        current = snapshot with { Sorties = [sortie with { Run = Guid.NewGuid() }] };
+        await Send(new AntonRaidParticipationChange(219, AntonRaidParticipationKind.Ready, [first.CharacterId]));
+        Assert.Equal(2, syncs.Count);
+        Assert.Equal(first, Assert.Single(syncs[0].To.Sessions));
+        Assert.Equal(late, Assert.Single(syncs[1].To.Sessions));
+        Assert.All(syncs, sync => Assert.Equal<byte>([4,127,0,0,0, 0,0,0,0, 110,0,0,0, 0xB8,0x0B,0,0,
+            111,0,0,0, 1,0,0,0, 126,0,0,0, 1,0,0,0], sync.Body));
+    });
+
+    [Fact]
+    public void Volcano_boundary_is_one_ordered_frame_and_preserves_other_pulses()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        foreach (var broken in new[] { true, false })
+        {
+            uint off = broken ? 127u : 126u, on = broken ? 126u : 127u;
+            uint energy = broken ? 0u : 10000u, open = broken ? 1u : 0u;
+            var snapshot = new AntonRaidCombatSnapshot(Guid.NewGuid(), 1, 1, now, 0,
+                new Dictionary<int, AntonRaidMapStatus>(), new Dictionary<uint, uint> { [110] = energy, [111] = open }, [], []);
+            var change = new AntonRaidCombatChanged(snapshot, [], [],
+                [new(off, 0), new(110, energy), new(111, open), new(on, 1), new(57, 1), new(57, 0)], [], []);
+            var frames = AntonRaidCombatFrames.Change(change, now).Cast<AntonRaidRuntimeNotice>().ToArray();
+            Assert.Equal(3, frames.Length);
+            Assert.All(frames, f => Assert.Equal(ServerMessageType.GameAntonRaidSymbols, f.MessageType));
+            Assert.Equal<byte>([4, (byte)off,0,0,0, 0,0,0,0, 110,0,0,0, (byte)energy,(byte)(energy >> 8),0,0,
+                111,0,0,0, (byte)open,0,0,0, (byte)on,0,0,0, 1,0,0,0], frames[0].Body.ToArray());
+            Assert.Equal<byte>([1,57,0,0,0,1,0,0,0], frames[1].Body.ToArray());
+            Assert.Equal<byte>([1,57,0,0,0,0,0,0,0], frames[2].Body.ToArray());
+        }
+    }
+
+    [Fact]
     public void CombatSnapshotRestoresShieldWithoutReplayingPastAnimations()
     {
         var now = DateTimeOffset.UnixEpoch;
         var symbols = Enumerable.Range(121, 8).ToDictionary(key => (uint)key, _ => 1u);
         symbols.Add(110, 3000);
+        symbols.Add(111, 1);
         var snapshot = new AntonRaidCombatSnapshot(Guid.NewGuid(), 1, 1, now, 0,
             new Dictionary<int, AntonRaidMapStatus>(), symbols, [], []);
 
@@ -208,7 +284,7 @@ public sealed class AntonRaidCombatFramesTests
             .Where(frame => frame.MessageType == ServerMessageType.GameAntonRaidSymbols);
         Assert.Collection(replay,
             reset => Assert.Equal<byte>([1, 0, 0, 0, 0, 0, 0, 0, 0], reset.Body.ToArray()),
-            restored => Assert.Equal<byte>([1, 110, 0, 0, 0, 0xB8, 0x0B, 0, 0], restored.Body.ToArray()));
+            restored => Assert.Equal<byte>([2, 110, 0, 0, 0, 0xB8, 0x0B, 0, 0, 111, 0, 0, 0, 1, 0, 0, 0], restored.Body.ToArray()));
 
         var view = new AntonRaidRecruitmentSnapshot(snapshot.Number, default, [])
         {
@@ -222,6 +298,6 @@ public sealed class AntonRaidCombatFramesTests
             opening with { Raid = view with { AttemptId = Guid.NewGuid() } }, now));
         var initialSymbols = frames.OfType<AntonRaidRuntimeNotice>()
             .Last(frame => frame.MessageType == ServerMessageType.GameAntonRaidSymbols);
-        Assert.Equal((byte)9, initialSymbols.Body.Span[0]);
+        Assert.Equal((byte)10, initialSymbols.Body.Span[0]);
     }
 }

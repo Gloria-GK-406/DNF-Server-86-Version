@@ -52,6 +52,8 @@ internal sealed class AntonRaidPhaseRuntime
         version = generation;
         SetDeadline(StartedAt, AntonRaidCombatDeadlineKind.Attack, 0, 0, (int)(attackDeadline - StartedAt).TotalSeconds);
         Evaluate(new(null, 0, 0), startedAt, seed);
+        if (shield is not null)
+            SetSymbol(AntonRaidShieldRule.OpenState, 0);
     }
 
     private AntonRaidPhaseRuntime(AntonRaidPhaseRuntime old)
@@ -202,7 +204,14 @@ internal sealed class AntonRaidPhaseRuntime
 
     private void SetShield(AntonRaidShieldRule barrier, uint value, DateTimeOffset now, int seed)
     {
+        // A partially charged barrier keeps its previous state. The PVF trigger sets the
+        // active movie during Evaluate, so only reset the opposite movie here.
+        var boundary = value != ShieldValue(barrier) && (value == 0 || value == barrier.Ceiling);
+        if (boundary)
+            SetSymbol(rules.Symbols[value == 0 ? "[MOVIE BARRIER RECOVER]" : "[MOVIE BARRIER BREAK]"], 0);
         SetSymbol(barrier.Symbol, value);
+        if (boundary)
+            SetSymbol(AntonRaidShieldRule.OpenState, value == 0 ? 1u : 0u);
         Evaluate(new(null, 0, 0), now, seed);
     }
 

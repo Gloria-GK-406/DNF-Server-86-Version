@@ -137,6 +137,47 @@ public sealed class AntonRaidPhaseRuntimeTests
     }
 
     [PvfFact]
+    public void Volcano_open_state_survives_partial_recovery_until_full_and_is_scoped_to_the_attempt()
+    {
+        using var archive = new PvfArchiveProvider(new PvfContentOptions());
+        var rules = new PvfAntonRaidContentSource(archive).Load();
+        AntonRaidPhaseRuntime StartPhase() => new(Guid.NewGuid(), 1, 1, 1, rules,
+            AntonRaidRuleService.ShieldFor(rules, 1), Start, Start.AddMinutes(40), 4);
+        var phase = StartPhase();
+        Assert.Equal(0u, phase.Snapshot().Symbols[111]);
+        Assert.False(phase.HasShieldSymbol(111));
+        Assert.True(phase.ApplyShield(7000, AntonRaidShieldOperation.Drain, Start, 4));
+        Assert.Equal(0u, phase.Snapshot().Symbols[111]);
+        Assert.True(phase.ApplyShield(2999, AntonRaidShieldOperation.Drain, Start, 4));
+        Assert.Equal(0u, phase.Snapshot().Symbols[111]);
+        phase = phase.Copy();
+        Clear(phase, 218, 1, Start);
+        Assert.Equal(1u, phase.Snapshot().Symbols[111]);
+        Assert.Equal(0u, phase.Snapshot().Symbols[127]);
+        Assert.Equal(1u, phase.Snapshot().Symbols[126]);
+        Assert.Equal(0u, StartPhase().Snapshot().Symbols[111]);
+        phase = phase.Copy();
+        Assert.False(phase.ApplyShield(100, AntonRaidShieldOperation.Drain, Start, 4));
+        var tick = phase.Deadlines.Single(t => t.Kind == AntonRaidCombatDeadlineKind.ShieldRecovery);
+        Assert.True(phase.Advance(tick, tick.At, 4));
+        Assert.Equal(110u, Assert.Single(phase.SymbolUpdates).Key);
+        Assert.True(phase.ApplyShield(3000, AntonRaidShieldOperation.Set, tick.At, 4));
+        Assert.Equal(1u, phase.Snapshot().Symbols[111]);
+        Assert.True(phase.ApplyShield(9999, AntonRaidShieldOperation.Set, tick.At, 4));
+        Assert.Equal(1u, phase.Snapshot().Symbols[111]);
+        tick = phase.Deadlines.Single(t => t.Kind == AntonRaidCombatDeadlineKind.ShieldRecovery);
+        Assert.True(phase.Advance(tick, tick.At, 4));
+        Assert.Equal(0u, phase.Snapshot().Symbols[111]);
+        Assert.Equal(0u, phase.Snapshot().Symbols[126]);
+        Assert.Equal(1u, phase.Snapshot().Symbols[127]);
+        Assert.True(phase.ApplyShield(10000, AntonRaidShieldOperation.Drain, tick.At, 4));
+        Assert.Equal(1u, phase.Snapshot().Symbols[111]);
+        tick = phase.Deadlines.Single(t => t.Kind == AntonRaidCombatDeadlineKind.ShieldRecovery);
+        Clear(phase, 219, 1, tick.At);
+        Assert.False(phase.Advance(tick, tick.At, 4));
+    }
+
+    [PvfFact]
     public void Volcano_shield_uses_the_raid_recovery_rule()
     {
         using var archive = new PvfArchiveProvider(new PvfContentOptions());
