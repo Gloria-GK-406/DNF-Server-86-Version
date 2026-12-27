@@ -38,6 +38,15 @@ public sealed record VerifiedLogin(string LoginId, AccountId AccountId, string V
     public override string ToString() => "VerifiedLogin { }";
 }
 
+/// <summary>Only a credential matching the verified account and record may be replaced.</summary>
+public sealed record PreparedPasswordChange(string LoginId, AccountId AccountId, string VerifiedRecord, string NewRecord)
+{
+    public override string ToString() => "PreparedPasswordChange { }";
+}
+
+public sealed record PasswordChangePreparation(AuthenticationStatus Status, PreparedPasswordChange? Change = null,
+    IReadOnlyDictionary<string, string>? FieldErrors = null);
+
 /// <summary><see cref="Login"/> is set only for <see cref="AuthenticationStatus.Success"/>.</summary>
 public sealed record LoginVerification(AuthenticationStatus Status, VerifiedLogin? Login = null,
     IReadOnlyDictionary<string, string>? FieldErrors = null);

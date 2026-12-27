@@ -11,13 +11,15 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Dfo.Server.HttpApi.Tests;
 
 /// <summary>
-/// The three gate endpoints through the production pipeline: status fields and readiness, and
-/// register/login answering alike over every transport once the token passed.
+/// The gate endpoints through the production pipeline: status fields and readiness, and
+/// credential routes answering alike over every transport once the token passed.
 /// </summary>
 public sealed class GateEndpointTests
 {
     private const string Status = "/api/gate/v1/status";
     private const string Register = "/api/gate/v1/register";
+    private const string Password = "/api/gate/v1/password";
+    private const string Change = """{"loginId":"player","oldPassword":"password-1","newPassword":"password-2"}""";
     private const string Login = "/api/gate/v1/login";
     private const string Credentials = "{\"loginId\":\"player\",\"password\":\"password-1\"}";
     private static readonly IPAddress Remote = IPAddress.Parse("198.51.100.20");
@@ -148,6 +150,11 @@ public sealed class GateEndpointTests
         new("register", "{", null, 400),
         new("register", "{}", null, 400),
         new("register", Credentials, null, 503, HttpReady: false),
+        new("password", Change, command => command is ChangePasswordCommand ? AuthenticationStatus.Success : throw new InvalidOperationException(), 204),
+        new("password", Change, command => AuthenticationStatus.InvalidCredentials, 401),
+        new("password", "{", null, 400),
+        new("password", Change, null, 503, HttpReady: false),
+        new("password", Change, null, 503, GameReady: false),
         new("login", Credentials, LoginSucceeds, 200),
         new("login", Credentials, command => new AuthenticationResult(AuthenticationStatus.InvalidCredentials), 401),
         new("login", Credentials, command => new AuthenticationResult(AuthenticationStatus.InvalidRequest,
@@ -178,6 +185,11 @@ public sealed class GateEndpointTests
             scheme: "http", remoteAddress: Remote, bearer: token);
 
         Assert.Equal(exchange.Status, local.StatusCode);
+        if (exchange.Status == StatusCodes.Status503ServiceUnavailable)
+        {
+            Assert.Equal("service_unavailable", local.Json.RootElement.GetProperty("code").GetString());
+            Assert.Equal(0, harness.Commands.CallCount);
+        }
         Assert.Equal(local.StatusCode, remote.StatusCode);
         Assert.Equal(local.Body, remote.Body);
         Assert.DoesNotContain("secure_transport_required", remote.Body, StringComparison.Ordinal);
@@ -192,7 +204,7 @@ public sealed class GateEndpointTests
         foreach (var bearer in new[] { null, GateTestToken.New() })
         {
             using var status = await harness.SendAsync("GET", Status, scheme: "http", bearer: bearer);
-            foreach (var path in new[] { Register, Login })
+            foreach (var path in new[] { Register, Login, Password })
             {
                 var body = new ReadTrackingStream(Encoding.UTF8.GetBytes(Credentials));
                 using var refused = await harness.SendAsync("POST", path, Credentials, scheme: "http", requestBody: body, bearer: bearer);
@@ -212,7 +224,7 @@ public sealed class GateEndpointTests
         Assert.False(harness.Services.GetRequiredService<GateAuthFailureLimiter>().IsLimited(Remote));
     }
 
-    /// <summary>AC-004 end to end: wrong tokens throttle their source; the valid token passes all three endpoints regardless.</summary>
+    /// <summary>AC-004 end to end: wrong tokens throttle their source; the valid token passes all endpoints regardless.</summary>
     [Fact]
     public async Task TheValidTokenReachesEveryGateEndpointFromAThrottledSource()
     {
@@ -220,6 +232,7 @@ public sealed class GateEndpointTests
         var wrong = GateTestToken.New();
         await using var harness = ApiHarness.Create(command => command switch
         {
+            ChangePasswordCommand => AuthenticationStatus.Success,
             RegisterAccountCommand => new RegistrationResult(AuthenticationStatus.Success, "player"),
             _ => LoginSucceeds(command),
         }, gateToken: token);
@@ -236,6 +249,10 @@ public sealed class GateEndpointTests
             Assert.Equal("too_many_requests", limited.Json.RootElement.GetProperty("code").GetString());
         }
 
+        using (var limited = await harness.SendAsync("POST", Password, Change, bearer: wrong))
+            Assert.Equal(StatusCodes.Status429TooManyRequests, limited.StatusCode);
+        using (var changed = await harness.SendAsync("POST", Password, Change, bearer: token))
+            Assert.Equal(StatusCodes.Status204NoContent, changed.StatusCode);
         using (var status = await harness.SendAsync("GET", Status, scheme: "http", bearer: token))
             Assert.Equal(StatusCodes.Status200OK, status.StatusCode);
         using (var registered = await harness.SendAsync("POST", Register, Credentials, scheme: "http", bearer: token))
@@ -318,6 +335,9 @@ public sealed class GateEndpointTests
 
         for (var i = 0; i < 11; i++)
         {
+            using var password = await harness.SendAsync("GET", Password, bearer: "wrong");
+            Assert.Equal(StatusCodes.Status405MethodNotAllowed, password.StatusCode);
+            Assert.Equal("POST", password.Headers.Allow.ToString());
             using var login = await harness.SendAsync("GET", Login, scheme: "http", bearer: "wrong");
             Assert.Equal(StatusCodes.Status405MethodNotAllowed, login.StatusCode);
             using var status = await harness.SendAsync("POST", Status, Credentials, scheme: "http");
@@ -327,8 +347,11 @@ public sealed class GateEndpointTests
         Assert.Equal(0, harness.Credentials.LoginChecks);
         Assert.Equal(0, harness.Archive.Calls);
         Assert.False(harness.Services.GetRequiredService<GateAuthFailureLimiter>().IsLimited(Remote));
-        using var refused = await harness.SendAsync("GET", Status, scheme: "http", bearer: "wrong");
+        using var refused = await harness.SendAsync("POST", Password, Change, bearer: "wrong");
         Assert.Equal(StatusCodes.Status401Unauthorized, refused.StatusCode);
+        Assert.Equal("unauthorized", refused.Json.RootElement.GetProperty("code").GetString());
+        Assert.Equal("Bearer", refused.Headers.WWWAuthenticate.ToString());
+        Assert.Equal(0, harness.Commands.CallCount);
     }
 
     private static object LoginSucceeds(ICommand command) => command switch

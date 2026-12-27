@@ -205,6 +205,9 @@ public sealed class PlayerPortalAuthenticationHttpTests
         {
             public ValueTask<RegistrationPreparation> PrepareRegistrationAsync(string loginId, string password, CancellationToken token) =>
                 inner.PrepareRegistrationAsync(loginId, password, token);
+            public ValueTask<PasswordChangePreparation> PreparePasswordChangeAsync(
+                string loginId, string oldPassword, string newPassword, CancellationToken token) =>
+                inner.PreparePasswordChangeAsync(loginId, oldPassword, newPassword, token);
             public async ValueTask<LoginVerification> VerifyLoginAsync(string loginId, string password, CancellationToken token)
             {
                 var result = await inner.VerifyLoginAsync(loginId, password, token);

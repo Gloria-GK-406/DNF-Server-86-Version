@@ -33,6 +33,32 @@ public sealed class AuthenticationFailureTests
     }
 
     [Fact]
+    public async Task CancelledPasswordChangeRollsBackAndItsCommandDoesNotExposeCredentials()
+    {
+        using var fixture = new AuthenticationFixture();
+        const string loginId = "change-sentinel-player";
+        const string previous = "previous-sentinel";
+        const string next = "next-sentinel";
+        await fixture.RegisterAsync(loginId, previous);
+        var reader = fixture.Services.GetRequiredService<ILauncherCredentialReader>();
+        var change = Assert.IsType<PreparedPasswordChange>((await reader.PreparePasswordChangeAsync(loginId, previous, next, default)).Change);
+        var authentication = fixture.Services.GetRequiredService<IAuthenticationDomainService>();
+        await TestGameplay.RunAsync(fixture.Services, async () =>
+        {
+            await using var lease = fixture.Scope.Begin();
+            Assert.Equal(AuthenticationStatus.Success, await authentication.ChangePasswordAsync(change, default));
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await lease.CommitAsync(canceled.Token));
+        });
+
+        Assert.Equal(change.VerifiedRecord, (await fixture.Store.FindAsync(loginId, default))!.PasswordHash);
+        var observed = fixture.Logs.Text + new ChangePasswordCommand(change) + change;
+        foreach (var secret in new[] { loginId, previous, next, change.VerifiedRecord, change.NewRecord })
+            Assert.DoesNotContain(secret, observed);
+    }
+
+    [Fact]
     public async Task CancellationBeforeCommitLeavesTicketAvailableAndCredentialCompareAndSwapRejectsStaleValues()
     {
         using var fixture = new AuthenticationFixture();

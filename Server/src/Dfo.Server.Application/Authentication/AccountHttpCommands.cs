@@ -13,9 +13,19 @@ public sealed record RegisterAccountCommand(PreparedRegistration Registration) :
 /// <summary>Issues a launcher ticket for a login verified off the executor.</summary>
 public sealed record AuthenticateAccountCommand(VerifiedLogin Login) : HttpOperationCommand;
 
+public sealed record ChangePasswordCommand(PreparedPasswordChange Change) : HttpOperationCommand;
+
 internal sealed class AccountHttpCommandHandler(IAuthenticationDomainService authentication, ICommandWorkUnits units)
-    : ICommandHandler<RegisterAccountCommand, HttpRouteReply>, ICommandHandler<AuthenticateAccountCommand, HttpRouteReply>
+    : ICommandHandler<RegisterAccountCommand, HttpRouteReply>, ICommandHandler<AuthenticateAccountCommand, HttpRouteReply>,
+        ICommandHandler<ChangePasswordCommand, HttpRouteReply>
 {
+    public async ValueTask<HttpRouteReply> HandleAsync(CommandExecutionContext context, ChangePasswordCommand command, CancellationToken token)
+    {
+        HttpOperationWork.DemandOrigin(context, GameplayCallSource.Http);
+        return new(await HttpOperationWork.WriteAsync(units, context, "change-password",
+            t => authentication.ChangePasswordAsync(command.Change, t), token).ConfigureAwait(false));
+    }
+
     public async ValueTask<HttpRouteReply> HandleAsync(CommandExecutionContext context, RegisterAccountCommand command, CancellationToken token)
     {
         HttpOperationWork.DemandOrigin(context, GameplayCallSource.Http);
@@ -38,6 +48,7 @@ public static class AccountHttpCommandRegistration
         ArgumentNullException.ThrowIfNull(services);
         services.AddInternalCommandHandler<RegisterAccountCommand, HttpRouteReply, AccountHttpCommandHandler>();
         services.AddInternalCommandHandler<AuthenticateAccountCommand, HttpRouteReply, AccountHttpCommandHandler>();
+        services.AddInternalCommandHandler<ChangePasswordCommand, HttpRouteReply, AccountHttpCommandHandler>();
         return services;
     }
 }

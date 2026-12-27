@@ -13,6 +13,7 @@ internal static class GateProbe
 {
     public const string Register = "/api/gate/v1/register";
     public const string Login = "/api/gate/v1/login";
+    public const string Password = "/api/gate/v1/password";
     public const string Status = "/api/gate/v1/status";
 
     public static HttpClient Client(Uri baseAddress, string token)
