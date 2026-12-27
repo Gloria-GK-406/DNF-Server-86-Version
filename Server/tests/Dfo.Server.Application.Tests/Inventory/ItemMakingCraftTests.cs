@@ -4,6 +4,8 @@ using Dfo.Server.Application.Commands;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Networking;
 using Dfo.Server.Infrastructure.Content;
+using Dfo.Server.Protocol.Game;
+using Dfo.Server.Application.Inventory;
 using Dfo.Server.Protocol.Game.CompoundItem;
 using Dfo.Server.Protocol.Game.StateSynchronization;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +28,7 @@ public sealed class ItemMakingCraftTests
         var gain = Assert.Single(f.Sender.Messages.OfType<ItemMakingPointMessage>()).Change;
         Assert.Equal(receipt.ItemMaking, gain);
         Assert.Equal(0, gain.Category);
-        Assert.InRange((int)gain.Gain, 1, 3);
+        Assert.InRange((int)gain.Gain, 2, 3);
         Assert.Equal(19 + gain.Gain, Read(f, 0));
         Assert.Equal(0, Read(f, 1));
         var reward = Assert.Single(receipt.Inventory.Rewards);
@@ -48,14 +50,68 @@ public sealed class ItemMakingCraftTests
     }
 
     [SkippableFact]
-    public async Task Recommended_level_is_not_an_admission_gate_and_rarity_five_does_not_roll_reinforcement()
+    public async Task Insufficient_skill_reports_the_gate_without_charging_any_material()
+    {
+        using var f = Create();
+        var plan = await Supply(f, 2631000);
+        await Send(f, true);
+        Assert.Null(Assert.Single(f.Sender.Messages.OfType<CompoundItemResponse>()).Receipt);
+        Assert.Contains("制作等级不足", Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>()).Text);
+        Assert.Equal(0, Read(f, 0));
+        Assert.Equal(1, f.Count(2631000));
+        Assert.Equal(0, f.Count(510013));
+        foreach (var cost in plan.Required)
+            Assert.Equal(cost.Count, AccountMaterialCatalog.ContainsItem(cost.ItemId) ? f.SharedCount(cost.ItemId) : f.Count(cost.ItemId));
+    }
+
+    [SkippableFact]
+    public async Task Master_gets_one_net_discount_and_a_quality_floor_even_on_replay()
+    {
+        using var f = Create();
+        await Supply(f, 10087140);
+        SetPoints(f, 0, 140);
+        await Send(f, true);
+        var receipt = Assert.IsType<RecipeCraftReceipt>(Assert.Single(f.Sender.Messages.OfType<CompoundItemResponse>()).Receipt);
+        Assert.Equal(22, receipt.MaterialsSaved);
+        Assert.Equal(80, Assert.Single(receipt.Consumed.Where(c => c.ItemId == 3037)).Count);
+        Assert.Equal(10, Assert.Single(receipt.Consumed.Where(c => c.ItemId == 3153)).Count);
+        var product = Assert.Single(receipt.Inventory.Rewards);
+        var piece = Assert.Single(receipt.Inventory.Updates.Where(x => x.Slot == product.Slot)).Core;
+        Assert.Equal(piece.InstanceValue, EquipmentQualitySeeds.WithFloor(piece.InstanceValue, 80));
+        Assert.InRange((int)piece.ReinforcementLevel, 8, 12);
+        await Send(f, false);
+        Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>());
+        Assert.Equal(20, f.SharedCount(3037));
+        Assert.Equal(2, f.Count(3153));
+        Assert.Equal(0, f.Count(3050));
+        Assert.Equal(0, f.Count(3162));
+        Assert.Equal(0, f.Count(10087140));
+        Assert.Equal(1, f.Count(product.ItemId));
+        Assert.Equal(140, Read(f, 0));
+    }
+
+    [SkippableFact]
+    public async Task Savings_cannot_substitute_for_missing_upfront_materials()
+    {
+        using var f = Create();
+        await Supply(f, 10087140, 99);
+        SetPoints(f, 0, 140);
+        Assert.Equal(OpeningRejection.MissingMaterial, (await Assert.ThrowsAsync<OpeningRejectedException>(() => Craft(f))).Reason);
+        Assert.Equal(99, f.SharedCount(3037));
+        Assert.Equal(1, f.Count(10087140));
+        Assert.Equal(12, f.Count(3153));
+    }
+
+    [SkippableFact]
+    public async Task One_level_ahead_is_allowed_and_rarity_five_does_not_roll_reinforcement()
     {
         using var f = Create();
         await Supply(f, 2631000);
+        SetPoints(f, 0, 60);
         var receipt = await Craft(f);
         Assert.Equal(510013, Assert.Single(receipt.Inventory.Rewards).ItemId);
         Assert.Equal(0, Assert.Single(receipt.Inventory.Updates.Where(x => x.Core.ItemId == 510013)).Core.ReinforcementLevel);
-        Assert.InRange(Read(f, 0), 1, 3);
+        Assert.InRange(Read(f, 0), 63, 65);
         var item = Assert.Single(receipt.Inventory.Updates.Where(x => x.Core.ItemId == 510013)).Core;
         var template = f.Services.GetRequiredService<IEquipmentDefinitionSource>();
         Assert.Null(await template.GetForModificationAsync(item.ItemId, default));
@@ -132,6 +188,9 @@ public sealed class ItemMakingCraftTests
                 try
                 {
                     var plan = await Supply(f, id);
+                    // Exercise every row at its own level, independent of the previous row's gains.
+                    var skill = plan.ItemMaking!;
+                    SetPoints(f, ItemMakingRuleService.Category(skill.Category), (skill.Level - 1) * 20);
                     var product = Assert.Single(plan.Produced).ItemId;
                     var count = f.Count(product);
                     var result = await Craft(f);
@@ -155,6 +214,14 @@ public sealed class ItemMakingCraftTests
         Assert.True(failures.Count == 0, $"{failures.Count} failures: {string.Join("; ", failures.Take(8))}");
     }
 
+    private static void SetPoints(ShopFixture f, byte category, int points) =>
+        f.InTransaction(() =>
+        {
+            f.Services.GetRequiredService<IItemMakingProgressStore>()
+                .WriteAsync(f.Session.CharacterId, category, points, default).GetAwaiter().GetResult();
+            return true;
+        });
+
     private static int Read(ShopFixture f, byte category) =>
         f.InTransaction(() => f.Services.GetRequiredService<IItemMakingProgressStore>()
             .ReadAsync(f.Session.CharacterId, category, default).GetAwaiter().GetResult());
@@ -175,7 +242,7 @@ public sealed class ItemMakingCraftTests
         return f;
     }
 
-    private static async Task<RecipePlan> Supply(ShopFixture f, int drawing)
+    private static async Task<RecipePlan> Supply(ShopFixture f, int drawing, int? cubes = null)
     {
         var plan = Assert.IsType<RecipePlan>(await f.Services.GetRequiredService<IRecipeContentSource>()
             .GetAsync(drawing, default));
@@ -187,7 +254,7 @@ public sealed class ItemMakingCraftTests
         {
             var count = cost.Sum(x => x.Count);
             if (AccountMaterialCatalog.ContainsItem(cost.Key))
-                await f.SeedShared(cost.Key, count);
+                await f.SeedShared(cost.Key, cost.Key == 3037 ? cubes ?? count : count);
             else
             {
                 var placement = Assert.IsType<ItemPlacement>(await placements.GetAsync(cost.Key, default));

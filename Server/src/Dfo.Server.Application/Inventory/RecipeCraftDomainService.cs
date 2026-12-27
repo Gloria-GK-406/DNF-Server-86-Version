@@ -75,7 +75,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             var item = await slots.Get(session.CharacterId, slot).Container.GetAsync(slot.Index, ct).ConfigureAwait(false);
             if (item is null) cleared.Add(slot); else updated.Add(new(slot, item.ItemUid, item.Snapshot));
         }
-        return receipt with { ItemMaking = null, Inventory = receipt.Inventory with { Updates = updated.ToImmutable(), Cleared = cleared.ToImmutable() } };
+        return receipt with { ItemMaking = null, MaterialsSaved = 0, Inventory = receipt.Inventory with { Updates = updated.ToImmutable(), Cleared = cleared.ToImmutable() } };
     }
 
     public async ValueTask<RecipeCraftReceipt> CraftAsync(SelectedSessionIdentity session, BusinessSlot drawing,
@@ -145,6 +145,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var outputs = plan.Produced.GroupBy(x => x.ItemId)
             .Select(g => new OpeningReward(g.Key, checked((int)(g.Sum(x => (long)x.Count) * quantity)))).ToArray();
         ItemMakingDecision? decision = null;
+        var saved = 0;
         if (plan.ItemMaking is { } requirement)
         {
             if (drawing is null || plan.MaterialsOnly || !plan.SingleAttempt || quantity != 1
@@ -152,11 +153,27 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
                 throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid equipment drawing.");
             decision = await making.PrepareAsync(session.CharacterId, requirement, ct).ConfigureAwait(false);
             outputs[0] = outputs[0] with { Upgrade = decision.Upgrade };
+            if (decision.Bonus.SavedPercent > 0)
+            {
+                // Require every material up front. Settle the rebate as a net debit in the same slots,
+                // so no second grant, free bag slot or change of ownership is needed.
+                var net = plan.Required.GroupBy(x => x.ItemId)
+                    .Select(g => new RecipeAmount(g.Key, g.Sum(x => x.Count)))
+                    .Select(decision.Bonus.NetCost).ToImmutableArray();
+                saved = checked((int)(plan.Required.Sum(x => (long)x.Count) - net.Sum(x => (long)x.Count)));
+                if (saved > 0)
+                    costs = plans.RecipeCosts(plan with { Required = net }, drawing.Item.ItemId, useRule, 1, standing, now);
+            }
         }
         var grants = await rewards.PrepareAsync(outputs, now, ct).ConfigureAwait(false);
         if (decision is not null && grants is not [{ Reward.Count: 1, Item.Placement.WorldClass: ItemWorldClass.Equipment,
             Item.Placement.Destination.Space: BusinessInventorySpace.CarriedEquipment }])
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Drawing must produce one carried equipment piece.");
+        if (decision is { Bonus.QualityFloor: > 0 })
+        {
+            var seed = EquipmentQualitySeeds.WithFloor(EquipmentQualitySeeds.NewRandom(), decision.Bonus.QualityFloor);
+            grants = grants.SetItem(0, grants[0] with { FixedInstanceValue = seed });
+        }
         if (grants.Any(g => g.Item.PremiumType != 0 || g.Item.Placement.Destination.Space == BusinessInventorySpace.SharedMaterial
             || g.Item.Placement.WorldClass is ItemWorldClass.Avatar or ItemWorldClass.Creature
             || g.Item.Placement.Destination.Space == BusinessInventorySpace.VirtualResource))
@@ -171,7 +188,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Crafting receipt exceeds the wire limit.");
         if (decision is not null)
             await making.ApplyAsync(session.CharacterId, decision, ct).ConfigureAwait(false);
-        return new(receipt, costs.Items) { ItemMaking = decision?.Change };
+        return new(receipt, costs.Items) { ItemMaking = decision?.Change, MaterialsSaved = saved };
     }
 
     /// <summary>
@@ -220,7 +237,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         // A deterministic transformation can advance the same craft as a new piece. Its
         // reinforcement comes exclusively from the input and the conversion's own table.
         var growth = plan.EquipmentChange is { MakingCategory: { } category } conversion
-            ? await making.PrepareAsync(session.CharacterId, new(category, conversion.MakingLevel), ct).ConfigureAwait(false)
+            ? await making.PrepareAsync(session.CharacterId, new(category, conversion.MakingLevel), ct, conversion: true).ConfigureAwait(false)
             : null;
         var succeeded = plan.Chance is null || rolls.Next() < upgrade.SuccessPerTenThousand;
         var convert = plan.EquipmentChange is { } change

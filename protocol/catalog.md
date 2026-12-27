@@ -1,5 +1,9 @@
 # 协议清单
 
+## 普通新制装备等级差（#175，2026-12-27）
+
+[0x0019](game/client-to-server/0x0019.md) 沿用原请求，新增制作等级限制、按实际消耗结算与系统聊天提示。[规则及实测步骤](../Document/tasks/bug-043-175/Mastery.md)。CurrentImplementation，待实机。
+
 ## 罗杰材料加工（#175 P6，2026-12-26）
 
 [0x0019](game/client-to-server/0x0019.md) 加入菜单 20 内 31 个加工单的城镇 mode 1 候选。ContentStatic + CurrentImplementation，菜单实际请求与客户端展示待验证。

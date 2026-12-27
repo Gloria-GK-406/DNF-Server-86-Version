@@ -34,7 +34,7 @@ public enum OpeningRejection { None, NoSession, InvalidRequest, WrongItem, Missi
     /// <summary>An equipment input still carries unpurified other-world amplification (type 0x80).</summary>
     EquipmentUnpurified,
     /// <summary>An equipment input is not fully repaired.</summary>
-    EquipmentUnrepaired }
+    EquipmentUnrepaired, ItemMakingLevelTooLow }
 public sealed record OpeningReward(int ItemId, int Count, byte Ability = 0, int PeriodDays = 0)
 {
     public byte TradeRestriction { get; init; }

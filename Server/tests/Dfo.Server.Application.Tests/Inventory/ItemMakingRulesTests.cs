@@ -39,8 +39,71 @@ public sealed class ItemMakingRulesTests
         Assert.Equal(140, Decide(86, 139).PointsAfter);
         Assert.Equal(41, Decide(86, 38).PointsAfter);
         Assert.Equal(ItemMakingStatus.DrawingTooLow, Decide(86, 40, 1).Change!.Status);
-        Assert.Equal(43, Decide(86, 40, 2).PointsAfter);
-        Assert.Equal(3, Decide(86, 0, 8).PointsAfter);
+        Assert.Equal(42, Decide(86, 40, 2).PointsAfter);
+        Assert.Equal(5, Decide(86, 0, 2).PointsAfter);
+    }
+
+    [Theory]
+    [InlineData(2, 3, 5)]
+    [InlineData(1, 2, 3)]
+    [InlineData(0, 1, 2)]
+    public void Relative_level_sets_both_gain_endpoints(int offset, int minimum, int maximum)
+    {
+        ItemMakingDecision Roll(int value) =>
+            ItemMakingRuleService.Decide(Table, 0, 3 + offset, 86, 60, false, n => value == 0 ? 0 : n - 1);
+        Assert.Equal(60 + minimum, Roll(0).PointsAfter);
+        Assert.Equal(60 + maximum, Roll(1).PointsAfter);
+    }
+
+    [Fact]
+    public void Only_new_ordinary_equipment_enforces_the_limit()
+    {
+        for (byte category = 0; category < 11; category++)
+        {
+            ItemMakingDecision Roll(bool conversion) =>
+                ItemMakingRuleService.Decide(Table, category, 3, 86, 0, false, n => 0, conversion);
+            if (category < 9)
+                Assert.Equal(OpeningRejection.ItemMakingLevelTooLow, Assert.Throws<OpeningRejectedException>(() => Roll(false)).Reason);
+            else Assert.Equal(1, Roll(false).PointsAfter);
+            Assert.Equal(1, Roll(true).PointsAfter);
+            Assert.Equal(default, Roll(true).Bonus);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(1, 5, 100, 30)]
+    [InlineData(2, 10, 200, 50)]
+    [InlineData(3, 15, 400, 65)]
+    [InlineData(4, 20, 500, 80)]
+    [InlineData(7, 20, 500, 80)]
+    public void Bonus_changes_the_band_boundary_without_raising_the_cap(int difference, int saving, int weight, int floor)
+    {
+        ItemMakingDecision Roll(int roll)
+        {
+            var rolls = new Queue<int>([roll, 0, 0]);
+            return ItemMakingRuleService.Decide(Table, 0, 8 - difference, 86, 140, true, n => rolls.Dequeue());
+        }
+        var rare = Roll(9700 - weight);
+        Assert.Equal(new CraftMasteryBonus(saving, weight, floor), rare.Bonus);
+        Assert.Equal(6, rare.Upgrade);
+        Assert.Equal(11, Roll(9699 - weight).Upgrade);
+        Assert.Null(rare.Change);
+    }
+
+    [Fact]
+    public void Only_ordinary_components_are_discounted_and_quality_preserves_higher_bands()
+    {
+        var bonus = CraftMasteryBonus.ForDifference(4);
+        foreach (var id in new[] { 3037, 3134, 3141, 3152, 3160, 3166, 3174 })
+            Assert.Equal(10, bonus.NetCost(new(id, 12)).Count);
+        foreach (var id in new[] { 3050, 3161, 3164, 3262, 10093972, 10087140 })
+            Assert.Equal(100, bonus.NetCost(new(id, 100)).Count);
+        foreach (var (floor, tier) in new[] { (30, 1), (50, 2), (65, 3), (80, 3) })
+        {
+            Assert.Equal(EquipmentQualitySeeds.FixedFor(tier), EquipmentQualitySeeds.WithFloor(999999993, floor));
+            Assert.Equal(999999998, EquipmentQualitySeeds.WithFloor(999999998, floor));
+        }
     }
 
     [Theory]
@@ -58,7 +121,7 @@ public sealed class ItemMakingRulesTests
             return n;
         });
         Assert.Equal(expected, result.Upgrade);
-        Assert.Equal(20, result.PointsAfter);
+        Assert.Equal(21, result.PointsAfter);
         Assert.Empty(rolls);
     }
 
@@ -89,6 +152,6 @@ public sealed class ItemMakingRulesTests
         Assert.Equal(new ItemMakingBand(8, 12, 500), table.Upgrades[8].Rare);
     }
 
-    private static ItemMakingDecision Decide(int characterLevel, int points, int difficulty = 8) =>
-        ItemMakingRuleService.Decide(Table, 0, difficulty, characterLevel, points, false, n => n - 1);
+    private static ItemMakingDecision Decide(int characterLevel, int points, int? difficulty = null) =>
+        ItemMakingRuleService.Decide(Table, 0, difficulty ?? Math.Min(8, points / 20 + 1), characterLevel, points, false, n => n - 1);
 }

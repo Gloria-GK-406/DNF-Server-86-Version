@@ -88,13 +88,23 @@ public sealed class GameCompoundItemCommandHandler(ISelectedSessionDomainService
             }
             else logger.LogError(failure, "Compound transaction failed for {Character}", session.CharacterId);
         }
-        if (result is null) await outbox.RegisterCmdAsync(connection, new CompoundItemResponse(null, error), ct).ConfigureAwait(false);
+        if (result is null)
+        {
+            await outbox.RegisterCmdAsync(connection, new CompoundItemResponse(null, error), ct).ConfigureAwait(false);
+            if (action.Failure is OpeningRejectedException { Reason: OpeningRejection.ItemMakingLevelTooLow })
+                await outbox.RegisterNotiAsync(connection, new GameServerNoticeMessage(
+                    "该分类制作等级不足，最多可制作比当前等级高1级的设计图。", GameServerNoticeModes.ChatLine), ct).ConfigureAwait(false);
+        }
         else
         {
             logger.LogInformation("Compound committed character={Character} mode={Mode} source={Source} count={Count}",
                 session.CharacterId, message.SourceMode, message.Source, message.Count);
+            var following = new List<IServerNetworkMessage>();
+            if (result.ItemMaking is { } change) following.Add(new ItemMakingPointMessage(change));
+            if (result.MaterialsSaved > 0)
+                following.Add(new GameServerNoticeMessage($"制作熟练度奖励，本次共节省 {result.MaterialsSaved} 个材料。", GameServerNoticeModes.ChatLine));
             var completed = new OpeningCompleted(result.Inventory, [new CompoundItemResponse(result)], action.GoldAfter,
-                FollowingMessages: result.ItemMaking is { } change ? [new ItemMakingPointMessage(change)] : null);
+                FollowingMessages: following);
             await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]), completed, ct)
                 .ConfigureAwait(false);
         }
