@@ -29,7 +29,7 @@ internal sealed class EquipmentEmancipateRuleService(IEquipmentEmancipateDefinit
         var block = policy.Select(ticket, await content.GetEquipmentAsync(target.ItemId, ct).ConfigureAwait(false));
         if (block is not { Outputs: [{ Count: 1 } output] } || block.Inputs.Any(x => x.Count <= 0))
             return new(EquipmentEmancipateRejection.NotApplicable);
-        var current = await equipment.GetEquipmentAsync(target.ItemId, ct).ConfigureAwait(false);
+        var current = await equipment.GetForConversionAsync(target.ItemId, ct).ConfigureAwait(false);
         var next = await equipment.GetEquipmentAsync(output.ItemId, ct).ConfigureAwait(false);
         if (current is null || next is null) return new(EquipmentEmancipateRejection.NotApplicable);
         // A21 refuses an unrepaired piece locally (0x8A28) and has a server code for it (0x07).

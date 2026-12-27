@@ -1,8 +1,12 @@
 # 协议清单
 
+## 圣物转换（#175，2026-12-27）
+
+[0x010F](game/client-to-server/0x010F.md) 接入魔封券 8～17 与传承券 18，保持原有扣减和原位刷新。ContentStatic + CurrentImplementation，见[验收](../Document/tasks/bug-043-175/Relic.md)，待 A21 实测。
+
 ## 普通新制装备等级差（#175，2026-12-27）
 
-[0x0019](game/client-to-server/0x0019.md) 沿用原请求，新增制作等级限制、按实际消耗结算与系统聊天提示。[规则及实测步骤](../Document/tasks/bug-043-175/Mastery.md)。CurrentImplementation，待实机。
+[0x0019](game/client-to-server/0x0019.md) 沿用原请求，新增制作等级限制、按实际消耗结算与屏幕浮动提示框。[规则及实测步骤](../Document/tasks/bug-043-175/Mastery.md)。CurrentImplementation，待实机。
 
 ## 罗杰材料加工（#175 P6，2026-12-26）
 

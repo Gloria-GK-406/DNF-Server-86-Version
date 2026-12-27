@@ -56,7 +56,9 @@ public sealed class ItemMakingCraftTests
         var plan = await Supply(f, 2631000);
         await Send(f, true);
         Assert.Null(Assert.Single(f.Sender.Messages.OfType<CompoundItemResponse>()).Receipt);
-        Assert.Contains("制作等级不足", Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>()).Text);
+        var notice = Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>());
+        Assert.Equal(GameServerNoticeModes.FloatingToast, notice.Mode);
+        Assert.Contains("制作等级不足", notice.Text);
         Assert.Equal(0, Read(f, 0));
         Assert.Equal(1, f.Count(2631000));
         Assert.Equal(0, f.Count(510013));
@@ -80,7 +82,9 @@ public sealed class ItemMakingCraftTests
         Assert.Equal(piece.InstanceValue, EquipmentQualitySeeds.WithFloor(piece.InstanceValue, 80));
         Assert.InRange((int)piece.ReinforcementLevel, 8, 12);
         await Send(f, false);
-        Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>());
+        var notice = Assert.Single(f.Sender.Messages.OfType<GameServerNoticeMessage>());
+        Assert.Equal(GameServerNoticeModes.FloatingToast, notice.Mode);
+        Assert.Contains("22", notice.Text);
         Assert.Equal(20, f.SharedCount(3037));
         Assert.Equal(2, f.Count(3153));
         Assert.Equal(0, f.Count(3050));

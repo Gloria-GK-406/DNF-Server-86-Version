@@ -24,6 +24,10 @@ public interface IEquipmentDefinitionSource
     /// <summary>Returns null only when the item is absent from the equipment index.</summary>
     ValueTask<EquipmentDefinition?> GetEquipmentAsync(int itemId, CancellationToken cancellationToken);
 
+    /// <summary>Conversion sources may declare multiple sets of restrictions. Preserve their union.</summary>
+    ValueTask<EquipmentDefinition?> GetForConversionAsync(int itemId, CancellationToken cancellationToken) =>
+        GetEquipmentAsync(itemId, cancellationToken);
+
     /// <summary>Also returns null for recognized templates without a level for equipment modification.</summary>
     ValueTask<EquipmentDefinition?> GetForModificationAsync(int itemId, CancellationToken cancellationToken) =>
         GetEquipmentAsync(itemId, cancellationToken);

@@ -24,6 +24,7 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
     private readonly Lock gate = new();
     private IReadOnlyDictionary<int, string>? equipmentPaths;
     private readonly Dictionary<int, EquipmentDefinition> equipmentCache = [];
+    private readonly Dictionary<int, EquipmentDefinition> conversionCache = [];
 
     public ValueTask<int> InitializeAsync(CancellationToken cancellationToken)
     {
@@ -41,7 +42,11 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
     public ValueTask<EquipmentDefinition?> GetForModificationAsync(int itemId, CancellationToken cancellationToken) =>
         ResolveAsync(itemId, true, cancellationToken);
 
-    private ValueTask<EquipmentDefinition?> ResolveAsync(int itemId, bool modification, CancellationToken cancellationToken)
+    public ValueTask<EquipmentDefinition?> GetForConversionAsync(int itemId, CancellationToken cancellationToken) =>
+        ResolveAsync(itemId, false, cancellationToken, conversion: true);
+
+    private ValueTask<EquipmentDefinition?> ResolveAsync(int itemId, bool modification, CancellationToken cancellationToken,
+        bool conversion = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (gate)
@@ -49,12 +54,14 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
             equipmentPaths ??= ReadPaths(provider.Archive);
             if (!equipmentPaths.TryGetValue(itemId, out var path))
                 return ValueTask.FromResult<EquipmentDefinition?>(null);
-            if (!equipmentCache.TryGetValue(itemId, out var definition))
+            // Do not publish a conversion-specific read into the strict equipment cache.
+            var cache = conversion ? conversionCache : equipmentCache;
+            if (!cache.TryGetValue(itemId, out var definition))
             {
                 // Failed reads throw before assignment, so they cannot become negative cache entries.
-                definition = ReadEquipment(provider.Archive, itemId, path, modification);
+                definition = ReadEquipment(provider.Archive, itemId, path, modification, conversion);
                 if (definition is null) return ValueTask.FromResult<EquipmentDefinition?>(null);
-                equipmentCache.Add(itemId, definition);
+                cache.Add(itemId, definition);
             }
             return ValueTask.FromResult<EquipmentDefinition?>(definition);
         }
@@ -83,7 +90,7 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
         return PvfListFile.Paths(archive, IndexPath, prefix: "equipment/");
     }
 
-    private static EquipmentDefinition? ReadEquipment(PvfArchive archive, int itemId, string path, bool modification)
+    private static EquipmentDefinition? ReadEquipment(PvfArchive archive, int itemId, string path, bool modification, bool conversion)
     {
         var file = RequireScript(archive, itemId, path, "template");
         var sections = ReadSections(archive, itemId, path, file);
@@ -106,6 +113,10 @@ internal sealed class PvfEquipmentDefinitionSource(PvfArchiveProvider provider) 
         if (typeName.Length == 0)
             throw Invalid(itemId, path, Fields.EquipmentTypeField.Name, "type name is empty");
 
+        // Some event legacy armor repeats [impossible contents] with additional restrictions.
+        // All other readers still reject duplicate fields and duplicate values.
+        if (conversion && sections.TryGetValue(Fields.ImpossibleContentsField.Name, out var groups) && groups.Count > 1)
+            sections[Fields.ImpossibleContentsField.Name] = [groups.SelectMany(g => g).Distinct().ToList()];
         var impossible = OneSection(sections, itemId, path, Fields.ImpossibleContentsField, required: false);
         var declarations = new HashSet<string>(StringComparer.Ordinal);
         if (impossible is not null)

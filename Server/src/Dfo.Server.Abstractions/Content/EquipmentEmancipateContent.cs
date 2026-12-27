@@ -25,7 +25,12 @@ public sealed record EquipmentEmancipateDefinition(
 
 /// <summary>A stackable's <c>[emancipate ticket]</c>: the ticket kind that selects which conversion it performs.</summary>
 /// <param name="TicketType">The declared ticket value; 19 is the requiem conversion book (10150749).</param>
-public sealed record EmancipateTicketDefinition(int TicketType);
+public sealed record EmancipateTicketDefinition(int TicketType)
+{
+    public int? ReinforcementCap { get; init; }
+    public int? AmplificationCap { get; init; }
+    public int? ForgingCap { get; init; }
+}
 
 public interface IEquipmentEmancipateDefinitionSource
 {
