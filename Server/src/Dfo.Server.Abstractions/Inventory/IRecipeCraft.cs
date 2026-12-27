@@ -85,6 +85,7 @@ public interface IRecipeCraftRuleService
 {
     ValueTask<RecipePlan> GetResultAsync(int drawingId, CancellationToken cancellationToken);
     ValueTask<RecipePlan> GetByProductAsync(int productId, CancellationToken ct) => GetResultAsync(productId, ct);
+    bool Succeeds(RecipeChance chance, int roll);
     /// <summary>Resolves the unique equipment pair and checks the template constraints of this upgrade.</summary>
     ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken cancellationToken);
     /// <summary>Reject invalid equipment before drawing any random values or charging costs.</summary>

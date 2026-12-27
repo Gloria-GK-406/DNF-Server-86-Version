@@ -30,7 +30,7 @@ updated: 2026-12-27
 
 ## 结算与随机
 
-`RecipeCraftDomainService` 从会话、来源槽位、使用条件、配方和次数开始，在同一游戏事务内执行。专精用制作前点数和角色等级，经 `ItemMakingRuleService.Decide` 得出最低等级、成长及奖励。一般制作先校验原价，再按 `CraftMasteryBonus.NetCosts` 合并计算成功净额。允许节省的 ID 为 3037、3134–3141、3152–3160、3166、3174。分别增加优质强化档权重 100、200、400、500 万分点。奖励和拒绝展示见[等级规则](../../../Document/tasks/bug-043-175/Mastery.md)。
+`RecipeCraftDomainService` 从会话、来源槽位、使用条件、配方和次数开始，在同一游戏事务内执行。一般制作先检查全额材料。`ItemMakingRuleService.Decide` 根据制作前点数和角色等级判定准入、成长与强化奖励。`ResolveRewards` 按材料 ID 合并后计算节省量和净用量，有品级保底时根据传入的随机种子确定最终品级，保留自然抽到的更高档位。成功扣净额并应用成长，失败仍扣原价。审计工具与运行时共用 `ItemMakingRuleService.SuccessCosts`。允许节省的 ID 为 3037、3134–3141、3152–3160、3166、3174。分别增加优质强化档权重 100、200、400、500 万分点。奖励和拒绝展示见[等级规则](../../../Document/tasks/bug-043-175/Mastery.md)。
 
 - 普通持图的两种输入写法共用成本编译。ID 0 汇总为每次尝试的 `RecipePlan.GoldCost`，不进入物品模板查询、背包选槽、专精减免和合成物品消耗行。纯金币允许物品成本为空。罗杰生产菜单仍专用，按成品合成的 MaterialsOnly 计划不接受金币。
 - 按次数校验总额并通过 `SpendGoldEffect` 扣随身金币，随图纸、材料、产物或装备转换同事务提交。仅在有扣款时从 `GoldEffectChange` 取余额，沿用背包虚拟槽 0 刷新。审计工具的 `--inspect` 将 GoldCost 与 Gross 分列。

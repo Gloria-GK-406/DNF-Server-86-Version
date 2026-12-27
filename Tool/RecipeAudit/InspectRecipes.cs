@@ -54,14 +54,14 @@ internal static class InspectRecipes
             {
                 var table = new PvfItemMakingDefinitionSource(provider).Load();
                 var key = ItemMakingRuleService.Category(requirement.Category);
-                ItemMakingDecision Bound(bool high) => ItemMakingRuleService.Decide(table, key, requirement.Level,
+                ItemMakingRoll Bound(bool high) => ItemMakingRuleService.Decide(table, key, requirement.Level,
                     int.Parse(args[2]), int.Parse(args[3]), false, n => high ? n - 1 : 0, change is not null);
                 try
                 {
                     var low = Bound(false);
                     var high = Bound(true);
                     growth = new { low.Level, low.Bonus, MinGain = low.Change?.Gain ?? 0, MaxGain = high.Change?.Gain ?? 0 };
-                    if (low.Bonus.SavedPercent > 0) successCosts = low.Bonus.NetCosts(plan!.Required);
+                    successCosts = ItemMakingRuleService.SuccessCosts(low, plan!.Required);
                 }
                 catch (OpeningRejectedException rejection) when (rejection.LevelShortfall is { })
                 {

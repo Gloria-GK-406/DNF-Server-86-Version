@@ -45,7 +45,6 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var source = await inventory.SourceAsync(session, drawing, now, ct).ConfigureAwait(false);
         var useRule = await plans.SourceRuleAsync(source.ItemId, ct).ConfigureAwait(false);
         var plan = await rules.GetResultAsync(source.ItemId, ct).ConfigureAwait(false);
-        Validate(plan);
         if ((plan.SingleAttempt || plan.Chance is not null) && quantity != 1)
             throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "This drawing requires a single attempt.");
         if (plan.DisjointerLevel > 0)
@@ -71,26 +70,9 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         if (quantity is < 1 or > 1000)
             throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Invalid material craft quantity.");
         var plan = await rules.GetByProductAsync(productId, ct).ConfigureAwait(false);
-        Validate(plan);
         if (!plan.MaterialsOnly || plan.Produced is not [{ ItemId: var result }] || result != productId)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "No materials-only recipe for this product.");
         return await CraftStackablesAsync(session, plan, quantity, now, footprint, null, null, ct).ConfigureAwait(false);
-    }
-
-    private static void Validate(RecipePlan plan)
-    {
-        if (plan.GoldCost < 0 || plan.Required.IsDefault || plan.Required.IsEmpty && plan.GoldCost == 0
-            || plan.Produced.IsDefaultOrEmpty
-            || plan.Required.Length > 64 || plan.Produced.Length > 64
-            || plan.Required.Concat(plan.Produced).Any(x => x.ItemId <= 0 || x.Count <= 0)
-            || plan.MaterialsOnly && (plan.GoldCost != 0 || plan.Produced.Length != 1 || plan.EquipmentChange is not null
-                || plan.Chance is not null || plan.ItemMaking is not null || plan.DisjointerLevel != 0)
-            || plan.Broadcast && plan.Produced.Length != 1)
-            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe composition.");
-        if (plan.Chance is { } chance && (chance.SuccessPerTenThousand is < 0 or > 10000
-            || chance.SuccessPerMillion is < 0 or > 1_000_000 || chance.FailOutputs.IsDefault
-            || chance.FailOutputs.Length > 64 || chance.FailOutputs.Any(x => x.ItemId <= 0 || x.Count <= 0)))
-            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe probability or failure output.");
     }
 
     private int DrawMillion()
@@ -149,33 +131,23 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var outputs = plan.Produced.GroupBy(x => x.ItemId)
             .Select(g => new OpeningReward(g.Key, checked((int)(g.Sum(x => (long)x.Count) * quantity)))).ToArray();
         ItemMakingDecision? decision = null;
-        var saved = 0;
         if (plan.ItemMaking is { } requirement)
         {
             if (drawing is null || plan.MaterialsOnly || !plan.SingleAttempt || quantity != 1
                 || outputs is not [{ Count: 1 }] || useRule is not { IsConsumedOnUse: true })
                 throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid equipment drawing.");
-            decision = await making.PrepareAsync(session.CharacterId, requirement, ct).ConfigureAwait(false);
+            decision = await making.PrepareAsync(session.CharacterId, requirement, plan.Required, ct).ConfigureAwait(false);
             outputs[0] = outputs[0] with { Upgrade = decision.Upgrade };
-            if (decision.Bonus.SavedPercent > 0)
-            {
-                // Require every material up front. Settle the rebate as a net debit in the same slots,
-                // so no second grant, free bag slot or change of ownership is needed.
-                var net = decision.Bonus.NetCosts(plan.Required);
-                saved = checked((int)(plan.Required.Sum(x => (long)x.Count) - net.Sum(x => (long)x.Count)));
-                if (saved > 0)
-                    costs = plans.RecipeCosts(plan with { Required = net }, drawing.Item.ItemId, useRule, 1, standing, now);
-            }
+            // Admission and failure use the full costs. Only success can settle a smaller debit.
+            if (decision.MaterialsSaved > 0)
+                costs = plans.RecipeCosts(plan with { Required = decision.NetCosts }, drawing.Item.ItemId, useRule, 1, standing, now);
         }
         var grants = await rewards.PrepareAsync(outputs, now, ct).ConfigureAwait(false);
         if (decision is not null && grants is not [{ Reward.Count: 1, Item.Placement.WorldClass: ItemWorldClass.Equipment,
             Item.Placement.Destination.Space: BusinessInventorySpace.CarriedEquipment }])
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Drawing must produce one carried equipment piece.");
-        if (decision is { Bonus.QualityFloor: > 0 })
-        {
-            var seed = EquipmentQualitySeeds.WithFloor(EquipmentQualitySeeds.NewRandom(), decision.Bonus.QualityFloor);
+        if (decision?.QualitySeed is { } seed)
             grants = grants.SetItem(0, grants[0] with { FixedInstanceValue = seed });
-        }
         if (grants.Any(g => g.Item.PremiumType != 0 || g.Item.Placement.Destination.Space == BusinessInventorySpace.SharedMaterial
             || g.Item.Placement.WorldClass is ItemWorldClass.Avatar or ItemWorldClass.Creature
             || g.Item.Placement.Destination.Space == BusinessInventorySpace.VirtualResource))
@@ -183,7 +155,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         if (plan.Chance is { } chance)
         {
             var failure = await FailureGrantsAsync(chance.FailOutputs, now, ct).ConfigureAwait(false);
-            if (DrawMillion() >= chance.ThresholdPerMillion)
+            if (!rules.Succeeds(chance, DrawMillion()))
             {
                 var failedEffects = plans.Build(drawing!.Item.ItemId, useRule!, fullCosts.Items, failure, [], now, gold: gold);
                 var failed = await inventory.ApplyAsync(session, failedEffects, now, footprint, ct).ConfigureAwait(false);
@@ -203,7 +175,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         }
         if (decision is not null)
             await making.ApplyAsync(session.CharacterId, decision, ct).ConfigureAwait(false);
-        return receipt with { ItemMaking = decision?.Change, MaterialsSaved = saved };
+        return receipt with { ItemMaking = decision?.Change, MaterialsSaved = decision?.MaterialsSaved ?? 0 };
     }
 
     private static RecipeCraftReceipt Receipt(OpeningEffectsApplication application, ImmutableArray<OpeningSlotConsumption> consumed)
@@ -257,7 +229,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var others = plan with { Required = plan.Required.Where(x => !equipmentIds.Contains(x.ItemId)).ToImmutableArray() };
         var costs = plans.RecipeCosts(others, source.ItemId, useRule, 1, standing, now);
         var growth = plan.EquipmentChange is { MakingCategory: { } category } conversion
-            ? await making.PrepareAsync(session.CharacterId, new(category, conversion.MakingLevel), ct, conversion: true).ConfigureAwait(false)
+            ? await making.PrepareAsync(session.CharacterId, new(category, conversion.MakingLevel), [], ct, conversion: true).ConfigureAwait(false)
             : null;
         var failure = await FailureGrantsAsync(upgrade.FailGrants, now, ct).ConfigureAwait(false);
         var outcome = rules.DecideUpgrade(upgrade, plan.Chance is null ? 0 : DrawMillion());

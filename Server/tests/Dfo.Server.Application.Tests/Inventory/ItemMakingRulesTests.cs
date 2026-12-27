@@ -49,7 +49,7 @@ public sealed class ItemMakingRulesTests
     [InlineData(0, 1, 2)]
     public void Relative_level_sets_both_gain_endpoints(int offset, int minimum, int maximum)
     {
-        ItemMakingDecision Roll(int value) =>
+        ItemMakingRoll Roll(int value) =>
             ItemMakingRuleService.Decide(Table, 0, 3 + offset, 86, 60, false, n => value == 0 ? 0 : n - 1);
         Assert.Equal(60 + minimum, Roll(0).PointsAfter);
         Assert.Equal(60 + maximum, Roll(1).PointsAfter);
@@ -58,7 +58,7 @@ public sealed class ItemMakingRulesTests
     [Fact]
     public void Refusal_reports_the_actual_threshold_and_effective_level_after_character_cap()
     {
-        ItemMakingDecision Roll(int characterLevel) =>
+        ItemMakingRoll Roll(int characterLevel) =>
             ItemMakingRuleService.Decide(Table, 7, 8, characterLevel, 140, false, _ => 0);
         var error = Assert.Throws<OpeningRejectedException>(() => Roll(69));
         Assert.Equal(new ItemMakingLevelShortfall(7, 7, 6), error.LevelShortfall);
@@ -70,7 +70,7 @@ public sealed class ItemMakingRulesTests
     {
         for (byte category = 0; category < 11; category++)
         {
-            ItemMakingDecision Roll(bool conversion) =>
+            ItemMakingRoll Roll(bool conversion) =>
                 ItemMakingRuleService.Decide(Table, category, 3, 86, 0, false, n => 0, conversion);
             if (category < 9)
             {
@@ -93,7 +93,7 @@ public sealed class ItemMakingRulesTests
     [InlineData(7, 20, 500, 80)]
     public void Bonus_changes_the_band_boundary_without_raising_the_cap(int difference, int saving, int weight, int floor)
     {
-        ItemMakingDecision Roll(int roll)
+        ItemMakingRoll Roll(int roll)
         {
             var rolls = new Queue<int>([roll, 0, 0]);
             return ItemMakingRuleService.Decide(Table, 0, 8 - difference, 86, 140, true, n => rolls.Dequeue());
@@ -103,6 +103,36 @@ public sealed class ItemMakingRulesTests
         Assert.Equal(6, rare.Upgrade);
         Assert.Equal(11, Roll(9699 - weight).Upgrade);
         Assert.Null(rare.Change);
+    }
+
+    [Theory]
+    [InlineData(999999993, 999999995)]
+    [InlineData(999999998, 999999998)]
+    public void Max_mastery_resolves_the_net_debit_and_quality_before_settlement(int seed, int expected)
+    {
+        var roll = Decide(86, 140, 1);
+        Assert.True(roll.RequiresQualitySeed);
+        var decision = ItemMakingRuleService.ResolveRewards(roll, [new(3134, 2), new(3050, 10), new(3134, 3)], seed);
+        Assert.Equal([new RecipeAmount(3134, 4), new RecipeAmount(3050, 10)], decision.NetCosts.ToArray());
+        Assert.Equal(1, decision.MaterialsSaved);
+        Assert.Equal(expected, decision.QualitySeed);
+        Assert.Null(decision.Change);
+    }
+
+    [Theory]
+    [InlineData(0, 8, false)]
+    [InlineData(0, 1, true)]
+    [InlineData(9, 1, false)]
+    [InlineData(10, 1, false)]
+    public void No_mastery_bonus_preserves_the_full_debit_and_leaves_quality_unspecified(byte category, int difficulty, bool conversion)
+    {
+        var roll = ItemMakingRuleService.Decide(Table, category, difficulty, 86, 140, false, _ => 0, conversion);
+        Assert.False(roll.RequiresQualitySeed);
+        ImmutableArray<RecipeAmount> required = [new(3037, 100)];
+        var decision = ItemMakingRuleService.ResolveRewards(roll, required, null);
+        Assert.Equal(required, decision.NetCosts);
+        Assert.Equal(0, decision.MaterialsSaved);
+        Assert.Null(decision.QualitySeed);
     }
 
     [Fact]
@@ -166,6 +196,6 @@ public sealed class ItemMakingRulesTests
         Assert.Equal(new ItemMakingBand(8, 12, 500), table.Upgrades[8].Rare);
     }
 
-    private static ItemMakingDecision Decide(int characterLevel, int points, int? difficulty = null) =>
+    private static ItemMakingRoll Decide(int characterLevel, int points, int? difficulty = null) =>
         ItemMakingRuleService.Decide(Table, 0, difficulty ?? Math.Min(8, points / 20 + 1), characterLevel, points, false, n => n - 1);
 }

@@ -8,12 +8,31 @@ namespace Dfo.Server.Application.Inventory;
 internal sealed class RecipeCraftRuleService(IRecipeContentSource content, IEquipmentDefinitionSource equipment) : IRecipeCraftRuleService
 {
     public async ValueTask<RecipePlan> GetResultAsync(int drawingId, CancellationToken ct) =>
-        await content.GetAsync(drawingId, ct).ConfigureAwait(false)
-        ?? throw Unsupported(content.ExplainRejection(drawingId) ?? "Unsupported drawing.");
+        Validate(await content.GetAsync(drawingId, ct).ConfigureAwait(false)
+        ?? throw Unsupported(content.ExplainRejection(drawingId) ?? "Unsupported drawing."));
 
     public async ValueTask<RecipePlan> GetByProductAsync(int productId, CancellationToken ct) =>
-        await content.GetByProductAsync(productId, ct).ConfigureAwait(false)
-        ?? throw Unsupported("Unknown material compound product.");
+        Validate(await content.GetByProductAsync(productId, ct).ConfigureAwait(false)
+        ?? throw Unsupported("Unknown material compound product."));
+
+    private static RecipePlan Validate(RecipePlan plan)
+    {
+        if (plan.GoldCost < 0 || plan.Required.IsDefault || plan.Required.IsEmpty && plan.GoldCost == 0
+            || plan.Produced.IsDefaultOrEmpty
+            || plan.Required.Length > 64 || plan.Produced.Length > 64
+            || plan.Required.Concat(plan.Produced).Any(x => x.ItemId <= 0 || x.Count <= 0)
+            || plan.MaterialsOnly && (plan.GoldCost != 0 || plan.Produced.Length != 1 || plan.EquipmentChange is not null
+                || plan.Chance is not null || plan.ItemMaking is not null || plan.DisjointerLevel != 0)
+            || plan.Broadcast && plan.Produced.Length != 1)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe composition.");
+        if (plan.Chance is { } chance && (chance.SuccessPerTenThousand is < 0 or > 10000
+            || chance.SuccessPerMillion is < 0 or > 1_000_000 || chance.FailOutputs.IsDefault
+            || chance.FailOutputs.Length > 64 || chance.FailOutputs.Any(x => x.ItemId <= 0 || x.Count <= 0)))
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe probability or failure output.");
+        return plan;
+    }
+
+    public bool Succeeds(RecipeChance chance, int roll) => roll < chance.ThresholdPerMillion;
 
     public async ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken ct)
     {
