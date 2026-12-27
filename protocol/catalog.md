@@ -1,5 +1,9 @@
 # 协议清单
 
+## 旧设计图尾值 2 和 5（#175，2026-12-27）
+
+[0x0019](game/client-to-server/0x0019.md) 补录 70 服结算与 A21 实测。台服 70 和 JP86 的 128 张配方输入输出一致，5001、5200 均可提交，现服拒绝。尾值原义未定，未验证成功结算。
+
 ## 圣物转换（#175，2026-12-27）
 
 [0x010F](game/client-to-server/0x010F.md) 接入魔封券 8～17 与传承券 18，保持原有扣减和原位刷新。ContentStatic + CurrentImplementation，见[验收](../Document/tasks/bug-043-175/Relic.md)，待 A21 实测。
