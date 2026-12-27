@@ -19,10 +19,9 @@ protocols:
   - 0x00CE
   - 0x00EB
   - 0x00ED
-  - 0x00F1
-  - 0x00F9
-  - 0x00FA
-  - 0x00FB
+  - 0x010B
+  - 0x010C
+  - 0x010D
   - 0x0131
   - 0x0132
   - 0x0133
@@ -35,6 +34,7 @@ protocols:
   - 0x01B6
   - 0x01C8
   - 0x0204
+  - 0x0258
   - 0x02CA
   - 0x02CB
   - 0x0379
@@ -43,12 +43,12 @@ protocols:
   - 0x03E6
   - 0x03E7
   - 0x03E8
-  - 0x0455
   - NOTI-0x0002
   - NOTI-0x000D
   - NOTI-0x000E
   - NOTI-0x00AC
   - NOTI-0x00FB
+  - NOTI-0x00FC
   - NOTI-0x0381
   - NOTI-0x03EB
 code_roots:
@@ -122,7 +122,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-disjoint-contextValue-client-investigation.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/JP86-消耗品CD全链路分析与重构方案-20261128.md
   - E:/Project/DNF/Document/tasks/expert-jobs/DomainDesign.md
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # 背包与物品总览
@@ -247,7 +247,7 @@ updated: 2026-12-25
 | [recipe-engine.md](recipe-engine.md) | `active` | 设计图机制、结算、预览与扩展验证 |
 | [dimension-reset-tickets.md](dimension-reset-tickets.md) | `draft` | 旧异界券的目标范围、拒绝行为及与融合异界次数的关系 |
 | [storage-and-sorting.md](storage-and-sorting.md) | `active` | 容器全量分区坐标、个人/账号/装扮/背包扩容阶梯、账号共享材料（`240`）、装扮栏 42B 尾块形状、自动整理与整理锁、货舱拆堆修复 |
-| [equipment-and-disjoint.md](equipment-and-disjoint.md) | `active` | 装备穿戴与镜像称号簿、四模式分解与 `DisjointProviderId`、强化/增幅/调级/蜜蜡再封装、开孔与镶嵌、四路径修理、装扮合成及副职业协同 |
+| [equipment-and-disjoint.md](equipment-and-disjoint.md) | `active` | 装备穿戴与镜像称号簿、装备分解入口与 `DisjointProviderId`、强化/增幅/调级/蜜蜡再封装、开孔与镶嵌、四路径修理、装扮合成及副职业协同 |
 | [synthesis-and-cards.md](synthesis-and-cards.md) | `active` | [装备合成、卡片升级与衍生道具玩法](synthesis-and-cards.md)：装备合成器与赛丽亚合成、镇魂武器开光与设计图制作、龙跃成长、怪物卡片合成/升级、金币上限提升、抓娃娃机、光环皮肤槽与公开强化房 |
 
 ---
@@ -276,9 +276,10 @@ updated: 2026-12-25
 | `0x0051` / `0x01C8` | C2S / S2C | 黄金蜜蜡再封装 / 基础品级调级箱（`0x0051`）、魔封指定词条品级调整（`0x01C8`） | [0x0051.md](../../../protocol/game/client-to-server/0x0051.md) · [CMD-0x0051.md](../../../protocol/game/server-to-client/CMD-0x0051.md) · [0x01C8.md](../../../protocol/game/client-to-server/0x01C8.md) · [CMD-0x01C8.md](../../../protocol/game/server-to-client/CMD-0x01C8.md) |
 | `0x0063` | C2S / S2C | 普通/黄金装扮合成器 | [0x0063.md](../../../protocol/game/client-to-server/0x0063.md) · [CMD-0x0063.md](../../../protocol/game/server-to-client/CMD-0x0063.md) |
 | `0x00C9` / `0x00CE` / `0x0379` / `0x037A` | C2S | 时装/装备钻孔与徽章镶嵌 | [0x00CE.md](../../../protocol/game/client-to-server/0x00CE.md) · [0x00C9.md](../../../protocol/game/client-to-server/0x00C9.md) · [0x037A.md](../../../protocol/game/client-to-server/0x037A.md) · [0x0379.md](../../../protocol/game/client-to-server/0x0379.md) |
-| `0x00EB` / `0x00F1` / `0x0455` | C2S | 玩家分解机进店与执行（`0x00F1`/`0x00EB`）、勇者装备分解机（`0x0455`） | [0x00F1.md](../../../protocol/game/client-to-server/0x00F1.md) · [0x00EB.md](../../../protocol/game/client-to-server/0x00EB.md) · [0x0455.md](../../../protocol/game/client-to-server/0x0455.md) |
+| `0x0258` / `0x00EB` | C2S | 玩家分解机进店 / 执行分解 | [0x0258.md](../../../protocol/game/client-to-server/0x0258.md) · [0x00EB.md](../../../protocol/game/client-to-server/0x00EB.md) |
 | `0x00ED` | C2S | 城镇瞬移消耗品 | [0x00ED.md](../../../protocol/game/client-to-server/0x00ED.md) |
-| `0x00F9` / `0x00FA` / `0x00FB` | C2S / S2C | 装备安全锁锁定、申请解锁与锁列表同步 | [0x00F9.md](../../../protocol/game/client-to-server/0x00F9.md) · [0x00FA.md](../../../protocol/game/client-to-server/0x00FA.md) · [NOTI-0x00FB.md](../../../protocol/game/server-to-client/NOTI-0x00FB.md) |
+| `0x010B` / `0x010C` / `0x010D` | C2S / 同号 CMD 回执 | 装备安全锁锁定、申请解锁、撤销解锁申请 | [0x010B](../../../protocol/game/client-to-server/0x010B.md) · [0x010C](../../../protocol/game/client-to-server/0x010C.md) · [0x010D](../../../protocol/game/client-to-server/0x010D.md) |
+| `NOTI-0x00FB` / `NOTI-0x00FC` | S2C | 装备安全锁状态列表 / 到期解锁通知 | [NOTI-0x00FB](../../../protocol/game/server-to-client/NOTI-0x00FB.md) · [NOTI-0x00FC](../../../protocol/game/server-to-client/NOTI-0x00FC.md) |
 | `0x0131`–`0x0134` / `0x0198` / `0x01AF` | C2S | 账号金库创建/升级/金币存取、个人仓库与主背包升级票 | [0x0131.md](../../../protocol/game/client-to-server/0x0131.md) · [0x0132.md](../../../protocol/game/client-to-server/0x0132.md) · [0x0133.md](../../../protocol/game/client-to-server/0x0133.md) · [0x0134.md](../../../protocol/game/client-to-server/0x0134.md) · [0x0198.md](../../../protocol/game/client-to-server/0x0198.md) · [0x01AF.md](../../../protocol/game/client-to-server/0x01AF.md) |
 | `0x0197` / `0x01B6` | C2S | 装备合成、魔法封印词条转换 | [0x0197.md](../../../protocol/game/client-to-server/0x0197.md) · [0x01B6.md](../../../protocol/game/client-to-server/0x01B6.md) |
 | `0x019C` / `0x019D` | C2S | 称号簿佩戴（镜像）与存入/取出 | [0x019C.md](../../../protocol/game/client-to-server/0x019C.md) · [0x019D.md](../../../protocol/game/client-to-server/0x019D.md) |
@@ -304,11 +305,10 @@ updated: 2026-12-25
 
 | 表名 | 写入归属 | 用途说明 |
 |---|---|---|
-| `items` | 本域独占（`SqliteItemDomainStore`） | 世界物品表：82B `item_core`、时装 6 列、宠物 8 列、`is_mirror` / `mirror_source_uid`。 |
+| `items` | 本域独占（`SqliteItemDomainStore`） | 世界物品表：82B `item_core`、时装 6 列、宠物 8 列、`is_mirror` / `mirror_source_uid`。装备安全锁随实例保存，解锁截止时间见 `equipment_unlock_at_utc_ticks`。 |
 | `item_slots` | 本域独占（`SqliteItemDomainStore`） | 槽位位置表：`(owner_scope, owner_id, list_type, slot_index)` 唯一键，保存 `kind`、`core_uid`、`count`。 |
 | `character_container_state` | 本域独占 | 角色容器容量参数（个人仓库、装扮栏、主背包扩容 `list_param16`）。 |
 | `account_cargo_state` | 本域独占 | 账号金库开放格数（`selection_key`）与金库金币（`value32`）。 |
-| `character_item_locks` | 本域独占 | 装备安全锁与解锁倒计时记录。 |
 | `character_consumable_cooldowns` / `character_timed_item_effects` | 本域独占 | 服务端持久化消耗品冷却与限时道具效果（旧 `character_item_cooldowns` 仅保留历史读取对照）。 |
 | `character_collectbox_state` | 本域独占 | 角色收集箱当前选中箱号（旧 `character_collectbox_slots` 仅作历史诊断保留，不作为新真源）。 |
 | `title_book_unlocks` | 本域独占 | 称号簿解锁记录（实体原件存于 `item_slots` 称号簿容器 19–23）。 |
@@ -327,7 +327,7 @@ updated: 2026-12-25
 2. **宠物穿戴与神器槽位偏移**：`Equipment/25`（穿戴宠物）与 `26..28`（宠物装备/神器）来自上游参考，仍待 A21 实机抓包最终裁决；历史错放 `Main` 的宠物装备不自动归位。
 3. **背包扩容负重联动**：主背包三阶段扩容已闭合格数与线参数（`0/8/16/24`），商品说明宣称的每阶段 `+10kg` 负重尚待实机核对客户端是否自算。
 4. **消耗品 CD 全量迁出**：无维护标签消耗品（含组 100 契约人偶等）按设计应完全退出服务端会话 CD，各入口需按重构方案逐步清理并做实机差分。
-5. **固定等级强化/增幅券与特殊蜜蜡**：普通强化/增幅（`0x0050`）已验收，固定等级券变体及“一口黄金蜜蜡”（`490000345`）仍为独立待补范围；部分新协议拒绝码的原生客户端提示文案待实机核名。
+5. **强化与增幅券**：已实现固定等级强化券、固定等级增幅券和按权重抽取等级的随机强化券。A21 实测范围见[装备养成专题](equipment-and-disjoint.md#3-强化增幅与保护券0x0050)。另有“一口黄金蜜蜡”（`490000345`）待补，部分拒绝码的原生提示待实机核名。
 6. **入场聚合演进说明**：早期调查 `eacd6d279731:Docs/CharacterEntryFacesInventory.md` 提及的 `SelectedSessionRuntimeDirectory` 已删除（#186），在线状态归 `IOnlineCharacterRuntimeDomainService`，入场库存经 `InventoryEntryAssembly` 实时读取投影，不再回写整份会话库存副本。
 
 ---

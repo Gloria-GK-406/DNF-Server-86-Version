@@ -16,18 +16,17 @@ protocols:
   - 0x00CC
   - 0x00CE
   - 0x00EB
-  - 0x00F1
-  - 0x00F9
-  - 0x00FA
-  - 0x00FB
+  - 0x010B
+  - 0x010C
+  - 0x010D
   - 0x0197
   - 0x019C
   - 0x019D
   - 0x01B6
   - 0x01C8
+  - 0x0258
   - 0x0379
   - 0x037A
-  - 0x0455
   - CMD-0x0050
   - CMD-0x0051
   - CMD-0x0063
@@ -36,7 +35,11 @@ protocols:
   - NOTI-0x000E
   - NOTI-0x00CD
   - NOTI-0x00FB
+  - NOTI-0x00FC
 code_roots:
+  - Server/src/Dfo.Server.Protocol/Game/EquipmentLocks
+  - Server/src/Dfo.Server.Application/Inventory/EquipmentUpgradeRuleService.Tickets.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfEquipmentReinforcementDefinitionSource.cs
   - Server/src/Dfo.Server.Abstractions/Inventory/EquipmentInstances.cs
   - Server/src/Dfo.Server.Abstractions/Inventory/AvatarInstances.cs
   - Server/src/Dfo.Server.Application/Inventory/EquipmentDisjointDomainService.cs
@@ -77,18 +80,19 @@ evidence:
   - eacd6d279731:Document/Verification/2026-09-20-portable-disjoint.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-disjoint-contextValue-client-investigation.md
   - E:/Project/DNF/Document/tasks/expert-jobs/DomainDesign.md
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # 装备穿戴、分解与养成操作
 
-本专题覆盖装备与装扮的穿戴/镜像规则、四模式分解、强化/增幅/锻造、品级调级与黄金蜜蜡再封装、钻孔与徽章镶嵌、四路径修理、装扮合成，以及与副职业（分解师/附魔师/炼金/控偶）的物品加工边界。
+本专题覆盖装备与装扮的穿戴/镜像规则、装备分解、强化/增幅/锻造、品级调级与黄金蜜蜡再封装、钻孔与徽章镶嵌、四路径修理、装扮合成，以及与副职业（分解师/附魔师/炼金/控偶）的物品加工边界。
 
 ## 触发入口与前置条件
 
 - **触发方式**：
   - 穿戴/卸下与称号簿：`CMD 0x0013`、`CMD 0x019C`（佩戴）、`CMD 0x019D`（存入/取出）。
-  - 分解：`CMD 0x001A`（NPC / 便携分解机）、`CMD 0x00F1` + `CMD 0x00EB`（玩家分解机进店与执行）、`CMD 0x0455`（勇者装备分解机）。
+  - 装备安全锁：`CMD 0x010B` 锁定、`0x010C` 申请解锁、`0x010D` 撤销申请。整理锁独立，见[仓库与整理](storage-and-sorting.md)。
+  - 分解：`CMD 0x001A`（NPC / 便携分解机）、`CMD 0x0258` 进玩家摊位后用 `CMD 0x00EB` 分解。
   - 强化与增幅：`CMD 0x0050`（`method=0` 强化、`method=1` 增幅）。
   - 调级与再封装：`CMD 0x0051`（先判蜜蜡再封装，非蜜蜡转基础品级调级）、`CMD 0x01C8`（魔法封印指定词条品级调整）、`CMD 0x01B6`（词条类型转换）。
   - 开孔与镶嵌：`CMD 0x037A`（装备开孔）、`CMD 0x0379`（装备镶嵌）、`CMD 0x00CE`（时装开孔）、`CMD 0x00C9`（时装镶嵌）。
@@ -109,16 +113,15 @@ updated: 2026-12-25
   - 镜像换镜像直接删旧建新（无需背包空位）；镜像卸下到任意有效背包格仅删除镜像（即使目标格非空也不交换）；显式从称号簿取出真实称号时同时删除指向该 `MirrorSourceUid` 的已穿戴镜像。
   - **UI 投影隔离**：按 `MirrorSourceUid` 在 `0x000E` 中用 `ItemId = -1` 隐藏对应书槽实体并在登录/查询排除，取消佩戴后恢复原件投影；不得把 UI 隐藏当作所有权删除。
 
-### 2. 装备分解四模式与 `DisjointProviderId`
+### 2. 装备分解入口与 `DisjointProviderId`
 
-客户端分解对话框（UI id `0x1AF`）按四种服务模式分流两条互不嵌套的协议路径：
+服务端已接入下列三种分解方式。勇者（编年）装备专用分解尚无处理器，见 [#55](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/55)。
 
 | 模式 | 协议 | 请求上下文语义 | 服务端核心规则 |
 |---|---|---|---|
-| **普通城镇 NPC** | `0x001A` | `offset 3 = -1`，`offset 5 = NPC index`（如德利拉 `1000` 等 16 个带 `[disjoint item]` 的 NPC） | 走 NPC 分解 CMD，按 PVF 分解表产晶体/灵魂等材料。 |
-| **便携分解机** | `0x001A` | `offset 3 = 工具主背包槽位`，`offset 5 = 0`（批量 UI 仍逐件发单件协议） | 走便携分解 CMD，服务端从工具槽读真实模板（`2600468/69/70/548`），不信客户端声明；`disjointer.exj` 给出 30/50/70/90 级上限；每件耗 1 个工具，同事务扣工具、删装备、写产物。 |
-| **玩家分解机商店** | `0x00F1` + `0x00EB` | 独立商店 tick（状态 `0xF`），`0x00EB` 传 `OwnerUserId + 槽位 + space` | 由 `Application/ExpertJobs/DisjointerOperations.cs` 结算，不经 `0x001A`；扣摊主分解机耐久、收手续费、双人资产同事务提交。 |
-| **勇者装备分解机** | `0x0455` | NPC `20064` + 活动 `2245` 门控分流 | 独立 `CHRONICLE_DISJOINT` 路径，费用与产物读 `chn_chronicle_disjoint.evt` 与 `disjointer.exj`。 |
+| **普通城镇 NPC** | `0x001A` | 无便携工具，`DisjointProviderId` 指定 NPC（如德利拉 `1000` 等 16 个带 `[disjoint item]` 的 NPC） | 走 NPC 分解 CMD，按 PVF 分解表产晶体/灵魂等材料。 |
+| **便携分解机** | `0x001A` | 指定主背包工具槽，`DisjointProviderId = 0`（批量 UI 仍逐件发单件协议） | 走便携分解 CMD，服务端从工具槽读真实模板（`2600468/69/70/548`），不信客户端声明；`disjointer.exj` 给出 30/50/70/90 级上限；每件耗 1 个工具，同事务扣工具、删装备、写产物。 |
+| **玩家分解机商店** | `0x0258` → `0x00EB` | 按摊主 UserId 进入同区摊位并绑定访客，使用时核对摊位与目标装备 | `ExpertStoreSlice` 处理进店，`DisjointerOperations` 结算分解、手续费、设备耐久和职业经验。自用免转账，详见[副职业专题](expert-jobs-and-crafting.md)。 |
 
 - **装备分解定义**（#90）：NPC、便携和玩家分解机共用装备根层的价格、最低等级、稀有度和品级。技能条件内的同名字段不参与计价，根层价格缺失、重复或作用域不闭合时拒绝。继续检查整份脚本的禁分解与交易删除标记。结算拒绝日志记录槽位、原因及错误码，已读取目标时附带物品 ID。
 - **便携分解通知顺序（已实机验收）**：`CMD 0x001A` 成功响应 → `NOTI 0x000E` 清空源装备槽 → `NOTI 0x000E` 以绝对最终数量刷新便携工具及全部产物槽。
@@ -133,7 +136,8 @@ updated: 2026-12-25
   - **保护券优先级**：超级增幅保护券 `10007841`（当前 8+ 失败退至 7）优先于普通增幅保护券 `10004511`（保毁归 0）；成功不扣券，强化保护券不参与增幅。
   - **字段与产物**：仅修改 `Attribute` 低 5 位升级等级，保留 UID、红字类型/初始基值（`AmplifyValue`）、附魔、品级与锻造；损毁时追加产物 `3244`（浓缩的纯洁之骸）。
   - **零晶体过滤**：`AccountMaterialNotifications` 统一过滤 0 余额，避免耗尽晶体时弹出“获得×0”。
-- **固定等级强化/增幅券边界**：PVF `[equipment reinforcement ticket]` / `[equipment amplify reinforcement ticket]` 声明固定目标等级覆盖（非 `+1`），需独立券规则服务结算，不得套用 NPC 报价或高等级损毁规则。
+- **等级券结算**（[规则实现](../../../Server/src/Dfo.Server.Application/Inventory/EquipmentUpgradeRuleService.Tickets.cs)）：材料槽命中适用券时，每次结算扣一张，不收金币、不触发普通升级的损毁与自动保护。固定强化券和增幅券成功时覆盖为声明等级，概率失败保留原等级。随机强化券按 `[enchant random]` 权重抽取一次并覆盖原等级，结果可能低于原等级。锻造和幸运券另有规则。
+- **验收范围**：[固定券回执](../../../protocol/game/server-to-client/CMD-0x0050.md)记录 A21 固定强化券 `7275`（背包和穿戴，+3 → +12）及固定增幅券 `10008100`（+3 → +11）成功样本。[祝福随机强化券](../../../protocol/game/client-to-server/0x0050.md)有服务端回归，A21 效果待验。其他模板和历史失败反馈见 [#41](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/41)。
 
 #### 纯净的黄金清除卷轴（[CMD 0x00CC](../../../protocol/game/client-to-server/0x00CC.md)）
 
@@ -192,7 +196,7 @@ updated: 2026-12-25
 ## 数据模型与持久化
 
 - `items`：保存装备 82B `item_core`（强化/增幅低 5 位 + 再封装次数高 3 位、品级种子、耐久、附魔、锻造、徽章孔位、魔封词条）、`is_mirror` / `mirror_source_uid`、时装 6 列（含 30B `jewel_socket`、染色、克隆外观、期限）。
-- `character_item_locks`：装备安全锁与解锁倒计时；锁定装备拒绝分解、再封装、调级、开孔、合成与券修理。
+- `items` 的 `item_core` 保存安全锁标记，`equipment_unlock_at_utc_ticks` 保存解锁截止时间。锁定装备拒绝分解、再封装、调级、开孔、合成与券修理。
 - `character_expert_job` / `character_expert_job_recipes`：副职业类型、累计经验、设备等级/耐久与已学配方。
 
 ---
@@ -200,7 +204,8 @@ updated: 2026-12-25
 ## 协议交互说明
 
 - 穿戴与镜像称号：[0x0013.md](../../../protocol/game/client-to-server/0x0013.md)、[0x019C.md](../../../protocol/game/client-to-server/0x019C.md)、[0x019D.md](../../../protocol/game/client-to-server/0x019D.md)，ACK 完成后经 `NOTI-0x0002`（subtype 1 穿戴 / subtype 0 外观）与 `NOTI-0x000E` 同步（`0x000D list 3` 不能承担 A21 穿戴更新）。
-- 分解：[0x001A.md](../../../protocol/game/client-to-server/0x001A.md)、[0x00EB.md](../../../protocol/game/client-to-server/0x00EB.md)、[0x00F1.md](../../../protocol/game/client-to-server/0x00F1.md)、[0x0455.md](../../../protocol/game/client-to-server/0x0455.md)、[flow-equipment-disjoint.md](../../../protocol/patterns/flow-equipment-disjoint.md)。
+- 安全锁：[锁定](../../../protocol/game/client-to-server/0x010B.md)、[申请解锁](../../../protocol/game/client-to-server/0x010C.md)、[撤销申请](../../../protocol/game/client-to-server/0x010D.md)；[锁列表](../../../protocol/game/server-to-client/NOTI-0x00FB.md)已有 A21 重登和取消交易恢复样本，[到期解锁](../../../protocol/game/server-to-client/NOTI-0x00FC.md)为服务端实现。
+- 分解：[NPC / 便携](../../../protocol/game/client-to-server/0x001A.md)、[分解流程](../../../protocol/patterns/flow-equipment-disjoint.md)。玩家分解机[进店](../../../protocol/game/client-to-server/0x0258.md)和[执行](../../../protocol/game/client-to-server/0x00EB.md)已接入，协议页仍标为待 A21 实测。
 - 强化/增幅与品级/蜜蜡：[0x0050.md](../../../protocol/game/client-to-server/0x0050.md) · [CMD-0x0050.md](../../../protocol/game/server-to-client/CMD-0x0050.md)；[0x0051.md](../../../protocol/game/client-to-server/0x0051.md) · [CMD-0x0051.md](../../../protocol/game/server-to-client/CMD-0x0051.md)；[0x01C8.md](../../../protocol/game/client-to-server/0x01C8.md) · [CMD-0x01C8.md](../../../protocol/game/server-to-client/CMD-0x01C8.md)。
 - 钻孔/镶嵌、修理与合成：[0x037A.md](../../../protocol/game/client-to-server/0x037A.md)、[0x0379.md](../../../protocol/game/client-to-server/0x0379.md)、[0x00CE.md](../../../protocol/game/client-to-server/0x00CE.md)、[0x00C9.md](../../../protocol/game/client-to-server/0x00C9.md)、[0x0017.md](../../../protocol/game/client-to-server/0x0017.md)、[0x0063.md](../../../protocol/game/client-to-server/0x0063.md) · [CMD-0x0063.md](../../../protocol/game/server-to-client/CMD-0x0063.md)。
 

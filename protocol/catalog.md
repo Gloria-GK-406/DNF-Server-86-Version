@@ -1161,11 +1161,10 @@ CurrentImplementation：`Game/Blacklist/` 切片。CMD 0x0076 按名拉黑，成
 
 2026-12-20 补测。[攻坚队输入框](game/client-to-server/0x0011.md) 实机确认普通发言 52 与指挥团发言 53（团长专用，客户端前缀 `/kk `）。两者共用 [NOTI 000C](game/server-to-client/NOTI-0x000C.md)，仅 53 追加团长横幅，实机已见。隔离服 TCP 验证跨队、团外隔离和权限。
 
-CurrentImplementation：CMD 0x0011 一个入口按 mode 分流——区域 3/45/46、队伍 2/9 回推 NOTI 0x000C（含发言者，
-因客户端发言后不本地显示，ClientStatic / Confirmed），私聊 1/7 给对方推 NOTI 0x0041，给发言者回显 NOTI 0x000C，频道喇叭 13 与服务器喇叭
-11/12/57 扣物品后用 NOTI 0x0076，公会 6 用 NOTI 0x0041 发送带发言者名的消息，1:1 会话 43 用 NOTI 0x016F 只投会话对方（见下段）；其余 mode（含本地窗口的
-33／37）回 `[0, 0x11]`，成功不回应答。布局均为 ClientStatic，0x0076 含义 High；已更正 0x0011 的 u32（喇叭槽位／
-会话 id）。无 WireCaptured、无 ClientVerified；reason 0x11 的显示、私聊发送方那一行、喇叭数量显示待实机。
+CurrentImplementation：[CMD 0x0011](game/client-to-server/0x0011.md) 按 mode 分流。区域 3/45/46、队伍 2/9、公开强化房 48 和攻坚队 52/53 推 NOTI 0x000C。
+私聊 1/7 给对方推 NOTI 0x0041，给发言者回显 NOTI 0x000C。频道喇叭 13 与服务器喇叭 11/12/57 扣物品后推 NOTI 0x0076。
+公会 6 推 NOTI 0x0041，1:1 会话 43 用 NOTI 0x016F 只投会话对方。其余 mode（含本地窗口 33/37）回 `[0, 0x11]`。
+公开强化房已观察到 A21 发出 48，服务端按房间 ID 校验，双端显示待复测。攻坚队实测范围见上文。
 
 1:1 对话窗口（CurrentImplementation，待实机）：CMD 0x01A3 按名开会话，没有 CMD 应答，结果是推给双方的 NOTI 0x016A，名单
 [对方, 自己]；客户端每条 0x016A 都新建窗口，所以已开会话不重发，目标不存在／离线／自己等情况一律不回帧。窗口内发言为
