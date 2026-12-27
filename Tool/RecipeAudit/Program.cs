@@ -9,6 +9,11 @@ if (args is ["--self-test"])
     Console.WriteLine("Dependency checks passed.");
     return;
 }
+if (args is ["--inspect" or "--fields" or "--event", ..])
+{
+    await InspectRecipes.RunAsync(args);
+    return;
+}
 if (args.Length != 1 || Environment.GetEnvironmentVariable("PVF_ARCHIVE_PATH") is not { Length: > 0 } path)
     throw new ArgumentException("Set PVF_ARCHIVE_PATH and pass a new output directory.");
 var output = Path.GetFullPath(args[0]);

@@ -11,11 +11,9 @@ namespace Dfo.Server.Application.Inventory;
 
 internal sealed class NpcProductionRuleService(INpcProductionContentSource content)
 {
-    // Mode 1 carries no NPC identifier. Limit this exception to the reviewed service list.
-    public static bool IsMenuRecipe(int id) => id is >= 5057 and <= 5085 or 5101 or 5102;
-
+    // The content source checks the NPC role, the actual unrestricted menu page and the drawing together.
     public ValueTask<NpcProductionDefinition?> FindAsync(int recipeId, CancellationToken ct) =>
-        IsMenuRecipe(recipeId) ? content.FindAsync(recipeId, ct) : ValueTask.FromResult<NpcProductionDefinition?>(null);
+        content.FindAsync(recipeId, ct);
 }
 
 internal sealed class NpcProductionDomainService(NpcProductionRuleService rules,
@@ -26,9 +24,8 @@ internal sealed class NpcProductionDomainService(NpcProductionRuleService rules,
     public async ValueTask<NpcProductionReceipt?> TryProduceAsync(SelectedSessionIdentity session, int recipeId,
         int quantity, DateTimeOffset now, IEffectFootprintRecorder footprint, CancellationToken ct)
     {
-        if (!NpcProductionRuleService.IsMenuRecipe(recipeId)) return null;
-        var recipe = await rules.FindAsync(recipeId, ct).ConfigureAwait(false)
-            ?? throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Missing NPC production declaration.");
+        var recipe = await rules.FindAsync(recipeId, ct).ConfigureAwait(false);
+        if (recipe is null) return null;
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
         if (!sessions.IsInWorld(session) || towns.Find(session.CharacterId)?.Session != session
             || admission.Conflict(ActivityAdmission.TownItemAction, session) is not null)

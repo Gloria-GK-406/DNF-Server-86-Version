@@ -24,6 +24,7 @@ public sealed class PvfRecipeContentSourceTests
     {
         var builder = new PvfArchiveBuilder();
         builder.AddScript("stackable", "stackable.lst").Int(9).Quoted("test.stk").Int(10).Quoted("material.stk").End();
+        builder.AddScript("stackable", "material.stk").Tag("[name]").Quoted("Material").End();
         var script = builder.AddScript("stackable", "test.stk").Tag("[stackable type]").Quoted("[recipe]").Int(1).Tag("[int data]");
         foreach (var number in data.Split(' ')) script.Int(int.Parse(number));
         script.Tag("[/int data]").End();
@@ -164,6 +165,7 @@ public sealed class PvfRecipeContentSourceTests
     {
         var builder = new PvfArchiveBuilder();
         builder.AddScript("stackable", "stackable.lst").Int(9).Quoted("test.stk").Int(10).Quoted("material.stk").End();
+        builder.AddScript("stackable", "material.stk").Tag("[name]").Quoted("Material").End();
         builder.AddScript("equipment", "equipment.lst").Int(20).Quoted("a.equ").End();
         builder.AddScript("equipment", "a.equ").Tag("[rarity]").Int(rarity).Tag("[equipment type]").Quoted(type).Int(1).End();
         builder.AddScript("stackable", "test.stk").Tag("[stackable type]").Quoted("[recipe]").Int(mode)
@@ -192,6 +194,7 @@ public sealed class PvfRecipeContentSourceTests
     {
         var builder = new PvfArchiveBuilder();
         builder.AddScript("stackable", "stackable.lst").Int(9).Quoted("test.stk").Int(10).Quoted("material.stk").End();
+        builder.AddScript("stackable", "material.stk").Tag("[name]").Quoted("Material").End();
         builder.AddScript("equipment", "equipment.lst").Int(20).Quoted("a.equ").Int(21).Quoted("b.equ").End();
         builder.AddScript("equipment", "a.equ").Tag("[rarity]").Int(2).Tag("[equipment type]").Quoted("[weapon]").Int(1).End();
         builder.AddScript("equipment", "b.equ").Tag("[rarity]").Int(2).Tag("[equipment type]").Quoted("[weapon]").Int(1).End();

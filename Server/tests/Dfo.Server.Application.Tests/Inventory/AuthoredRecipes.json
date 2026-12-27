@@ -1,0 +1,155 @@
+[
+  {
+    "id": 97468001,
+    "file": "amber_vial.stk",
+    "fields": [
+      ["[output item]", 3174, 4],
+      ["[/output item]"],
+      ["[minimum level]", 86],
+      ["[input item]", 3155, 7, 3153, 2, 1183, 5],
+      ["[/input item]"],
+      ["[stackable type]", "[recipe]", 1]
+    ],
+    "stock": [[3155, 7], [3153, 2], [1183, 5]],
+    "roll": 0,
+    "after": [[3174, 4]],
+    "rejected": false
+  },
+  {
+    "id": 97468002,
+    "file": "winter_salt.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 0],
+      ["[int data]", 3, 3174, 9, 3155, 3, 3154, 8, 1, 3153, 11, 0]
+    ],
+    "stock": [[3174, 9], [3155, 3], [3154, 8]],
+    "roll": 0,
+    "after": [[3153, 11]],
+    "rejected": false
+  },
+  {
+    "id": 97468003,
+    "file": "needle_thread.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 2],
+      ["[recipe mode]", "direct"],
+      ["[success rate]", 1],
+      ["[input item]", 1183, 13, 3174, 4],
+      ["[/input item]"],
+      ["[output item]", 3154, 3],
+      ["[/output item]"]
+    ],
+    "stock": [[1183, 13], [3174, 4]],
+    "roll": 99,
+    "after": [[3154, 3]],
+    "rejected": false
+  },
+  {
+    "id": 97468004,
+    "file": "first_snow.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 1],
+      ["[int data]", 1, 3154, 17, 1, 3155, 1, 0],
+      ["[recipe success ppm]", 1]
+    ],
+    "stock": [[3154, 17]],
+    "roll": 0,
+    "after": [[3155, 1]],
+    "rejected": false
+  },
+  {
+    "id": 97468005,
+    "file": "copper_coil.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 1],
+      ["[input item]", 3153, 5, 3174, 13],
+      ["[/input item]"],
+      ["[output item]", 1183, 7],
+      ["[/output item]"],
+      ["[success rate]", 10000]
+    ],
+    "stock": [[3153, 5], [3174, 13]],
+    "roll": 999999,
+    "after": [[1183, 7]],
+    "rejected": false
+  },
+  {
+    "id": 97468006,
+    "file": "violet_ink.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 1],
+      ["[input item]", 3153, 12, 3154, 6, 3155, 8],
+      ["[/input item]"],
+      ["[output item]", 3174, 5],
+      ["[/output item]"],
+      ["[recipe success ppm]", 431207],
+      ["[fail output]", 3153, 3, 3155, 2],
+      ["[/fail output]"]
+    ],
+    "stock": [[3153, 12], [3154, 6], [3155, 8]],
+    "roll": 431207,
+    "after": [[3153, 3], [3155, 2]],
+    "rejected": false
+  },
+  {
+    "id": 97468007,
+    "file": "broken_lens.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 1],
+      ["[success rate]", 0],
+      ["[int data]", 2, 1183, 4, 3155, 11, 1, 3154, 6, 0],
+      ["[fail output]", 1183, 1],
+      ["[/fail output]"]
+    ],
+    "stock": [[1183, 4], [3155, 11]],
+    "roll": 0,
+    "after": [[1183, 1]],
+    "rejected": false
+  },
+  {
+    "id": 97468008,
+    "file": "double_weave.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 1],
+      ["[input item]", 3154, 2, 3174, 3],
+      ["[/input item]"],
+      ["[output item]", 3155, 4],
+      ["[/output item]"],
+      ["[int data]", 2, 3154, 2, 3174, 3, 1, 3155, 4, 0]
+    ],
+    "stock": [[3154, 2], [3174, 3]],
+    "roll": 0,
+    "after": [[3154, 2], [3174, 3]],
+    "rejected": true
+  },
+  {
+    "id": 97468009,
+    "file": "split_odds.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 1],
+      ["[success rate]", 6700],
+      ["[recipe success ppm]", 670000],
+      ["[input item]", 3153, 8, 3155, 3],
+      ["[/input item]"],
+      ["[output item]", 1183, 2],
+      ["[/output item]"]
+    ],
+    "stock": [[3153, 8], [3155, 3]],
+    "roll": 0,
+    "after": [[3153, 8], [3155, 3]],
+    "rejected": true
+  },
+  {
+    "id": 97468010,
+    "file": "misplaced_mode.stk",
+    "fields": [
+      ["[stackable type]", "[recipe]", 0],
+      ["[recipe mode]", "direct"],
+      ["[int data]", 2, 1183, 7, 3154, 5, 1, 3174, 9, 0]
+    ],
+    "stock": [[1183, 7], [3154, 5]],
+    "roll": 0,
+    "after": [[1183, 7], [3154, 5]],
+    "rejected": true
+  }
+]

@@ -26,6 +26,9 @@ public sealed class RecipeEquipmentCreationTests
             useArchive: true);
         f.Sql($"UPDATE characters SET level=85,exp={f.ExperienceForLevel(85)} WHERE character_id=1");
         var plan = Assert.IsType<RecipePlan>(await f.Services.GetRequiredService<IRecipeContentSource>().GetAsync(drawing, default));
+        // This test checks the successful grant and reload. The giant sword requires weapon Lv4.
+        if (drawing == 2631000)
+            f.Sql("INSERT INTO character_item_making_progress(character_id,category,points) VALUES(1,0,60)");
         await f.Seed(101, drawing, 1);
         var slot = 140;
         foreach (var cost in plan.Required)

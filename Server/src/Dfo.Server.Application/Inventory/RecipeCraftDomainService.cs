@@ -15,34 +15,50 @@ internal sealed class RecipeCraftRuleService(IRecipeContentSource content, IEqui
 {
     public async ValueTask<RecipePlan> GetResultAsync(int drawingId, CancellationToken ct) =>
         await content.GetAsync(drawingId, ct).ConfigureAwait(false)
-        ?? throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Unsupported drawing.");
+        ?? throw Unsupported(content.ExplainRejection(drawingId) ?? "Unsupported drawing.");
 
-    /// <remarks>
-    /// The only probabilistic shape with evidence is the requiem drawing: exactly one equipment input, exactly one
-    /// equipment product, <c>[maintain ability] normal</c>, and a fail output that hands that same input back.
-    /// The drawing text promises the product is sealed and keeps reinforcement, amplification, forging and enchantment.
-    /// </remarks>
+    public async ValueTask<RecipePlan> GetByProductAsync(int productId, CancellationToken ct) =>
+        await content.GetByProductAsync(productId, ct).ConfigureAwait(false)
+        ?? throw Unsupported("Unknown material compound product.");
+
     public async ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken ct)
     {
         var chance = plan.Chance;
-        if (plan.EquipmentChange is null && chance is not { MaintainAbility: true }
-            || plan.EquipmentChange is not null && chance is not null)
-            throw Unsupported("Not an equipment upgrade recipe.");
-        var pieces = new List<RecipeAmount>();
+        var change = plan.EquipmentChange;
+        if (change is null && chance is null || chance is { MaintainAbility: false }
+            || plan.Produced is not [{ Count: 1 } product] || plan.ItemMaking is not null)
+            throw Unsupported("Expected an equipment conversion with one product.");
+
+        var pieces = new Dictionary<int, EquipmentDefinition>();
         foreach (var input in plan.Required)
-            if (await equipment.GetEquipmentAsync(input.ItemId, ct).ConfigureAwait(false) is not null) pieces.Add(input);
-        if (pieces is not [{ Count: 1 } source] || plan.Produced is not [{ Count: 1 } product])
-            throw Unsupported("An upgrade recipe needs one equipment input and one product.");
-        var from = await equipment.GetEquipmentAsync(source.ItemId, ct).ConfigureAwait(false);
-        var to = await equipment.GetEquipmentAsync(product.ItemId, ct).ConfigureAwait(false);
-        if (from is null || to is null || source.ItemId == product.ItemId)
-            throw Unsupported("Missing or identical equipment templates.");
-        if (plan.EquipmentChange is { } change)
-            return RecipeEquipmentConversion.Resolve(change, source.ItemId, from, product.ItemId, to);
-        if (chance is null || chance.FailOutputs.Where(x => x.ItemId == source.ItemId).ToArray() is not [{ Count: 1 }])
-            throw Unsupported("An upgrade recipe must hand its equipment back on failure.");
-        return new(source.ItemId, product.ItemId, to.AttachType == "sealing", to.MaxDurability, from.MaxDurability,
-            chance.SuccessPerTenThousand, chance.FailOutputs.Where(x => x.ItemId != source.ItemId).ToImmutableArray());
+        {
+            if (await equipment.GetEquipmentAsync(input.ItemId, ct).ConfigureAwait(false) is not { } definition) continue;
+            if (input.Count != 1 || !pieces.TryAdd(input.ItemId, definition))
+                throw Unsupported("Each equipment input must have a distinct template and quantity one.");
+        }
+
+        // CompoundItem carries no instance selector. Distinct template roles must be explicit.
+        var primary = change?.PrimaryItemId ?? (pieces.Count == 1 ? pieces.Keys.Single() : 0);
+        if (!pieces.Remove(primary, out var from) || primary == product.ItemId
+            || await equipment.GetEquipmentAsync(product.ItemId, ct).ConfigureAwait(false) is not { } to)
+            throw Unsupported("Missing or ambiguous equipment roles.");
+        if (pieces.Any(p => p.Value.IsGrowthEquipment || p.Value.AttachType is not ("trade" or "sealing")))
+            throw Unsupported("Unsupported secondary equipment template.");
+
+        var fail = chance?.FailOutputs ?? [];
+        var returned = fail.Where(x => x.ItemId == primary).ToArray();
+        // The original requiem shape uses an explicit return line; custom conversions keep
+        // the primary instance by definition. Neither may mint a copy on failure.
+        if ((change is null || returned.Length != 0) && returned is not [{ Count: 1 }])
+            throw Unsupported("Invalid equipment return on failure.");
+        var resolved = RecipeEquipmentConversion.Resolve(primary, from, product.ItemId, to);
+        return resolved with
+        {
+            SuccessPerTenThousand = chance?.SuccessPerTenThousand ?? 10000,
+            SuccessPerMillion = chance?.SuccessPerMillion,
+            FailGrants = fail.Where(x => x.ItemId != primary).ToImmutableArray(),
+            Sacrifices = pieces.Keys.Select(id => new RecipeAmount(id, 1)).ToImmutableArray()
+        };
     }
 
     /// <remarks>A21 refuses both locally before sending (compound pre-check); the server codes are 0x13 and 0xD9.</remarks>
@@ -57,6 +73,7 @@ internal sealed class RecipeCraftRuleService(IRecipeContentSource content, IEqui
 internal sealed class RecipeChanceRollSource : IRecipeChanceRollSource
 {
     public int Next() => Random.Shared.Next(10000);
+    public int NextMillion() => Random.Shared.Next(1_000_000);
 }
 
 internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService inventory,
@@ -87,8 +104,9 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var source = await inventory.SourceAsync(session, drawing, now, ct).ConfigureAwait(false);
         var useRule = await plans.SourceRuleAsync(source.ItemId, ct).ConfigureAwait(false);
         var plan = await rules.GetResultAsync(source.ItemId, ct).ConfigureAwait(false);
-        if (plan.SingleAttempt && quantity != 1)
-            throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Equipment drawings craft one piece at a time.");
+        Validate(plan);
+        if ((plan.SingleAttempt || plan.Chance is not null) && quantity != 1)
+            throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "This drawing requires a single attempt.");
         if (plan.DisjointerLevel > 0)
         {
             var job = await jobs.ReadAsync(session.CharacterId, ct).ConfigureAwait(false);
@@ -99,7 +117,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         }
         if (!plan.MaterialsOnly && useRule.IsConsumedOnUse && source.Count < quantity)
             throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "Insufficient drawing count.");
-        if (plan.Chance is not null || plan.EquipmentChange is not null)
+        if (plan.EquipmentChange is not null || plan.Chance is { MaintainAbility: true })
             return await UpgradeAsync(session, drawing, source, useRule, plan, quantity, now, footprint, ct).ConfigureAwait(false);
         return await CraftStackablesAsync(session, plan, quantity, now, footprint, new(drawing, source), useRule, ct)
             .ConfigureAwait(false);
@@ -111,20 +129,51 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
         if (quantity is < 1 or > 1000)
             throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Invalid material craft quantity.");
-        var plan = await rules.GetResultAsync(productId, ct).ConfigureAwait(false);
+        var plan = await rules.GetByProductAsync(productId, ct).ConfigureAwait(false);
+        Validate(plan);
         if (!plan.MaterialsOnly || plan.Produced is not [{ ItemId: var result }] || result != productId)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "No materials-only recipe for this product.");
         return await CraftStackablesAsync(session, plan, quantity, now, footprint, null, null, ct).ConfigureAwait(false);
     }
 
-    private async ValueTask<RecipeCraftReceipt> CraftStackablesAsync(SelectedSessionIdentity session, RecipePlan plan, int quantity,
-        DateTimeOffset now, IEffectFootprintRecorder footprint, OpeningHeldItem? drawing, ItemUseRule? useRule, CancellationToken ct)
+    private static void Validate(RecipePlan plan)
     {
         if (plan.Required.IsDefaultOrEmpty || plan.Produced.IsDefaultOrEmpty
             || plan.Required.Length > 64 || plan.Produced.Length > 64
             || plan.Required.Concat(plan.Produced).Any(x => x.ItemId <= 0 || x.Count <= 0)
-            || drawing is not null && drawing.Item.Snapshot.EquipmentLockId != 0)
-            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid or locked recipe.");
+            || plan.MaterialsOnly && (plan.Produced.Length != 1 || plan.EquipmentChange is not null
+                || plan.Chance is not null || plan.ItemMaking is not null || plan.DisjointerLevel != 0)
+            || plan.Broadcast && plan.Produced.Length != 1)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe composition.");
+        if (plan.Chance is { } chance && (chance.SuccessPerTenThousand is < 0 or > 10000
+            || chance.SuccessPerMillion is < 0 or > 1_000_000 || chance.FailOutputs.IsDefault
+            || chance.FailOutputs.Length > 64 || chance.FailOutputs.Any(x => x.ItemId <= 0 || x.Count <= 0)))
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe probability or failure output.");
+    }
+
+    private int DrawMillion()
+    {
+        var result = rolls.NextMillion();
+        if (result is < 0 or >= 1_000_000)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid recipe draw.");
+        return result;
+    }
+
+    private async ValueTask<ImmutableArray<OpeningPreparedGrant>> FailureGrantsAsync(
+        ImmutableArray<RecipeAmount> amounts, DateTimeOffset now, CancellationToken ct)
+    {
+        if (amounts.IsDefaultOrEmpty) return [];
+        var grants = await rewards.PrepareAsync(amounts.Select(x => new OpeningReward(x.ItemId, x.Count)).ToArray(), now, ct)
+            .ConfigureAwait(false);
+        if (grants.Any(g => g.Item.PremiumType != 0 || g.Item.Placement.WorldClass != ItemWorldClass.Interchangeable
+            || g.Item.Placement.Destination.Space == BusinessInventorySpace.VirtualResource))
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "A failure may only grant ordinary stackables.");
+        return grants;
+    }
+
+    private async ValueTask<List<OpeningHeldItem>> GatherAsync(SelectedSessionIdentity session, OpeningHeldItem? drawing,
+        bool materialsOnly, CancellationToken ct)
+    {
         // Prefer the selected drawing; otherwise consuming another pile could leave the selected drawing untouched.
         var standing = new List<OpeningHeldItem>();
         if (drawing is not null) standing.Add(drawing);
@@ -132,16 +181,26 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             BusinessInventorySpace.Material, BusinessInventorySpace.Quest, BusinessInventorySpace.ExpertMaterial,
             BusinessInventorySpace.SharedMaterial })
         {
-            if (space == BusinessInventorySpace.Quest && plan.MaterialsOnly) continue;
+            if (space == BusinessInventorySpace.Quest && materialsOnly) continue;
             var bag = bags.GetStore(session.CharacterId, BusinessInventoryOwnership.StoreOf(space)).FindContainer(space);
             if (bag is null) continue;
             standing.AddRange((await bag.GetAllAsync(ct).ConfigureAwait(false))
                 .Where(x => new BusinessSlot(space, x.SlotIndex) != drawing?.Slot)
                 .Select(x => new OpeningHeldItem(new BusinessSlot(space, x.SlotIndex), x)));
         }
+        return standing;
+    }
+
+    private async ValueTask<RecipeCraftReceipt> CraftStackablesAsync(SelectedSessionIdentity session, RecipePlan plan, int quantity,
+        DateTimeOffset now, IEffectFootprintRecorder footprint, OpeningHeldItem? drawing, ItemUseRule? useRule, CancellationToken ct)
+    {
+        if (drawing is not null && drawing.Item.Snapshot.EquipmentLockId != 0)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid or locked recipe.");
+        var standing = await GatherAsync(session, drawing, plan.MaterialsOnly, ct).ConfigureAwait(false);
         var costs = plan.MaterialsOnly
             ? plans.MaterialCosts(plan.Required, quantity, standing, now)
             : plans.RecipeCosts(plan, drawing!.Item.ItemId, useRule!, quantity, standing, now);
+        var fullCosts = costs;
         var outputs = plan.Produced.GroupBy(x => x.ItemId)
             .Select(g => new OpeningReward(g.Key, checked((int)(g.Sum(x => (long)x.Count) * quantity)))).ToArray();
         ItemMakingDecision? decision = null;
@@ -157,9 +216,7 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             {
                 // Require every material up front. Settle the rebate as a net debit in the same slots,
                 // so no second grant, free bag slot or change of ownership is needed.
-                var net = plan.Required.GroupBy(x => x.ItemId)
-                    .Select(g => new RecipeAmount(g.Key, g.Sum(x => x.Count)))
-                    .Select(decision.Bonus.NetCost).ToImmutableArray();
+                var net = decision.Bonus.NetCosts(plan.Required);
                 saved = checked((int)(plan.Required.Sum(x => (long)x.Count) - net.Sum(x => (long)x.Count)));
                 if (saved > 0)
                     costs = plans.RecipeCosts(plan with { Required = net }, drawing.Item.ItemId, useRule, 1, standing, now);
@@ -178,23 +235,39 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
             || g.Item.Placement.WorldClass is ItemWorldClass.Avatar or ItemWorldClass.Creature
             || g.Item.Placement.Destination.Space == BusinessInventorySpace.VirtualResource))
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Unsupported crafting output family.");
+        if (plan.Chance is { } chance)
+        {
+            var failure = await FailureGrantsAsync(chance.FailOutputs, now, ct).ConfigureAwait(false);
+            if (DrawMillion() >= chance.ThresholdPerMillion)
+            {
+                var failedEffects = plans.Build(drawing!.Item.ItemId, useRule!, fullCosts.Items, failure, [], now);
+                var failed = await inventory.ApplyAsync(session, failedEffects, now, footprint, ct).ConfigureAwait(false);
+                return Receipt(failed.Inventory, fullCosts.Items);
+            }
+        }
         var effects = plan.MaterialsOnly
             ? plans.MaterialCraftEffects(costs, grants.Single()).ToArray()
-            : plans.Build(drawing!.Item.ItemId, useRule!, costs.Items, grants, [], now)
-                .Select(x => x is GrantPreparedItemEffect g ? g with { DeliveryMode = ItemDeliveryMode.InventoryOnly } : x).ToArray();
+            : plans.Build(drawing!.Item.ItemId, useRule!, costs.Items, grants, [], now).ToArray();
         var applied = await inventory.ApplyAsync(session, effects, now, footprint, ct).ConfigureAwait(false);
-        var receipt = applied.Inventory;
-        if (costs.Items.Length > byte.MaxValue || receipt.Rewards.Length > byte.MaxValue)
-            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Crafting receipt exceeds the wire limit.");
+        var receipt = Receipt(applied.Inventory, costs.Items);
+        if (plan.Broadcast)
+        {
+            var product = plan.Produced.Single().ItemId;
+            var level = applied.Inventory.Rewards.First(x => x.ItemId == product).Snapshot?.ReinforcementLevel ?? 0;
+            await events.EnqueueAsync(new RecipeCraftAnnounced(session.CharacterId, product, level), ct).ConfigureAwait(false);
+        }
         if (decision is not null)
             await making.ApplyAsync(session.CharacterId, decision, ct).ConfigureAwait(false);
-        return new(receipt, costs.Items) { ItemMaking = decision?.Change, MaterialsSaved = saved };
+        return receipt with { ItemMaking = decision?.Change, MaterialsSaved = saved };
     }
 
-    /// <summary>
-    /// One equipment conversion. Only the requiem family rolls for success and has failure grants.
-    /// The input piece is transformed in place, outside the stackable cost and reward lists.
-    /// </summary>
+    private static RecipeCraftReceipt Receipt(OpeningInventoryReceipt inventory, ImmutableArray<OpeningSlotConsumption> consumed)
+    {
+        if (consumed.Length > byte.MaxValue || inventory.Rewards.Length > byte.MaxValue)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Crafting receipt exceeds the wire limit.");
+        return new(inventory, consumed);
+    }
+
     private async ValueTask<RecipeCraftReceipt> UpgradeAsync(SelectedSessionIdentity session, BusinessSlot drawing,
         ItemReference source, ItemUseRule useRule, RecipePlan plan, int quantity, DateTimeOffset now,
         IEffectFootprintRecorder footprint, CancellationToken ct)
@@ -206,51 +279,65 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         var upgrade = await rules.EquipmentUpgradeAsync(plan, ct).ConfigureAwait(false);
         var bag = bags.GetStore(session.CharacterId, BusinessInventoryStoreKind.Item).FindContainer(BusinessInventorySpace.CarriedEquipment)
             ?? throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "No equipment bag.");
-        // The client refuses locally when the bag holds more than one candidate; the server does not guess either.
-        var candidates = (await bag.GetAllAsync(ct).ConfigureAwait(false)).Where(x => x.ItemId == upgrade.SourceItemId && !x.IsPile).ToArray();
-        if (candidates.Length == 0) throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "The equipment input is not in the equipment bag.");
-        if (candidates.Length > 1) throw new OpeningRejectedException(OpeningRejection.InvalidChoice, "Several pieces match the equipment input.");
-        var pieceSlot = new BusinessSlot(BusinessInventorySpace.CarriedEquipment, candidates[0].SlotIndex);
+        var carried = await bag.GetAllAsync(ct).ConfigureAwait(false);
+        ItemReference Unique(int template)
+        {
+            // A21 sends only the drawing slot. Do not arbitrarily consume one of two identical blades.
+            var candidates = carried.Where(x => x.ItemId == template && !x.IsPile).ToArray();
+            if (candidates.Length == 0) throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "Equipment input missing.");
+            if (candidates.Length > 1) throw new OpeningRejectedException(OpeningRejection.InvalidChoice, "Ambiguous equipment input.");
+            var item = candidates[0];
+            var state = item.Snapshot;
+            if (state.IsMirror || state.EquipmentLockId != 0 || state.SortLockFlag != 0
+                || state.EquipmentUnlockAt is not null || state.Lifetime.IsExpired(now))
+                throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Equipment input locked or expired.");
+            return item;
+        }
+
+        var primary = Unique(upgrade.SourceItemId);
+        var pieceSlot = new BusinessSlot(BusinessInventorySpace.CarriedEquipment, primary.SlotIndex);
         var instance = await equipments.Of(session.CharacterId).FindAtAsync(pieceSlot, ct).ConfigureAwait(false)
             ?? throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "The equipment input is gone.");
         var piece = await instance.ReadAsync(ct).ConfigureAwait(false);
-        if (piece.Snapshot.IsMirror || piece.Snapshot.EquipmentLockId != 0 || piece.Snapshot.SortLockFlag != 0
-            || piece.Snapshot.Lifetime.IsExpired(now))
-            throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "The equipment input is locked or expired.");
         var admission = rules.AdmitUpgradeInput(upgrade, piece.Snapshot);
         if (admission != OpeningRejection.None)
             throw new OpeningRejectedException(admission, "The equipment input is not admitted.");
+        if (plan.EquipmentChange is { } conversionRule)
+            RecipeEquipmentConversion.Validate(conversionRule, upgrade, piece.Snapshot);
 
-        var standing = new List<OpeningHeldItem> { new(drawing, source) };
-        foreach (var space in new[] { BusinessInventorySpace.QuickSlot, BusinessInventorySpace.Consumable,
-            BusinessInventorySpace.Material, BusinessInventorySpace.Quest, BusinessInventorySpace.ExpertMaterial,
-            BusinessInventorySpace.SharedMaterial })
+        var secondary = upgrade.Sacrifices.Select(x => Unique(x.ItemId)).ToArray();
+        foreach (var other in secondary)
         {
-            var container = bags.GetStore(session.CharacterId, BusinessInventoryOwnership.StoreOf(space)).FindContainer(space);
-            if (container is null) continue;
-            standing.AddRange((await container.GetAllAsync(ct).ConfigureAwait(false))
-                .Where(x => new BusinessSlot(space, x.SlotIndex) != drawing)
-                .Select(x => new OpeningHeldItem(new BusinessSlot(space, x.SlotIndex), x)));
+            if (EquipmentAmplification.IsUnpurified(other.Snapshot))
+                throw new OpeningRejectedException(OpeningRejection.EquipmentUnpurified, "Unpurified secondary equipment.");
+            RecipeEquipmentConversion.ValidateState(other.Snapshot);
         }
-        var others = plan with { Required = plan.Required.Where(x => x.ItemId != upgrade.SourceItemId).ToImmutableArray() };
+        var standing = await GatherAsync(session, new(drawing, source), false, ct).ConfigureAwait(false);
+        var equipmentIds = secondary.Select(x => x.ItemId).Append(upgrade.SourceItemId).ToHashSet();
+        var others = plan with { Required = plan.Required.Where(x => !equipmentIds.Contains(x.ItemId)).ToImmutableArray() };
         var costs = plans.RecipeCosts(others, source.ItemId, useRule, 1, standing, now);
-        // A deterministic transformation can advance the same craft as a new piece. Its
-        // reinforcement comes exclusively from the input and the conversion's own table.
         var growth = plan.EquipmentChange is { MakingCategory: { } category } conversion
             ? await making.PrepareAsync(session.CharacterId, new(category, conversion.MakingLevel), ct, conversion: true).ConfigureAwait(false)
             : null;
-        var succeeded = plan.Chance is null || rolls.Next() < upgrade.SuccessPerTenThousand;
-        var convert = plan.EquipmentChange is { } change
-            ? RecipeEquipmentConversion.Prepare(change, upgrade, piece.Snapshot, change.Tables is null ? 0 : rolls.Next())
+        var failure = await FailureGrantsAsync(upgrade.FailGrants, now, ct).ConfigureAwait(false);
+        var succeeded = plan.Chance is null || DrawMillion() < upgrade.ThresholdPerMillion;
+        var convert = succeeded && plan.EquipmentChange is { } change
+            ? RecipeEquipmentConversion.Prepare(change, upgrade, piece.Snapshot, change.Tables is null ? 0 : DrawMillion())
             : null;
-        var grants = succeeded || upgrade.FailGrants.IsDefaultOrEmpty ? ImmutableArray<OpeningPreparedGrant>.Empty
-            : await rewards.PrepareAsync(upgrade.FailGrants.Select(x => new OpeningReward(x.ItemId, x.Count)).ToArray(), now, ct).ConfigureAwait(false);
-        var effects = plans.Build(source.ItemId, useRule, costs.Items, grants, [], now)
-            .Select(x => x is GrantPreparedItemEffect g ? g with { DeliveryMode = ItemDeliveryMode.InventoryOnly } : x).ToArray();
+
+        // Only the principal is protected. Each additional instance participates in the
+        // same preflight, lifecycle and rollback as the other attempt costs.
+        var effects = plans.Build(source.ItemId, useRule, costs.Items, succeeded ? [] : failure, [], now)
+            .InsertRange(0, secondary.Select(x => (DomainEffect)new DestroyEquipmentEffect(new(x, x.ItemId))));
         var applied = (await inventory.ApplyAsync(session, effects, now, footprint, ct).ConfigureAwait(false)).Inventory;
-        if (costs.Items.Length > byte.MaxValue || applied.Rewards.Length > byte.MaxValue)
-            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Crafting receipt exceeds the wire limit.");
-        if (!succeeded) return new(applied, costs.Items);
+        var consumed = costs.Items;
+        foreach (var other in secondary)
+        {
+            var slot = new BusinessSlot(BusinessInventorySpace.CarriedEquipment, other.SlotIndex);
+            consumed = consumed.Add(new(slot, other.ItemId, 1));
+            applied = applied with { Cleared = applied.Cleared.Add(slot) };
+        }
+        if (!succeeded) return Receipt(applied, consumed);
 
         // Only the probabilistic requiem drawing explicitly promises a newly sealed product.
         var after = (await instance.TransformAsync(upgrade.OutputItemId, convert ?? (transformed => transformed with
@@ -264,11 +351,11 @@ internal sealed class RecipeCraftDomainService(IOpeningInventoryDomainService in
         if (plan.Broadcast)
             await events.EnqueueAsync(new RecipeCraftAnnounced(session.CharacterId, after.ItemId, after.ReinforcementLevel), ct)
                 .ConfigureAwait(false);
-        return new(applied with
+        return Receipt(applied with
         {
             Updates = applied.Updates.Add(new(pieceSlot, piece.ItemUid, after)),
             Rewards = applied.Rewards.Add(display),
             Replaced = applied.Replaced.Add(pieceSlot),
-        }, costs.Items) { Upgraded = pieceSlot, ItemMaking = growth?.Change };
+        }, consumed) with { Upgraded = pieceSlot, ItemMaking = growth?.Change };
     }
 }

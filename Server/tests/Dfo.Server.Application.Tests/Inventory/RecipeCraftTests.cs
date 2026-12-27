@@ -38,6 +38,29 @@ public sealed class RecipeCraftTests
         Assert.Equal(3, f.Count(2749502));
     }
 
+    [SkippableFact]
+    public async Task Type_zero_deterministic_titles_keep_their_batch_contract()
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH is not available.");
+        using var f = new ShopFixture(s => s.AddSingleton<IItemPlacementDefinitionSource, PvfItemPlacementDefinitionSource>(),
+            useArchive: true);
+        f.SetLevel(86);
+        var recipes = f.Services.GetRequiredService<IRecipeContentSource>();
+        var placements = f.Services.GetRequiredService<IItemPlacementDefinitionSource>();
+        for (var id = 1242; id <= 1246; id++)
+            Assert.False(Assert.IsType<RecipePlan>(await recipes.GetAsync(id, default)).SingleAttempt);
+        await f.Seed(101, 1242, 2);
+        var index = 0;
+        foreach (var (id, count) in new[] { (2610027, 30), (2610025, 30), (2610024, 60) })
+        {
+            var placement = Assert.IsType<ItemPlacement>(await placements.GetAsync(id, default));
+            await f.Seed(A21InventoryLayout.ToGameSlot(new(placement.Destination.Space, index++)).Index, id, count, placement.ItemKind);
+        }
+        await Craft(f, 2);
+        Assert.Equal(0, f.Count(1242));
+        Assert.Equal(2, f.Count(26343));
+    }
+
     [Fact]
     public async Task Profession_and_single_attempt_checks_precede_material_consumption()
     {

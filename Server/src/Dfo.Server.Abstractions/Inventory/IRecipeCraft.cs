@@ -32,11 +32,20 @@ public sealed record RecipePlan(ImmutableArray<RecipeAmount> Required, Immutable
 /// <param name="SuccessPerTenThousand"><c>[success rate]</c>, read as parts per ten thousand (user decision 2026-11-07).</param>
 /// <param name="FailOutputs"><c>[fail output]</c>: what a failed attempt yields instead of the products.</param>
 /// <param name="MaintainAbility"><c>[maintain ability] normal</c>: an equipment input passes its upgrades to the product.</param>
-public sealed record RecipeChance(int SuccessPerTenThousand, ImmutableArray<RecipeAmount> FailOutputs, bool MaintainAbility);
+public sealed record RecipeChance(int SuccessPerTenThousand, ImmutableArray<RecipeAmount> FailOutputs, bool MaintainAbility)
+{
+    /// <summary>A named recipe may use millionths. Native success rate uses ten-thousandths.</summary>
+    public int? SuccessPerMillion { get; init; }
+    public int ThresholdPerMillion => SuccessPerMillion ?? checked(SuccessPerTenThousand * 100);
+}
 
-/// <summary>Deterministic equipment conversion. Null tables mean [maintain ability] normal.</summary>
+/// <summary>Equipment conversion applied on success. Null tables mean [maintain ability] normal.</summary>
 public sealed record RecipeEquipmentChange(RecipeAdjustmentTables? Tables, bool RemovesForging,
-    string? MakingCategory, int MakingLevel);
+    string? MakingCategory, int MakingLevel)
+{
+    public bool RemovesEnchanting { get; init; }
+    public int? PrimaryItemId { get; init; }
+}
 
 /// <summary>32 rows indexed by the original upgrade level, each with 32 output weights per million.</summary>
 public sealed record RecipeAdjustmentTables(bool Second, ImmutableArray<int> Reinforcement, ImmutableArray<int> Amplification);
@@ -44,21 +53,31 @@ public sealed record RecipeAdjustmentTables(bool Second, ImmutableArray<int> Rei
 /// <summary>One equipment input changes template in place on success and stays untouched on failure.</summary>
 /// <param name="FailGrants">The fail outputs other than the returned piece.</param>
 public sealed record RecipeEquipmentUpgrade(int SourceItemId, int OutputItemId, bool OutputSealed, ushort? OutputMaxDurability,
-    ushort? SourceMaxDurability, int SuccessPerTenThousand, ImmutableArray<RecipeAmount> FailGrants);
+    ushort? SourceMaxDurability, int SuccessPerTenThousand, ImmutableArray<RecipeAmount> FailGrants)
+{
+    public ImmutableArray<RecipeAmount> Sacrifices { get; init; } = [];
+    /// <summary>A named recipe may use millionths. Native success rate uses ten-thousandths.</summary>
+    public int? SuccessPerMillion { get; init; }
+    public int ThresholdPerMillion => SuccessPerMillion ?? checked(SuccessPerTenThousand * 100);
+}
 
 /// <summary>Draws a value in 0..9999 for one probabilistic recipe attempt.</summary>
 public interface IRecipeChanceRollSource
 {
     int Next();
+    int NextMillion() => checked(Next() * 100);
 }
 public interface IRecipeContentSource
 {
     ValueTask<RecipePlan?> GetAsync(int drawingId, CancellationToken cancellationToken);
+    string? ExplainRejection(int drawingId) => null;
+    ValueTask<RecipePlan?> GetByProductAsync(int productId, CancellationToken ct) => GetAsync(productId, ct);
 }
 /// <summary>Only returns the drawing's requirements and outputs; never reads or writes a player's assets.</summary>
 public interface IRecipeCraftRuleService
 {
     ValueTask<RecipePlan> GetResultAsync(int drawingId, CancellationToken cancellationToken);
+    ValueTask<RecipePlan> GetByProductAsync(int productId, CancellationToken ct) => GetResultAsync(productId, ct);
     /// <summary>Resolves the unique equipment pair and checks the template constraints of this upgrade.</summary>
     ValueTask<RecipeEquipmentUpgrade> EquipmentUpgradeAsync(RecipePlan plan, CancellationToken cancellationToken);
     /// <summary>Whether this piece may be the equipment input; <see cref="OpeningRejection.None"/> when it may.</summary>

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Characters;
@@ -18,6 +19,10 @@ internal readonly record struct CraftMasteryBonus(int SavedPercent, int ExtraRar
         3 => new(15, 400, 65),
         _ => new(20, 500, 80)
     };
+
+    public ImmutableArray<RecipeAmount> NetCosts(IEnumerable<RecipeAmount> costs) =>
+        costs.GroupBy(x => x.ItemId).Select(g => new RecipeAmount(g.Key, g.Sum(x => x.Count)))
+            .Select(NetCost).ToImmutableArray();
 
     // Only clear cubes, cloth/leather, hardeners, whetstones, lower elemental crystals and clear stones.
     public RecipeAmount NetCost(RecipeAmount cost) =>
