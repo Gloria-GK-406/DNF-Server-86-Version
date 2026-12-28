@@ -23,6 +23,8 @@ internal abstract record DirectQuestTarget
     internal sealed record Single(int QuestId) : DirectQuestTarget;
     internal sealed record Chain(int TerminalId) : DirectQuestTarget;
     internal sealed record AcceptedEpic(ushort QuestId, StackableActionDefinition Ticket) : DirectQuestTarget;
+    /// <summary>Clears one main quest the character has outgrown; pays nothing and costs nothing.</summary>
+    internal sealed record OutgrownEpic(int QuestId) : DirectQuestTarget;
     internal sealed record Grade(int ItemId) : DirectQuestTarget;
     internal sealed record Listed(int ItemId) : DirectQuestTarget;
     internal sealed record Titles(bool ExcludeSpecialDungeons) : DirectQuestTarget;
@@ -40,7 +42,7 @@ internal sealed class DirectQuestCompletionDomainService(
     ICharacterSkillStateDomainService skillState, ICharacterSkillRuleService skills, ICharacterStatRuleService stats,
     IExpertJobQueryDomainService expertJobs,
     IExperienceRuleService experience, GameplayBenefitsQuery<QuestExperienceBenefitContext> experienceBenefits,
-    IOpeningInventoryDomainService inventory)
+    IOpeningInventoryDomainService inventory, ICharacterContainerDomainService containers)
 {
     public async ValueTask<DirectQuestResult> CompleteDirectlyAsync(SelectedSessionIdentity session,
         DirectQuestTarget target, DateTimeOffset now, IEffectFootprintRecorder footprint, CancellationToken ct,
@@ -60,6 +62,7 @@ internal sealed class DirectQuestCompletionDomainService(
         IReadOnlyList<int> selected;
         byte? grow = null;
         QuestDefinition? epic = null;
+        ImmutableArray<DomainEffect> reclaimed = [];
         switch (target)
         {
             case DirectQuestTarget.Single or DirectQuestTarget.Chain:
@@ -69,6 +72,15 @@ internal sealed class DirectQuestCompletionDomainService(
                 break;
             case DirectQuestTarget.AcceptedEpic(var quest, var ticket):
                 epic = await direct.AcceptedEpicAsync(state, before, level, quest, ticket, ct).ConfigureAwait(false);
+                selected = [quest];
+                break;
+            case DirectQuestTarget.OutgrownEpic(var quest):
+                var outgrown = await direct.OutgrownEpicAsync(state, before, level,
+                    await questFacts.SubjectAsync(session.AccountId, id, ct).ConfigureAwait(false), quest, ct).ConfigureAwait(false);
+                var bag = containers.FindContainer(id, InventoryContainerType.Main)
+                    ?? throw new OpeningRejectedException(OpeningRejection.NoSession, "Main inventory unavailable.");
+                reclaimed = await direct.ReclaimItemsAsync(outgrown, state,
+                    await bag.GetAllAsync(ct).ConfigureAwait(false), now, ct).ConfigureAwait(false);
                 selected = [quest];
                 break;
             case DirectQuestTarget.Grade grade:
@@ -94,6 +106,7 @@ internal sealed class DirectQuestCompletionDomainService(
         var plan = await clearance.BuildAsync(state, selected, ct).ConfigureAwait(false);
         var effects = plan.Effects.ToBuilder();
         if (!costs.IsDefaultOrEmpty) effects.InsertRange(0, costs);
+        effects.AddRange(reclaimed);
         if (grow is { } profession)
         {
             var job = await expertJobs.ReadAsync(id, ct).ConfigureAwait(false);

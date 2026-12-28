@@ -165,7 +165,7 @@ public sealed class QuestClearCouponCodecTests
     [Fact]
     public void Committed_quest_log_projects_carried_progress_before_full_flags_in_slot_order()
     {
-        var messages = QuestClearCouponProjection.FromLog(
+        var messages = QuestSynchronizationFrames.FromLog(
             [new ClearedQuest(1016, 1), new ClearedQuest(1776, 2)],
             [new CarriedQuest(3, 2000, 12), new CarriedQuest(1, 101, 5)]);
         Assert.Equal([new AcceptedQuestProgressState(101, 5),
@@ -181,7 +181,7 @@ public sealed class QuestClearCouponCodecTests
     [Fact]
     public void Committed_empty_quest_log_projects_vacant_slot_before_cleared_flags()
     {
-        var messages = QuestClearCouponProjection.FromLog(
+        var messages = QuestSynchronizationFrames.FromLog(
             [new ClearedQuest(1856, 1)],
             []);
         var accepted = Assert.IsType<AcceptedQuestProgressMessage>(messages[0]);

@@ -213,6 +213,7 @@ using Dfo.Server.Protocol.Game.QuestAcceptance;
 using Dfo.Server.Protocol.Game.QuestGiveUp;
 using Dfo.Server.Protocol.Game.QuestCompletion;
 using Dfo.Server.Protocol.Game.QuestProgress;
+using Dfo.Server.Protocol.Game.ScenarioQuestClear;
 using Dfo.Server.Protocol.Game.SaveQuestNotify;
 using Dfo.Server.Protocol.Game.TaggedIdReport;
 using Microsoft.Extensions.Configuration;
@@ -485,6 +486,7 @@ public sealed class ProtocolModule : IServerModule
         services.AddGenCeraTicketSlice();
         services.AddTeleportSlice();
         services.AddQuestClearCouponSlice();
+        services.AddScenarioQuestClearSlice();
         services.AddLevelUpTicketSlice();
         services.AddAuraSkinSlotSlice();
         services.AddHiddenCharacterInfoSlice();

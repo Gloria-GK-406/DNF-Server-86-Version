@@ -183,6 +183,7 @@ public sealed class ApplicationModule : IServerModule
         services.AddEffects();
         services.AddExpertJobs();
         services.TryAddSingleton<IQuestClearCouponSettlementDomainService, QuestClearCouponSettlementService>();
+        services.TryAddSingleton<IScenarioQuestClearDomainService, ScenarioQuestClearDomainService>();
         services.TryAddSingleton<StackableActionRuleService>();
         services.TryAddSingleton<CreatureGrowthRuleService>();
         services.TryAddSingleton<IAutoUseSpecialBuffEligibility, AutoUseSpecialBuffPolicy>();

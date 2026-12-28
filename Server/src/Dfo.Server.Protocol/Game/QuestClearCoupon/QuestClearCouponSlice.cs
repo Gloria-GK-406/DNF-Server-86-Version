@@ -116,24 +116,6 @@ internal sealed class QuestClearCouponEncoder : GameCmdMessageEncoder<QuestClear
         OnePayload(GameProtocol.QuestClearCouponType, QuestClearCouponPayloadCodec.Encode(message));
 }
 
-internal static class QuestClearCouponProjection
-{
-    public static IReadOnlyList<IServerNetworkMessage> FromLog(
-        IReadOnlyList<ClearedQuest> cleared, IReadOnlyList<CarriedQuest> carried)
-    {
-        var flags = new byte[30_000];
-        foreach (var quest in cleared)
-            if ((uint)quest.QuestId < flags.Length) flags[quest.QuestId] = quest.Mark;
-        var frames = new List<IGameServerMessage>(2);
-        QuestSynchronizationFrames.Append(frames,
-            new AcceptedQuestProgressMessage([.. carried.OrderBy(quest => quest.Slot)
-                .Select(quest => new AcceptedQuestProgressState(
-                    checked((ushort)quest.QuestId), unchecked((uint)quest.TriggerValue)))]),
-            new QuestVisibilityMessage(flags));
-        return frames;
-    }
-}
-
 public sealed class QuestClearCouponHandler(ICommandBus commands) : ClientMessageHandler<QuestClearCouponRequest>, Dfo.Server.Application.Dispatching.IProtocolCommandMessageHandler<GameQuestClearCouponCommand>
 {
     protected override async ValueTask HandleMessageAsync(NetworkDispatchContext context,

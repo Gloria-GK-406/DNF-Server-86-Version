@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Effects;
+using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Quests;
 using Dfo.Server.Abstractions.Settlement;
 using Dfo.Server.Data.Characters;
@@ -10,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Dfo.Server.Application.Quests;
 
 internal sealed class DirectQuestCompletionRuleService(IQuestContentRuleService quests,
-    IQuestCompletionEffectRuleService completion, ILogger<DirectQuestCompletionRuleService> logger)
+    IQuestCompletionEffectRuleService completion, IQuestAvailabilityRuleService availability, ILogger<DirectQuestCompletionRuleService> logger)
 {
     public async ValueTask<(IReadOnlyList<int> Selected, byte? Grow)> ChainAsync(QuestStateFacts state,
         CharacterCareer before, byte level, int terminal, bool includePrerequisites, CancellationToken ct)
@@ -30,12 +32,41 @@ internal sealed class DirectQuestCompletionRuleService(IQuestContentRuleService 
         var epic = await quests.FindAsync(quest, ct).ConfigureAwait(false);
         if (epic is not { Grade: QuestGrade.Epic } || ticket.ExcludedEpicQuests is null
             || ticket.ExcludedEpicQuests.Contains(quest) || !state.Carried.Any(row => row.QuestId == quest)
-            || epic.IsEventOnly == true || epic.JobChangeQuestCode is not null
-            || epic.Rewards.Any(r => r.Kind != QuestRewardKind.Item)
-            || QuestClearCouponRuleService.Select([epic], level, before.Job, before.PackedGrowType, []).Count == 0)
+            || !IsOrdinaryStory(epic, before, level))
             throw new OpeningRejectedException(OpeningRejection.InvalidChoice, "An accepted eligible main quest is required.");
         return epic;
     }
+
+    /// <summary>A main quest the character has outgrown, whether already accepted or still on offer.</summary>
+    public async ValueTask<QuestDefinition> OutgrownEpicAsync(QuestStateFacts state, CharacterCareer before,
+        byte level, WorldContentSubject subject, int quest, CancellationToken ct)
+    {
+        var epic = await quests.FindAsync(quest, ct).ConfigureAwait(false);
+        if (epic is not { Grade: QuestGrade.Epic, RequiredLevel: { } range } || range.Minimum >= level
+            || !IsOrdinaryStory(epic, before, level))
+            throw new OpeningRejectedException(OpeningRejection.InvalidChoice, "An outgrown main quest is required.");
+        if (!state.Carried.Any(row => row.QuestId == quest)
+            && !await availability.MeetsRequirementsAsync(epic, subject, ct).ConfigureAwait(false))
+            throw new OpeningRejectedException(OpeningRejection.InvalidChoice, "The main quest is neither accepted nor on offer.");
+        return epic;
+    }
+
+    public async ValueTask<ImmutableArray<DomainEffect>> ReclaimItemsAsync(QuestDefinition ended, QuestStateFacts state,
+        IReadOnlyList<ItemReference> main, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!state.Carried.Any(row => row.QuestId == ended.QuestId)) return [];
+        var stillCarried = new List<QuestDefinition>();
+        foreach (var row in state.Carried.Where(row => row.QuestId != ended.QuestId))
+            if (await quests.FindAsync(row.QuestId, ct).ConfigureAwait(false) is { } definition)
+                stillCarried.Add(definition);
+        return QuestItemReclaimRules.Plan(ended, stillCarried, main, now);
+    }
+
+    // Anything beyond item rewards would be lost for good, because a direct completion pays none of them.
+    private static bool IsOrdinaryStory(QuestDefinition epic, CharacterCareer career, byte level) =>
+        epic.IsEventOnly != true && epic.JobChangeQuestCode is null
+        && epic.Rewards.All(reward => reward.Kind == QuestRewardKind.Item)
+        && QuestClearCouponRuleService.Select([epic], level, career.Job, career.PackedGrowType, []).Count != 0;
 
     public uint ExperienceFor(QuestDefinition epic, byte level) =>
         QuestRewardRuleService.ExperienceFor(epic, quests.Parameters(), level);
