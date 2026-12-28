@@ -45,7 +45,8 @@ public interface IAntonRaidDomainService : IDungeonBossClearHook
     AntonRaidPreparationOutcome CancelPreparation(AntonRaidDeadline deadline);
     ValueTask<bool> IsRaidChannelAsync(SelectedSessionIdentity session, CancellationToken ct);
     bool SupportsDungeon(int dungeonId);
-    DungeonEntryIntent? Selection(SelectedSessionIdentity leader, int selection);
+    DungeonEntryIntent? Selection(SelectedSessionIdentity leader, int selection, DungeonEntryIntent? previous = null);
+    DungeonEntryIntent? CaptureHatcheryExit(SelectedSessionIdentity leader);
     DungeonEntryIntent? HatcherySelection(SelectedSessionIdentity leader, int dungeonId);
     ValueTask<DungeonEntryAttempt> EnterAsync(DungeonEntryContext context, CancellationToken ct);
     ValueTask RegisterReadyAsync(SelectedSessionIdentity session, DungeonRunState run, CancellationToken ct);

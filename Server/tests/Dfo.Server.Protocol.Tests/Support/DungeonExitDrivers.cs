@@ -30,7 +30,8 @@ internal class DungeonExitDriver(ISelectedSessionDomainService selected, ISelect
     IPartyService? parties = null, PartyNotificationDelivery? partyNotifications = null, IDungeonCardPresentationControl? cards = null,
     IDungeonEntryIntentDomainService? intents = null, IOutboundOrdering? ordering = null,
     BossTowerPartyDriver? bossParties = null, IllusionTowerPartyDriver? towerParties = null,
-    IBossTowerDomainService? boss = null, Func<TowerActionContext, byte, CancellationToken, ValueTask<BossTowerActionResult>>? choose = null)
+    IBossTowerDomainService? boss = null, Func<TowerActionContext, byte, CancellationToken, ValueTask<BossTowerActionResult>>? choose = null,
+    Dfo.Server.Abstractions.Raids.IAntonRaidDomainService? raids = null)
 {
     private GamePartyTransitionCommandHandler? handler;
     private GamePartyTransitionCommandHandler Handler => handler ??= Build();
@@ -40,7 +41,7 @@ internal class DungeonExitDriver(ISelectedSessionDomainService selected, ISelect
         if (bossParties is not null) supplied.AddRange(bossParties.Dependencies);
         if (towerParties is not null) supplied.AddRange(towerParties.Dependencies);
         if (town is not null) supplied.AddRange(ProtocolAlgorithmFixture.TownDependencies(town));
-        supplied.AddRange(new object?[] { selected, views, positions, runs, registry, parties, areas, cards, intents, ordering,
+        supplied.AddRange(new object?[] { selected, views, positions, runs, registry, parties, areas, cards, intents, ordering, raids,
             sender, logger is null ? null : new TestLogger<GamePartyTransitionCommandHandler>(logger) }.OfType<object>());
         if (partyNotifications is not null)
             supplied.Add(ProtocolAlgorithmFixture.Field<ICommandProjections>(partyNotifications));
@@ -68,9 +69,10 @@ internal sealed class EplpDriver(ISelectedSessionDomainService selectedSessions,
     IDungeonCardPresentationControl? cardPresentation = null, IPartyService? parties = null,
     IBossTowerDomainService? bossTower = null, IDungeonEntryIntentDomainService? entryIntents = null,
     ITownAreaDomainService? townAreas = null, IOutboundOrdering? ordering = null,
-    Func<TowerActionContext, byte, CancellationToken, ValueTask<BossTowerActionResult>>? choose = null)
+    Func<TowerActionContext, byte, CancellationToken, ValueTask<BossTowerActionResult>>? choose = null,
+    Dfo.Server.Abstractions.Raids.IAntonRaidDomainService? raids = null)
     : DungeonExitDriver(selectedSessions, currentViews, onlineCharacters, runs, deliveries, sender, townAreaProjection, logger,
-        townAreas, parties, cards: cardPresentation, intents: entryIntents, ordering: ordering, boss: bossTower, choose: choose);
+        townAreas, parties, cards: cardPresentation, intents: entryIntents, ordering: ordering, boss: bossTower, choose: choose, raids: raids);
 internal sealed class GiveUpDriver(ISelectedSessionDomainService selectedSessions, ISelectedCharacterCurrentViewDomainService currentViews,
     IOnlineCharacterRuntimeDomainService onlineCharacters, IDungeonRunDomainService runs, DungeonRunDeliveryRegistry deliveries,
     IGameMessageSender sender, TownAreaProjectionDelivery townAreaProjection, ILogger<GiveUpGameHandler> logger,

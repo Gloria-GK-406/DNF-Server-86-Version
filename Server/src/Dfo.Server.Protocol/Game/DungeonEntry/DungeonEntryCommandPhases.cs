@@ -52,6 +52,12 @@ internal sealed partial class DungeonEntryCoordinator
                 cancellationToken).ConfigureAwait(false);
             return;
         }
+        if (facts.Intent.HatcheryExit is { } exit
+            && attachments.Members.Any(member => entryIntents.Find(member.Session)?.HatcheryExit != exit))
+        {
+            await RefuseAsync(requesterConnection, SelectDungeonRefusal.SelectionCohortUnavailable, 0, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         if (facts.Intent.Kind == DungeonEntryIntentKind.LinkedContinuation)
         {
             foreach (var member in attachments.Members)

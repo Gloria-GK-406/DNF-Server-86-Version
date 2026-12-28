@@ -250,6 +250,8 @@ internal sealed partial class GamePartyTransitionCommandHandler :
         HashSet<CharacterId> endedCharacters = [];
         if (leaving)
         {
+            var hatchery = message.Option == 1 && currentRun?.Layout.Mode is DungeonRunMode.AntonRaid
+                ? raids.CaptureHatcheryExit(session) : null;
             if (isGuardian)
                 _ = await workUnits.WriteAsync(execution, new("guardian-altar.exit", [CaptureParticipant(session)]),
                     async (_, token) => new GuardianAltar.GuardianAltarMutation(Action: await guardian.AbandonAsync(session, token).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
@@ -269,9 +271,9 @@ internal sealed partial class GamePartyTransitionCommandHandler :
                 returning.RemoveAll(value => !endedCharacters.Contains(value.Session.CharacterId));
                 if (!returning.Any(value => value.Session == session))
                     return;
-                if (exits.RechallengeIntent(currentRun, message.Option == 0) is { } rechallenge)
+                if ((hatchery ?? exits.RechallengeIntent(currentRun, message.Option == 0)) is { } continuation)
                     foreach (var member in returning)
-                        entryIntents.RestoreIfAbsent(member.Session, rechallenge);
+                        entryIntents.RestoreIfAbsent(member.Session, continuation);
             }
         }
 

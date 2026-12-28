@@ -102,13 +102,13 @@ internal sealed class AntonRaidPhaseRuntime
         && Sorties.Values.Count(other => other.DungeonId == dungeon)
             < phase.Maps.Single(rule => rule.DungeonId == dungeon).PartyLimit;
 
-    internal void StartSortie(DungeonRunId run, int dungeon, byte squad, bool isTransfer)
+    internal void StartSortie(DungeonRunId run, int dungeon, byte squad, bool isTransfer, AntonHatcheryExit? exit = null)
     {
         var previous = isTransfer ? Sorties[squad] : null;
         Sorties[squad] = new(run, dungeon, squad, new Dictionary<CharacterId, SelectedSessionIdentity>(),
-            UsedCoins: previous?.UsedCoins ?? 0)
+            UsedCoins: previous?.UsedCoins ?? exit?.UsedCoins ?? 0)
         {
-            BonusCoins = previous?.BonusCoins ?? 0,
+            BonusCoins = previous?.BonusCoins ?? exit?.BonusCoins ?? 0,
         };
     }
 

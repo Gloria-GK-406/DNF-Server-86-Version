@@ -22,7 +22,7 @@ internal sealed partial class AntonRaidDomainService
 
     public bool SupportsDungeon(int dungeonId) => raidRules.SupportsDungeon(dungeonId);
 
-    public DungeonEntryIntent? Selection(SelectedSessionIdentity leader, int selection)
+    public DungeonEntryIntent? Selection(SelectedSessionIdentity leader, int selection, DungeonEntryIntent? previous = null)
     {
         if (Of(leader) is not { Stage: AntonRaidStage.Attacking, Combat: { } combat } raid
             || RecruitmentChannel(leader) != raid.Channel || !combat.AttackOpenAt(clock.GetUtcNow()))
@@ -32,7 +32,30 @@ internal sealed partial class AntonRaidDomainService
             || selection != 0 && !WithoutAbortedEntries(combat).HasCapacity(selection, squad))
             return null;
         var identity = new AntonRaidEntryIdentity(raid.Lease.Owner, raid.Number, combat.Phase, combat.Generation, squad);
+        if (raidRules.Current.Hatcheries.Contains(selection))
+        {
+            if (previous is not { HatcheryExit: { } exit } pending || pending.Raid != identity
+                || exit.Target != selection || exit.Leader != leader || exit.ExpiresAt <= clock.GetUtcNow())
+                return null;
+            return DungeonEntryIntent.AntonRaid(identity, selection, exit.Run) with { HatcheryExit = exit };
+        }
         return DungeonEntryIntent.AntonRaid(identity, selection == 0 ? null : selection);
+    }
+
+    // A21 sends 0048(1,1) before 000F(target). Snapshot only a valid corner while the sortie still exists.
+    public DungeonEntryIntent? CaptureHatcheryExit(SelectedSessionIdentity leader)
+    {
+        if (dungeonRuns.Find(leader.CharacterId) is not { Layout.DungeonId: 218 } run
+            || RaidSortie(run) is not { Sortie: { Cleared: false } sortie }
+            || sortie.Participants.Count != run.Participants.Count)
+            return null;
+        var target = AntonRaidRuleService.HatcheryAt(run.CurrentRoomMapId);
+        if (target == 0 || HatcherySelection(leader, target) is not { } intent
+            || run.Participants.Any(member => !sortie.Participants.ContainsKey(member.CharacterId)))
+            return null;
+        var exit = new AntonHatcheryExit(run.RunId, target, leader, [.. sortie.Participants.Values],
+            sortie.UsedCoins, sortie.BonusCoins, clock.GetUtcNow().AddSeconds(20));
+        return intent with { RaidTransferFrom = null, HatcheryExit = exit };
     }
 
     public DungeonEntryIntent? HatcherySelection(SelectedSessionIdentity leader, int dungeonId)
@@ -51,6 +74,8 @@ internal sealed partial class AntonRaidDomainService
     {
         GameplayWriteAssertion.Writing(nameof(AntonRaidDomainService) + "." + nameof(EnterAsync));
         var source = context.Facts.Intent.RaidTransferFrom;
+        var exit = context.Facts.Intent.HatcheryExit;
+        var activeSource = exit is null ? source : null;
         if (!context.IsRaidChannel || context.Facts.Intent is not { Kind: DungeonEntryIntentKind.AntonRaid, Raid: { } identity }
             || context.RequestMode != 0 && (context.RequestMode != 2 || source is null)
             || context.PracticeMode != 0 || context.MirrorQuestId is not null
@@ -60,7 +85,7 @@ internal sealed partial class AntonRaidDomainService
             return DungeonEntryAttempt.Refused(DungeonEntryFailure.MissingPrerequisite);
 
         var combat = WithoutAbortedEntries(live);
-        if (!combat.HasCapacity(context.DungeonId, identity.Squad, source))
+        if (!combat.HasCapacity(context.DungeonId, identity.Squad, activeSource))
             return DungeonEntryAttempt.Refused(DungeonEntryFailure.MissingPrerequisite);
         var roster = raid.Lineup(parties).Where(member => member.Squad == identity.Squad
             && member.RejoinUntil is null).ToArray();
@@ -72,14 +97,19 @@ internal sealed partial class AntonRaidDomainService
                 .SequenceEqual(party.Members.OrderBy(member => member.Slot).Select(member => (member.CharacterId, member.Slot)))
             || context.Participants.SingleOrDefault(member => member.IsLeader)?.CharacterId != party.LeaderCharacterId)
             return DungeonEntryAttempt.Refused(DungeonEntryFailure.MissingPrerequisite);
-        if (source is not null && (HatcherySelection(leader.Session, context.DungeonId) != context.Facts.Intent
-            || context.Participants.Any(member => dungeonRuns.Find(member.CharacterId)?.RunId != source)))
+        if (exit is not null && (exit.Run != source || exit.Target != context.DungeonId
+            || exit.Leader != leader.Session || exit.ExpiresAt <= clock.GetUtcNow()
+            || !exit.Members.SetEquals(roster.Select(member => member.Session))
+            || context.Participants.Any(member => dungeonRuns.Find(member.CharacterId) is not null)))
+            return DungeonEntryAttempt.Refused(DungeonEntryFailure.MissingPrerequisite);
+        if (activeSource is not null && (HatcherySelection(leader.Session, context.DungeonId) != context.Facts.Intent
+            || context.Participants.Any(member => dungeonRuns.Find(member.CharacterId)?.RunId != activeSource)))
             return DungeonEntryAttempt.Refused(DungeonEntryFailure.MissingPrerequisite);
 
         var rule = raidRules.Current.Phases[combat.Phase].Maps.Single(map => map.DungeonId == context.DungeonId);
         var facts = context.Facts with { Difficulty = rule.Difficulty, Intent = DungeonEntryIntent.Interactive };
         var result = await admission.ExecuteAsync(context with { Facts = facts },
-            new() { EnforceOrdinaryDifficulty = false, ConsumesFatigue = false, RequiredItemsOverride = [], RaidTransferFrom = source },
+            new() { EnforceOrdinaryDifficulty = false, ConsumesFatigue = false, RequiredItemsOverride = [], RaidTransferFrom = activeSource },
             (receipt, token) => visits.ResolveAndEnterAsync(structures, context.Participants, context.DungeonId, facts, receipt,
                 layout => layout with
                 {
@@ -90,7 +120,7 @@ internal sealed partial class AntonRaidDomainService
         if (result.Entry?.Visits.Values.FirstOrDefault()?.Run is { } run)
         {
             var next = combat.Copy();
-            next.StartSortie(run.RunId, context.DungeonId, identity.Squad, isTransfer: source is not null);
+            next.StartSortie(run.RunId, context.DungeonId, identity.Squad, isTransfer: activeSource is not null, exit);
             if (source is not null || combat != live)
                 await PublishCombatAsync(raid, next, ct, participation: true).ConfigureAwait(false);
             StageCombat(raid, next);
