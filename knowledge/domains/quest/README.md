@@ -13,6 +13,7 @@ protocols:
   - 0x0048
   - 0x01FB
   - 0x0204
+  - 0x0315
   - 0x036F
   - NOTI-0x000E
   - NOTI-0x0015
@@ -46,6 +47,7 @@ code_roots:
   - Server/src/Dfo.Server.Protocol/Game/QuestProgress
   - Server/src/Dfo.Server.Protocol/Game/QuestCompletion
   - Server/src/Dfo.Server.Protocol/Game/QuestClearCoupon
+  - Server/src/Dfo.Server.Protocol/Game/ScenarioQuestClear
   - Server/src/Dfo.Server.Protocol/Game/SaveQuestNotify
   - Server/src/Dfo.Server.Protocol/Game/EplpRechallenge
   - Server/src/Dfo.Server.Protocol/Game/CycleQuestRechallengeProjection.cs
@@ -68,7 +70,7 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/CycleQuestBoardState-20261020.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/CycleQuestCompletionCrash-20261020.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/CycleQuestNativeSubmitDeployment-20261020.md
-updated: 2026-12-19
+updated: 2026-12-26
 ---
 
 # 任务系统总览
@@ -159,6 +161,15 @@ PVF `[grade]` 映射为 `QuestGrade`（`QuestContent.cs`），服务端按分类
 - `Titles` 按角色等级和称号簿映射筛选，`AcceptedEpic` 只给所选主线的经验。通用补齐保留永久属性、称号和职业效果，不代领常规物品与金币。
 - `QuestClearancePlanRuleService` 只写新增完成标记，清理已接和追踪并重算依赖。批次写入后按完成事实核对称号簿。无新增目标拒绝扣券。
 
+### 过期主线快捷结案 (`CMD 0x0315`)
+
+任务对话框的「任务完成」请求结清一个已经低于角色等级的主线，使用 `OutgrownEpic` 目标，不扣任务完成券，也不发经验、金币和物品。
+
+- 任务须为非活动、非剧情书的主线，适配角色职业，最低等级**严格低于**角色等级，且未完成。已接取的直接结案，未接取的须满足当前可接条件。
+- 奖励含普通物品以外内容或带转职标记的主线会被拒绝，因为结案不补发，玩家会永久失去该效果。当前 PVF 的 757 个主线都只有物品奖励。
+- 已接取的任务会收回「任务」栏里由它发放或要求收集的道具，并按其余已接任务的最大需求保留。主线也会要求晶块等普通材料，这些不在「任务」栏，一律不动。
+- 成功后按 `NOTI-0x000E`（有道具收回时）→ `NOTI-0x023F` → `NOTI-0x0164` → `NOTI-0x0015` 投递。拒绝时不回包，只记一条含任务号和原因的日志。
+
 ## 4. 循环任务与任务助手机制
 
 ### 4.1 循环任务原生提交通知链路
@@ -211,6 +222,7 @@ PVF `[grade]` 映射为 `QuestGrade`（`QuestContent.cs`），服务端按分类
 | `0x0022` | C2S / S2C CMD | `FINISH_QUEST`：提交任务与奖励/转职/觉醒确认应答 | [0x0022.md](../../../protocol/game/client-to-server/0x0022.md) |
 | `0x01FB` | C2S CMD | `SAVE_QUEST_NOTIFY`：保存任务追踪栏选择（最多 4 槽，无回包；选角 `CMD 0x0004` ACK 按槽位顺序回填） | [0x01FB.md](../../../protocol/game/client-to-server/0x01FB.md) |
 | `0x0204` | C2S / S2C CMD | 物品特殊动作；action 77 19B 变体为主线任务完成券 | [0x0204.md](../../../protocol/game/client-to-server/0x0204.md) |
+| `0x0315` | C2S CMD | `SCENARIO_MODE_CLEAR_QUEST`：不扣券、不发奖励地结清一个过期主线 | [0x0315.md](../../../protocol/game/client-to-server/0x0315.md) |
 | `0x0027` | C2S CMD | 怪物死亡上报，触发服务端击杀计数与任务敌人直发掉落 | [0x0027.md](../../../protocol/game/client-to-server/0x0027.md) |
 | `0x0048` | C2S CMD | `EPLP_COMMAND`：副本结算退场（关联循环任务离场清理） | [0x0048.md](../../../protocol/game/client-to-server/0x0048.md) |
 | `0x036F` | C2S / S2C CMD | 魔王契约八槽快照（含 slot 2 任务助手状态同步） | [0x036F.md](../../../protocol/game/client-to-server/0x036F.md) |
@@ -235,7 +247,7 @@ PVF `[grade]` 映射为 `QuestGrade`（`QuestContent.cs`），服务端按分类
 | **Application** | `Server/src/Dfo.Server.Application/Quests/`（含 `QuestQueryDomainService.cs`、`QuestStateRuleService.cs`、`QuestAvailabilityRuleService.cs`、`QuestAcceptanceDomainService.cs`、`QuestTriggerDomainService.cs`、`QuestProgressDomainService.cs`、`QuestMapClearSubscriber.cs`、`SeekingQuestProgressDomainService.cs`、`QuestCompletionDomainService.cs`、`QuestClearCouponRuleService.cs`、`CareerChangeQuests.cs`、`AwakeningChallengeDomainService.cs`、`CycleQuestSubmission.cs`、`MirrorAradQuestDomainService.cs`、`DailyChallengeDomainService.cs` 等）<br>`Server/src/Dfo.Server.Application/Accounts/QuestHelperPuppetDomainService.cs`<br>`Server/src/Dfo.Server.Application/Effects/QuestCompletionEffectHandlers.cs` | 领域规则、只读查询与完成规划、异步事件订阅者、转职/觉醒/循环/镜像/每日挑战服务、任务助手人偶整理与任务结算效果处理 |
 | **Infrastructure** | `Server/src/Dfo.Server.Infrastructure/Content/PvfQuestDefinitionSource.cs`<br>`Server/src/Dfo.Server.Infrastructure/Content/QuestKillObjectiveParser.cs` | 读取 A21 PVF 任务定义、参数表与统一击杀目标解析 |
 | **Persistence** | `Server/src/Dfo.Server.Persistence/Quests/SqliteQuestDomainStore.cs`<br>`Server/src/Dfo.Server.Persistence/Quests/SqliteMirrorAradQuestDomainStore.cs` | 任务日志、接取时间、完成标记、追踪槽与镜像任务 SQLite 持久化 |
-| **Protocol** | `Server/src/Dfo.Server.Protocol/Game/QuestAcceptance/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestGiveUp/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestProgress/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestCompletion/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestClearCoupon/`<br>`Server/src/Dfo.Server.Protocol/Game/EplpRechallenge/`<br>`Server/src/Dfo.Server.Protocol/Game/CycleQuestRechallengeProjection.cs`<br>`Server/src/Dfo.Server.Protocol/Game/MonsterQuestFrames.cs` | `0x001F`/`0x0020`/`0x0021`/`0x0022`/`0x0204` 编解码与命令处理、`NOTI-0x023F`/`0x0105`/`0x0015`/`0x0286` 视图投影与入场同步参与者 |
+| **Protocol** | `Server/src/Dfo.Server.Protocol/Game/QuestAcceptance/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestGiveUp/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestProgress/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestCompletion/`<br>`Server/src/Dfo.Server.Protocol/Game/QuestClearCoupon/`<br>`Server/src/Dfo.Server.Protocol/Game/ScenarioQuestClear/`<br>`Server/src/Dfo.Server.Protocol/Game/EplpRechallenge/`<br>`Server/src/Dfo.Server.Protocol/Game/CycleQuestRechallengeProjection.cs`<br>`Server/src/Dfo.Server.Protocol/Game/MonsterQuestFrames.cs` | `0x001F`/`0x0020`/`0x0021`/`0x0022`/`0x0204`/`0x0315` 编解码与命令处理、`NOTI-0x023F`/`0x0105`/`0x0015`/`0x0286` 视图投影与入场同步参与者 |
 
 ---
 
@@ -258,8 +270,9 @@ PVF `[grade]` 映射为 `QuestGrade`（`QuestContent.cs`），服务端按分类
 - **区域与推荐等级击杀上下文缺口**：`QuestKillObjectiveParser` 已统一解析区域五字段（`-2`）与推荐等级副本选择器（`-3`），但生产死亡事件发布点尚未补充 `WorldMapId` 与 `IsRecommendedDungeon`，因此镜像阿拉德区域击杀等任务尚无法推进；未定语义选择器（`-4`、`-5`、`-11` 等）保持 `Unsupported` 并拒绝新接取。
 - **无法解析的任务定义被排除**：`[grade]` 或 `[job]` 含未识别标记的任务整条排除出任务目录（未能解读的限制不等于无限制），启动构建目录时按原因汇总成一条 warning。当前 PVF 排除 116 个，其中账号成就 11301–11400 共 100 个，另有 `[blackhole]` 1680–1683 等；各类去留见 [#115](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/115)。
 - **纯金币变动通用事件未接入**：持久化容器变化（`InventoryContentsChanged`）已覆盖邮件领取、仓库存取、售卖与消耗，但纯金币变动仍依赖既有同步校准路径，未新增通用异步事件。
-- **放弃任务未自动回收专属任务道具**：`CMD 0x0020` 仅清除任务日志与刷新列表，尚未实现上游“回收仅属于该任务的专属任务道具”逻辑。
+- **放弃任务未自动回收专属任务道具**：`CMD 0x0020` 仅清除任务日志与刷新列表，尚未实现上游“回收仅属于该任务的专属任务道具”逻辑。可复用快捷结案的 `QuestItemReclaimRules`。
 - **实机验收覆盖边界**：
+  - 过期主线快捷结案已有自动测试与真实 TCP 覆盖，对话框关闭、列表刷新和接续任务待实机验收。
   - 循环任务原生提交的核心达标自动提交与看板成功已实机通过；未达标、异步延迟边界与 GT-9600 物件上报尚未逐项单独实机复验。
   - 任务助手每日人偶首领与过期时间已实机确认，但**在线跨 06:00 清旧发新与界面刷新**（`#176`）及**任务助手个人保底/共享地面追加**仍待实机验收。
   - 异步清房（含死亡之塔 30 层觉醒任务 `975`）、黑龙大会二觉全流程与全量 `0x023F` UI 表现仍以自动化回归为证，未整体标为 `ClientVerified`。

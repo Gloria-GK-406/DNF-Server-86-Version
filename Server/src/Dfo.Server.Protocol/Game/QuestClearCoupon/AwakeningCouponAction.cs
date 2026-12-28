@@ -38,7 +38,7 @@ internal sealed class AwakeningCouponAction(IAwakeningCouponSettlementDomainServ
         var cleared = await log.ClearedAsync(ct).ConfigureAwait(false);
         var carried = await log.CarriedAsync(ct).ConfigureAwait(false);
         var merged = await mirror.MergeAsync(session.CharacterId, new(carried), ct).ConfigureAwait(false);
-        var following = QuestClearCouponProjection.FromLog(cleared, merged.Quests).ToList();
+        var following = QuestSynchronizationFrames.FromLog(cleared, merged.Quests).ToList();
         var current = await views.TryLoadAsync(session, ct).ConfigureAwait(false);
         if (current is not null)
         {

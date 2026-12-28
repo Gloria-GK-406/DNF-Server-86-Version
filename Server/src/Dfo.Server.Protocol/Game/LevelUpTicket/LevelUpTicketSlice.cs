@@ -132,7 +132,7 @@ public sealed class GameLevelUpTicketCommandHandler(ISelectedSessionDomainServic
         try
         {
             var log = quests.LogOf(session.AccountId, session.CharacterId);
-            following.AddRange(QuestClearCouponProjection.FromLog(await log.ClearedAsync(ct).ConfigureAwait(false),
+            following.AddRange(QuestSynchronizationFrames.FromLog(await log.ClearedAsync(ct).ConfigureAwait(false),
                 await log.CarriedAsync(ct).ConfigureAwait(false)));
             var current = await views.TryLoadAsync(session, ct).ConfigureAwait(false);
             if (current is not null)

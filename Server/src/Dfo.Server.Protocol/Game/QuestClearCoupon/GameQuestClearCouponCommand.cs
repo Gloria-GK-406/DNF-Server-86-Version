@@ -295,40 +295,8 @@ internal sealed class GameQuestClearCouponCommandHandler(
 
         // The absolute inventory corrects any local decrement made by the ACK. The
         // projection follows the ACK; the two quest-log projections do not depend on offers.
-        var following = new List<IServerNetworkMessage>();
-        try
-        {
-            var log = questLogs.LogOf(session.AccountId, session.CharacterId);
-            var cleared = await log.ClearedAsync(ct).ConfigureAwait(false);
-            var carried = await log.CarriedAsync(ct).ConfigureAwait(false);
-            if (mirror is not null) carried = (await mirror.MergeAsync(session.CharacterId, new(carried), ct).ConfigureAwait(false)).Quests;
-            following.AddRange(QuestClearCouponProjection.FromLog(cleared, carried));
-        }
-        catch (Exception failure) when ((failure is not OperationCanceledException) && !Dfo.Server.Abstractions.Transactions.TransactionOutcomeUncertainException.Contains(failure))
-        {
-            logger.LogError(failure, "Quest clear coupon committed but quest log refresh failed character={CharacterId}",
-                session.CharacterId);
-        }
-        try
-        {
-            var current = await currentViews.TryLoadAsync(session, ct).ConfigureAwait(false);
-            if (current is not null && result.PermanentAttributesChanged)
-                following.Add(ExtendedUserStateMessage.FromCurrent(current, result.Inventory.PreparedAt));
-            var progression = await characters.Get(session.CharacterId).ProgressAsync(ct).ConfigureAwait(false);
-            if (current is not null && progression is not null)
-            {
-                current = await offers.RefreshAsync(current, session.AccountId, session.CharacterId,
-                    progression.Level, ct).ConfigureAwait(false);
-                following.Add(new AvailableQuestListMessage(progression.Level, current.World.Content.AvailableQuests));
-            }
-            else logger.LogWarning("Quest clear coupon committed but offer projection unavailable character={CharacterId}",
-                session.CharacterId);
-        }
-        catch (Exception failure) when ((failure is not OperationCanceledException) && !Dfo.Server.Abstractions.Transactions.TransactionOutcomeUncertainException.Contains(failure))
-        {
-            logger.LogError(failure, "Quest clear coupon committed but offer refresh failed character={CharacterId}",
-                session.CharacterId);
-        }
+        var following = await QuestClearanceRefresh.ReadAsync(questLogs, mirror, currentViews, characters, offers, logger,
+            session, result, ct).ConfigureAwait(false);
         await projections.ProjectAsync(new NotificationAudience.TheseCharacters([session.CharacterId]),
             new OpeningCompleted(result.Inventory,
                 [new QuestClearCouponResponse(true, message.SourceSlot, message.Container) { Action = message.Action }],

@@ -519,6 +519,7 @@
 | `0x0312` | [0x0312.md](../protocol/game/client-to-server/0x0312.md) | [公会、结婚婚房与社交](domains/guild-social/README.md) |
 | `0x0313` | [0x0313.md](../protocol/game/client-to-server/0x0313.md) | [副职业、制作与跨栏位存取专题](domains/inventory/expert-jobs-and-crafting.md) |
 | `0x0314` | [0x0314.md](../protocol/game/client-to-server/0x0314.md) | [邮箱系统总览](domains/mail/README.md) |
+| `0x0315` | [0x0315.md](../protocol/game/client-to-server/0x0315.md) | [任务系统总览](domains/quest/README.md) |
 | `NOTI-0x0319` | [NOTI-0x0319.md](../protocol/game/server-to-client/NOTI-0x0319.md) | [特殊副本模式（深渊、塔、循环、异界与团本）](domains/dungeon/special-modes.md) |
 | `NOTI-0x031A` | [NOTI-0x031A.md](../protocol/game/server-to-client/NOTI-0x031A.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
 | `NOTI-0x031B` | [NOTI-0x031B.md](../protocol/game/server-to-client/NOTI-0x031B.md) | [决斗场与 PVP 系统总览](domains/pvp/README.md) |
