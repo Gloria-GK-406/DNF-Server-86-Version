@@ -16,6 +16,10 @@ public enum DungeonEntryIntentKind : byte
     LinkedContinuation = 5,
 }
 
+/// <summary>Server-only proof retained across the energy exit and the following hatchery selection.</summary>
+public sealed record AntonHatcheryExit(DungeonRunId Run, int Target, SelectedSessionIdentity Leader,
+    ImmutableHashSet<SelectedSessionIdentity> Members, int UsedCoins, int BonusCoins, DateTimeOffset ExpiresAt);
+
 /// <summary>The client-side selection path that immediately precedes dungeon entry.</summary>
 public readonly record struct DungeonEntryIntent(
     DungeonEntryIntentKind Kind,
@@ -26,6 +30,7 @@ public readonly record struct DungeonEntryIntent(
     public TownAreaKey? SelectionOrigin { get; init; }
     public AntonRaidEntryIdentity? Raid { get; init; }
     public DungeonRunId? RaidTransferFrom { get; init; }
+    public AntonHatcheryExit? HatcheryExit { get; init; }
     public int? RechallengeVariantId { get; init; }
     public int? LinkedSourceDungeonId { get; init; }
     public DungeonDifficulty? LinkedDifficulty { get; init; }

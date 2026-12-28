@@ -154,6 +154,98 @@ public sealed class AntonRaidCombatClearTests
             Assert.Equal([leader.Session.CharacterId], concluded.Outcome.Eligible.Select(member => member.CharacterId).ToArray());
         });
 
+    [Theory]
+    [InlineData(19103, 221, 2, true, false)]
+    [InlineData(19119, 222, 2, false, false)]
+    [InlineData(19116, 223, 0, true, false)]
+    [InlineData(19100, 224, 0, false, false)]
+    [InlineData(19103, 221, 0, false, true)]
+    [InlineData(19119, 222, 2, true, true)]
+    public Task Hatchery_selection_after_energy_exit_keeps_squad_and_spent_coins(int room, int target, byte mode, bool bonus, bool solo) =>
+        TestGameplay.RunAsync(async () =>
+        {
+            var f = new Fixture(room);
+            var leader = f.Admit(1);
+            var partner = f.Admit(2);
+            var (_, energy) = await f.EnterReadySortieAsync(leader, partner, 218, solo);
+            if (bonus)
+            {
+                await using var buff = f.Transactions.Begin();
+                Assert.True(await f.Raids.UseCombatBuffAsync(leader.Session, 0, 1, [], default));
+                await buff.CommitAsync(default);
+            }
+            await using (var revive = f.Transactions.Begin())
+            {
+                Assert.True(await f.Raids.StageRevivalAsync(energy, solo ? leader.Session.CharacterId : partner.Session.CharacterId, default));
+                await revive.CommitAsync(default);
+            }
+
+            Assert.NotNull(f.Raids.HatcherySelection(leader.Session, target));
+            var pending = f.Raids.CaptureHatcheryExit(leader.Session);
+            await f.EndAsync(energy);
+            var intent = Assert.IsType<DungeonEntryIntent>(f.Raids.Selection(leader.Session, target, pending));
+            var context = new DungeonEntryContext(target, new DungeonEntryFacts(DungeonDifficulty.Normal, [], [], intent),
+                RequestMode: mode, PracticeMode: 0, energy.Participants) { IsRaidChannel = true };
+            DungeonEntryAttempt result;
+            await using (var enter = f.Transactions.Begin())
+            {
+                result = await f.Raids.EnterAsync(context, default);
+                Assert.NotNull(result.Entry);
+                await enter.CommitAsync(default);
+            }
+            var sortie = Assert.Single(f.Raids.CombatSnapshot(leader.Session)!.Sorties);
+            Assert.Equal(target, sortie.DungeonId);
+            Assert.Equal(1, sortie.UsedCoins);
+            Assert.NotEqual(energy.RunId.Value, sortie.Run);
+            Assert.Equal(solo ? 1 : 2, result.Entry.Visits.Count);
+            Assert.All(result.Entry.Visits.Values, visit => Assert.Equal(sortie.Run, visit.Run.RunId.Value));
+            var run = result.Entry.Visits[leader.Session.CharacterId].Run;
+            await f.ReadyAsync(run, leader.Session);
+            if (!solo) await f.ReadyAsync(run, partner.Session);
+            Assert.Equal(result.Entry.Visits.Count, Assert.Single(f.Raids.CombatSnapshot(leader.Session)!.Sorties).Participants.Count);
+            Assert.Equal(bonus, f.Raids.CanRevive(run, leader.Session.CharacterId));
+            Assert.Null(f.Raids.Selection(leader.Session, target, pending));
+        });
+
+    [Fact]
+    public Task Hatchery_exit_rejects_wrong_corner_missing_selection_and_expiry() =>
+        TestGameplay.RunAsync(async () =>
+        {
+            var f = new Fixture(19103);
+            var leader = f.Admit(1);
+            var partner = f.Admit(2);
+            var (_, energy) = await f.EnterReadySortieAsync(leader, partner, 218);
+            Assert.Null(f.Raids.CaptureHatcheryExit(partner.Session));
+            var pending = Assert.IsType<DungeonEntryIntent>(f.Raids.CaptureHatcheryExit(leader.Session));
+            await f.EndAsync(energy);
+            Assert.Null(f.Raids.Selection(leader.Session, 222, pending));
+            Assert.Null(f.Raids.Selection(leader.Session, 221));
+            var intent = Assert.IsType<DungeonEntryIntent>(f.Raids.Selection(leader.Session, 221, pending));
+            await using var enter = f.Transactions.Begin();
+            async Task Refused(DungeonEntryIntent selection, int target = 221)
+            {
+                var context = new DungeonEntryContext(target, new DungeonEntryFacts(DungeonDifficulty.Normal, [], [], selection),
+                    RequestMode: 0, PracticeMode: 0, energy.Participants) { IsRaidChannel = true };
+                Assert.Equal(DungeonEntryFailure.MissingPrerequisite, (await f.Raids.EnterAsync(context, default)).Failure);
+            }
+            await Refused(pending);
+            await Refused(intent, 222);
+            await Refused(intent with { HatcheryExit = intent.HatcheryExit! with { Members = [leader.Session] } });
+            f.Clock.Now = f.Clock.Now.AddSeconds(21);
+            Assert.Null(f.Raids.Selection(leader.Session, 221, pending));
+            await Refused(intent);
+        });
+
+    [Fact]
+    public Task Energy_room_without_portal_grants_no_hatchery_exit() =>
+        TestGameplay.RunAsync(async () =>
+        {
+            var f = new Fixture(19123);
+            var leader = f.Admit(1);
+            await f.EnterReadySortieAsync(leader, f.Admit(2), 218);
+            Assert.Null(f.Raids.CaptureHatcheryExit(leader.Session));
+        });
+
     private sealed class Fixture
     {
         private readonly SelectedSessionDomainService sessions;
@@ -161,7 +253,7 @@ public sealed class AntonRaidCombatClearTests
         private readonly OnlineCharacterRuntimeDomainService runtime;
         private readonly IDungeonRunDomainService runs;
 
-        public Fixture()
+        public Fixture(int room = 9001)
         {
             sessions = TestSessions.Directory(out registry);
             var locations = new OnlineCharacterLocationDomainService();
@@ -190,8 +282,8 @@ public sealed class AntonRaidCombatClearTests
                 var dungeonId = (int)args![0]!;
                 var boss = new MazeCell(0, 0);
                 var layout = new DungeonLayout(
-                    dungeonId, 0, 1, 1, boss, boss, 9001, 1,
-                    new Dictionary<MazeCell, DungeonCellDefinition> { [boss] = DungeonCellDefinition.Fixed(9001) },
+                    dungeonId, 0, 1, 1, boss, boss, room, 1,
+                    new Dictionary<MazeCell, DungeonCellDefinition> { [boss] = DungeonCellDefinition.Fixed(room) },
                     BasisLevel: 85, ConsumesFatigue: false);
                 return ValueTask.FromResult<DungeonLayout?>(layout);
             });
@@ -235,14 +327,22 @@ public sealed class AntonRaidCombatClearTests
             return new(session, new byte[] { (byte)id }, 0, 0, 0);
         }
 
-        public async Task<(uint RaidNumber, DungeonRunState Run)> EnterReadySortieAsync(AntonRaidMember leader, AntonRaidMember partner)
+        public async Task EndAsync(DungeonRunState run)
+        {
+            await using var exit = Transactions.Begin();
+            Assert.Equal(run.Participants.Count, (await runs.EndRunAsync(run.RunId)).Count);
+            await exit.CommitAsync(default);
+        }
+
+        public async Task<(uint RaidNumber, DungeonRunState Run)> EnterReadySortieAsync(AntonRaidMember leader, AntonRaidMember partner,
+            int dungeon = TestDungeonId, bool solo = false)
         {
             var created = Raids.Create(leader, "clear-test"u8.ToArray());
             Assert.True(created.Succeeded);
             Assert.NotNull(Raids.Request(partner, leader));
             Assert.True(Raids.Respond(leader.Session, partner.Session, true).Succeeded);
             Assert.True(Raids.Assign(leader.Session, leader.Session.WireUserId, 1).Succeeded);
-            Assert.True(Raids.Assign(leader.Session, partner.Session.WireUserId, 1).Succeeded);
+            Assert.True(Raids.Assign(leader.Session, partner.Session.WireUserId, solo ? (byte)2 : (byte)1).Succeeded);
 
             await using (var start = Transactions.Begin())
             {
@@ -251,6 +351,7 @@ public sealed class AntonRaidCombatClearTests
             }
             var deadline = Assert.Single(Raids.PreparationDeadlines());
             Assert.True(Raids.PrepareSquad(leader.Session, AntonRaidSquadSignal.Settings).Succeeded);
+            if (solo) Assert.True(Raids.PrepareSquad(partner.Session, AntonRaidSquadSignal.Settings).Succeeded);
             Clock.Now = deadline.At;
             await using (var finish = Transactions.Begin())
             {
@@ -258,7 +359,7 @@ public sealed class AntonRaidCombatClearTests
                 await finish.CommitAsync(default);
             }
 
-            var intent = Assert.IsType<DungeonEntryIntent>(Raids.Selection(leader.Session, TestDungeonId));
+            var intent = Assert.IsType<DungeonEntryIntent>(Raids.Selection(leader.Session, dungeon));
             var party = Assert.IsType<PartyMembershipSnapshot>(Parties.FindByKey(Parties.KeyOf(leader.Session.CharacterId)));
             var accountsByCharacter = new Dictionary<CharacterId, AccountId>
             {
@@ -269,7 +370,7 @@ public sealed class AntonRaidCombatClearTests
                 .Select(member => new DungeonRunParticipant(
                     accountsByCharacter[member.CharacterId], member.CharacterId, member.Slot, member.CharacterId == party.LeaderCharacterId))
                 .ToArray();
-            var context = new DungeonEntryContext(TestDungeonId, new DungeonEntryFacts(DungeonDifficulty.Normal, [], [], intent),
+            var context = new DungeonEntryContext(dungeon, new DungeonEntryFacts(DungeonDifficulty.Normal, [], [], intent),
                 RequestMode: 0, PracticeMode: 0, participants)
             { IsRaidChannel = true };
 
@@ -282,16 +383,18 @@ public sealed class AntonRaidCombatClearTests
                 await enter.CommitAsync(default);
             }
 
-            foreach (var member in new[] { leader.Session, partner.Session })
-            {
-                await using var ready = Transactions.Begin();
-                var marked = Assert.IsType<DungeonEntryChange>(runs.TryMarkParticipantReady(member.CharacterId, run.RunId, run.RoomVersion)).Run;
-                await Raids.RegisterReadyAsync(member, marked, default);
-                await ready.CommitAsync(default);
-                run = marked;
-            }
-
+            run = await ReadyAsync(run, leader.Session);
+            if (!solo) run = await ReadyAsync(run, partner.Session);
             return (created.Number, run);
+        }
+
+        public async Task<DungeonRunState> ReadyAsync(DungeonRunState run, SelectedSessionIdentity member)
+        {
+            await using var ready = Transactions.Begin();
+            var marked = Assert.IsType<DungeonEntryChange>(runs.TryMarkParticipantReady(member.CharacterId, run.RunId, run.RoomVersion)).Run;
+            await Raids.RegisterReadyAsync(member, marked, default);
+            await ready.CommitAsync(default);
+            return marked;
         }
     }
 
@@ -300,9 +403,14 @@ public sealed class AntonRaidCombatClearTests
         public AntonRaidRules Load() => new(2, 20, TimeSpan.FromSeconds(3), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(5),
             10096296, 1, 10099897, 1, [TimeSpan.FromMinutes(40), TimeSpan.FromMinutes(40)])
         {
+            Hatcheries = [221, 222, 223, 224],
+            Buffs = [new(0, true, 30, 10, 1)],
             Phases =
             [
-                new([new(TestDungeonId, AntonRaidMapStatus.Open, TestHitSymbol, 1, 5, 4, DungeonDifficulty.Normal)],
+                new([new(TestDungeonId, AntonRaidMapStatus.Open, TestHitSymbol, 1, 5, 4, DungeonDifficulty.Normal),
+                     new(218, AntonRaidMapStatus.Open, 11, 1, 5, 4, DungeonDifficulty.Normal),
+                     .. Enumerable.Range(221, 4).Select(id => new AntonRaidMapRule(id, AntonRaidMapStatus.Open,
+                         (uint)id, 1, 5, 1, DungeonDifficulty.Normal))],
                     [new([new(AntonRaidConditionKind.MapStatus, TestDungeonId, (uint)AntonRaidMapStatus.Cleared)],
                         [new(AntonRaidActionKind.ClearPhase)])]),
                 new([new(219, AntonRaidMapStatus.Open, 20, 1, 5, 4, DungeonDifficulty.Normal)],

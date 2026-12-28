@@ -1839,7 +1839,7 @@ CMD `0x01DE` / NOTI `0x01A1` = Primary；CMD `0x01F8` / NOTI `0x01B9` = Secondar
 | `0x01` | `0x000E` | `WALKOUT_PARTY_MEMBER` | Mutation / 队长按稳定槽位踢出成员；成功无 CMD 回包 | ClientVerified（A21 城镇两人队成功路径；拒绝与地下城路径待验证） | [0x000E.md](game/client-to-server/0x000E.md) |
 | `0x01` | `0x014F` | `CHANGE_PARTY_MEMBER_POSITION` | 普通队伍按源槽和方向换位 | ClientStatic，原帧与双端 P2P 待验，研究归档 | [0x014F.md](game/client-to-server/0x014F.md) |
 | `0x01` | `0x02B4` | `RESERVE_LEAVE_PARTY` | 副本中预约或撤销退队 | ClientStatic，选图提交与解绑帧序待取证，研究归档 | [0x02B4.md](game/client-to-server/0x02B4.md) |
-| `0x01` | `0x000F` | `ENTER_SELECT_DUNGEON` | Query / 推 NOTI | 实现服务端功能 | [0x000F.md](game/client-to-server/0x000F.md) |
+| `0x01` | `0x000F` | `ENTER_SELECT_DUNGEON` | Query / 推 NOTI | 218 退出后定向选图 221、222 已见服务端日志，转场待实机 | [0x000F.md](game/client-to-server/0x000F.md) |
 | `0x01` | `0x0010` | `SELECT_DUNGEON` | Query / 成功路径推 NOTI，拒绝路径有响应 | A21 15B；#102 双人地图拒绝和按队长权限入场已实测。等级 `AC`、地图或难度不符 `15`、疲劳 `16` 见静态分支和现行映射。#532 专属准入待实机 | [0x0010.md](game/client-to-server/0x0010.md) |
 | `0x01` | `0x0012` | `DELETE_ITEM` | Mutation / 有响应 | ClientVerified（A21 普通装备与堆叠物） | [0x0012.md](game/client-to-server/0x0012.md) |
 | `0x01` | `0x0015` | `BUY_ITEM` | Mutation / 有响应 | 实现服务端功能（A21，部分商品实机通过） | [0x0015.md](game/client-to-server/0x0015.md) |
@@ -1862,7 +1862,7 @@ CMD `0x01DE` / NOTI `0x01A1` = Primary；CMD `0x01F8` / NOTI `0x01B9` = Secondar
 | `0x01` | `0x0045` | `SCORE_SCROLL_STATE` | Query / 有响应 | 实现服务端功能（与牌面计时共用状态；双客户端重测待归档） | [0x0045.md](game/client-to-server/0x0045.md) |
 | `0x01` | `0x0046` | `CARD_SELECT_RIGHT_STATE` | Query / 首次请求与自动计时争用同一牌面状态 | 实现服务端功能（防重复牌面；双客户端重测待归档） | [0x0046.md](game/client-to-server/0x0046.md) |
 | `0x01` | `0x0047` | `SELECT_CARD` | Mutation / 有响应（认领不到牌位时不答） | 实现服务端功能 | [0x0047.md](game/client-to-server/0x0047.md) |
-| `0x01` | `0x0048` | `EPLP_COMMAND` | Mutation / 退出、选图与建局提交互斥；普通再次挑战保留普通迷宫分区 | 单人开始下一个任务已确认；普通再次挑战修复版用户测试完成并授权PR，组队等未覆盖组合保留 | [0x0048.md](game/client-to-server/0x0048.md) |
+| `0x01` | `0x0048` | `EPLP_COMMAND` | Mutation / 退出、选图与建局提交互斥；普通再次挑战保留普通迷宫分区 | 单人开始下一个任务已确认；普通再次挑战修复版用户测试完成并授权PR，组队等未覆盖组合保留。218 的 01 01 保留孵化场资格，待实机 | [0x0048.md](game/client-to-server/0x0048.md) |
 | `0x01` | `0x0075` | `BOSS_DIE_CHECK` | Report / 无 CMD 应答 | WireCaptured（A21 单次 39B 实帧；当前只核对，不以它触发通关） | [0x0075.md](game/client-to-server/0x0075.md) |
 | `0x01` | `0x0076` | `REGISITER_TO_BLACKLIST` | Mutation / 有响应 | 实现服务端功能（黑名单，#60，待实机） | [0x0076.md](game/client-to-server/0x0076.md) |
 | `0x01` | `0x0077` | `DELETE_TO_BLACKLIST` | Mutation / 有响应 | 实现服务端功能（黑名单，#60，待实机） | [0x0077.md](game/client-to-server/0x0077.md) |

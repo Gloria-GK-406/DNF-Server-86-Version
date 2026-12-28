@@ -243,8 +243,12 @@ internal sealed partial class GameDungeonSelectionCommandHandler
             return false;
         if (attached.Any(x => !sessions.IsInWorld(x.Session)))
             return false;
-        var raidIntent = raidChannel ? antonRaid.Selection(session, message.Selection) : null;
+        var raidIntent = raidChannel ? antonRaid.Selection(session, message.Selection, entryIntents.Find(session)) : null;
         if (raidChannel && raidIntent is null)
+            return false;
+        if (raidIntent?.HatcheryExit is { } exit
+            && (!exit.Members.SetEquals(attached.Select(member => member.Session))
+                || attached.Any(member => entryIntents.Find(member.Session)?.HatcheryExit != exit)))
             return false;
         var intent = raidIntent ?? (message.Selection == 0
             ? DungeonEntryIntent.Interactive

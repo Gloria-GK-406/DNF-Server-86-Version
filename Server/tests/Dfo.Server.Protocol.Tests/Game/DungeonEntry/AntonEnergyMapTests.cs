@@ -1,5 +1,6 @@
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.World;
+using Dfo.Server.Application.Raids;
 using Dfo.Server.Application.World;
 using Dfo.Server.Data.World;
 using Dfo.Server.Infrastructure.Content;
@@ -11,6 +12,33 @@ namespace Dfo.Server.Protocol.Tests.Game.DungeonEntry;
 
 public sealed class AntonEnergyMapTests
 {
+    [PvfFact]
+    public async Task Energy_corners_resolve_to_four_loadable_raid_hatcheries()
+    {
+        using var provider = new PvfArchiveProvider(new PvfContentOptions());
+        var raid = new PvfAntonRaidContentSource(provider).Load();
+        var rules = new DungeonStructureRuleService(
+            new PvfDungeonDefinitionSource(provider, NullLogger<PvfDungeonDefinitionSource>.Instance),
+            new PvfDungeonMapDefinitionSource(provider), TestRequired.NoQuests);
+        var energy = await rules.ResolveAsync(218, DungeonEntryFacts.None, 1, default);
+        Assert.NotNull(energy);
+        var corners = new (MazeCell Cell, int Target, int FirstRoom)[]
+        {
+            (new(3, 0), 221, 17183), (new(3, 4), 222, 17186),
+            (new(0, 4), 223, 17187), (new(0, 0), 224, 17190),
+        };
+        foreach (var (cell, target, firstRoom) in corners)
+        {
+            Assert.Equal(target, AntonRaidRuleService.HatcheryAt(Assert.Single(energy.Cells[cell].MapCandidates)));
+            Assert.Contains(target, raid.Hatcheries);
+            var rule = Assert.Single(raid.Phases[1].Maps, map => map.DungeonId == target);
+            var layout = await rules.ResolveAsync(target, DungeonEntryFacts.None with { Difficulty = rule.Difficulty }, 1, default);
+            Assert.NotNull(layout);
+            Assert.Equal(firstRoom, layout.StartRoomMapId);
+            Assert.NotEmpty(DungeonEntryPayloadCodec.EncodeDungeonInfo(layout, rule.Difficulty));
+        }
+    }
+
     [PvfFact]
     public async Task Energy_icons_match_first_visit_spawns_and_do_not_reroll()
     {

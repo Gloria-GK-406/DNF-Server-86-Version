@@ -9,6 +9,7 @@ using Dfo.Server.Abstractions.Networking;
 using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Parties;
 using Dfo.Server.Abstractions.Quests;
+using Dfo.Server.Abstractions.Raids;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Tests.Support;
@@ -122,6 +123,65 @@ public sealed class PartySelectDungeonHandlerTests
             Assert.Empty(sender.Messages(Leader.ConnectionId));
         });
     }
+
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(1, 2, false)]
+    [InlineData(2, 1, false)]
+    public Task Only_committed_portal_exit_preserves_the_energy_selection_for_both_members(byte state, byte option, bool transfer) =>
+        TestGameplay.RunAsync(async () =>
+        {
+            var raid = new Dfo.Server.Data.Raids.AntonRaidEntryIdentity(Guid.NewGuid(), 1, 1, 2, 1);
+            var layout = PartyVisits.LayoutForTest() with { DungeonId = 218, Mode = new DungeonRunMode.AntonRaid(raid) };
+            var run = new DungeonRunState(layout, layout.StartCell, 19103, new HashSet<MazeCell> { layout.StartCell },
+                DateTimeOffset.UnixEpoch, RunId: DungeonRunId.New(),
+                Participants: [new(Leader.AccountId, Leader.CharacterId, 0, true), new(Member.AccountId, Member.CharacterId, 1, false)],
+                CurrentCellState: DungeonCellSeed.CompleteEmpty(layout.StartCell, 19103).Snapshot());
+            var runs = new RollbackRuns();
+            runs.SetCurrent(Leader.CharacterId, run with { Participant = run.Participants[0] });
+            runs.SetCurrent(Member.CharacterId, run with { Participant = run.Participants[1] });
+            var pending = DungeonEntryIntent.AntonRaid(raid, 221) with
+            {
+                HatcheryExit = new(run.RunId, 221, Leader, [Leader, Member], 1, 0, DateTimeOffset.MaxValue),
+            };
+            var raids = ProtocolAlgorithmFixture.Decorate(ProtocolAlgorithmFixture.Default<IAntonRaidDomainService>(),
+                (method, args) => method.Name switch
+                {
+                    nameof(IAntonRaidDomainService.CaptureHatcheryExit) when runs.Find(Leader.CharacterId) is not null => (true, pending),
+                    nameof(IAntonRaidDomainService.IsRaidChannelAsync) => (true, ValueTask.FromResult(true)),
+                    nameof(IAntonRaidDomainService.Selection) when Equals(args[2], pending) && Equals(args[1], 221)
+                        => (true, pending with { RaidTransferFrom = run.RunId }),
+                    _ => (false, null),
+                });
+            var sessions = new Sessions(Leader, Member);
+            var runtime = new PartyRuntime((Leader, EntryFor(Leader)), (Member, EntryFor(Member)));
+            var sender = new Sender();
+            var deliveries = new DungeonRunDeliveryRegistry();
+            deliveries.Register(run.RunId, [Leader, Member]);
+            var areas = new SessionPresenceDomainService();
+            var intents = new Dfo.Server.Application.World.DungeonEntryIntentDomainService(ProtocolAlgorithmFixture.NoSaoFloors.Create());
+            var handler = new EplpDriver(sessions, runtime, new PartyPositions(areas), runs, deliveries, sender,
+                TownAreaProjectionTestFactory.Create(sessions, runtime, sender, areas), NullLogger<EplpCommandHandler>.Instance,
+                parties: new Parties(Snapshot()), entryIntents: intents, raids: raids);
+            await handler.HandleAsync(Dispatch(Leader), new EplpCommandRequest(GameMessageMetadata.Empty, state, option), default);
+            foreach (var member in new[] { Leader, Member })
+            {
+                Assert.Equal(transfer ? pending : (DungeonEntryIntent?)null, intents.Find(member));
+                Assert.Equal(state == 1, runs.Ended.Contains(member.CharacterId));
+            }
+            if (!transfer) return;
+            var selection = DungeonSelectionTestDriver.Enter(new UnchangedState(), sessions, new RuntimeCurrentView(runtime),
+                new PartyVisits(), intents, sender, TownAreaProjectionTestFactory.Create(sessions, runtime, sender, areas),
+                NullLogger<EnterSelectDungeonHandler>.Instance, new Parties(Snapshot()), raids: raids);
+            await selection.HandleAsync(Dispatch(Leader), new EnterSelectDungeonRequest(GameMessageMetadata.Empty, 221), default);
+            foreach (var member in new[] { Leader, Member })
+            {
+                Assert.Null(intents.Authorize(member, 222, false));
+                Assert.Equal(run.RunId, intents.Authorize(member, 221, false)?.RaidTransferFrom);
+                Assert.NotNull(intents.Consume(member));
+                Assert.Null(intents.Authorize(member, 221, false));
+            }
+        });
 
     [Fact]
     public async Task Only_the_leader_can_return_the_frozen_dungeon_cohort_to_town()
