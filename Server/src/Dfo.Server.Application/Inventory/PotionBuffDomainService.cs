@@ -14,7 +14,7 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Application.Inventory;
 
 internal sealed class PotionBuffDomainService(IPotionBuffTable table, IDomainTransactionAccessor transactions,
-    OnlineCharacterRuntimeDomainService online, IItemUseRuleService rules) : IPotionBuffDomainService
+    OnlineCharacterRuntimeDomainService online, IItemUseRuleService rules, ITimedItemEffectTable timed, TimeProvider clock) : IPotionBuffDomainService
 {
     public bool HasActive(SelectedSessionIdentity session, CountedPotionKind kind) =>
         online.BenefitsOf(session)?.Read(transactions.Current).Effects<CountedPotion>()
@@ -80,6 +80,18 @@ internal sealed class PotionBuffDomainService(IPotionBuffTable table, IDomainTra
         var rows = await ActiveAsync(session.CharacterId, at, ct).ConfigureAwait(false);
         Track(session, rows.Select(p => p.Row).ToArray());
         return rows.Select(p => p.Row.BuffId).ToArray();
+    }
+
+    public async ValueTask RestoreExperienceAsync(SelectedSessionIdentity session, CancellationToken ct)
+    {
+        var active = await timed.ReadActiveAsync(session.CharacterId, clock.GetUtcNow(), ct).ConfigureAwait(false);
+        foreach (var row in active)
+        {
+            if (await rules.RuleForAsync(row.ItemId, ct).ConfigureAwait(false) is not { } rule
+                || !ItemUseEffectRuleService.IsPersistentExperiencePotion(row.ItemId, rule)) continue;
+            online.BenefitsOf(session)?.Grant(PotionBenefits.ExperienceUntil(rule.ExpBonusRate, row.ExpiresAt));
+            return;
+        }
     }
 
     public void Track(SelectedSessionIdentity session, IReadOnlyList<PotionBuffRow> rows) =>

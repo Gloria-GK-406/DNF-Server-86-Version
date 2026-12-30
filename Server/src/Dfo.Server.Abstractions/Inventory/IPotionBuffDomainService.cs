@@ -8,6 +8,7 @@ public sealed record PotionCharge(int BuffId, int Remaining);
 public interface IPotionBuffDomainService
 {
     ValueTask<IReadOnlyList<int>> RestoreAsync(SelectedSessionIdentity session, DateTimeOffset at, CancellationToken ct);
+    ValueTask RestoreExperienceAsync(SelectedSessionIdentity session, CancellationToken ct);
     bool HasActive(SelectedSessionIdentity session, Dfo.Server.Abstractions.Content.CountedPotionKind kind);
     PotionCharge? ConsumeClearPotion(SelectedSessionIdentity session, int dungeonLevel);
     int? ConsumeBossPotion(SelectedSessionIdentity session, Guid instance);

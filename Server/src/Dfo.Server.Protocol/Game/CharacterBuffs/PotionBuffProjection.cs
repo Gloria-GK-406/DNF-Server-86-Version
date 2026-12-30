@@ -45,6 +45,14 @@ internal sealed class PotionBuffEntry(IPotionBuffDomainService potions) : ISessi
     }
 }
 
+// BatchTail precedes publication. Restore only after Begin has created the selected generation.
+internal sealed class SpiritPotionEntry(IPotionBuffDomainService potions) : ISessionEntryParticipant
+{
+    public SessionEntrySlot Slot => SessionEntrySlots.AfterTown;
+    public ValueTask EnterAsync(ISessionEntryContext context, CancellationToken cancellationToken) =>
+        potions.RestoreExperienceAsync(context.Session, cancellationToken);
+}
+
 internal sealed class PotionBuffExpiry(IPotionBuffDomainService potions) : IManagedEventClientParticipant
 {
     public ValueTask<IReadOnlyList<ManagedEventClientContribution>> ComposeAsync(ManagedEventClientContext context, CancellationToken ct)
@@ -64,6 +72,7 @@ internal static class PotionBuffRegistration
         services.AddStackableUseOutcomeFrames<PotionBuffUseFrames>();
         services.AddStackableUseOutcomeFrames<OneMatchBuffFrames>();
         services.AddSessionEntryParticipant<PotionBuffEntry>();
+        services.AddSessionEntryParticipant<SpiritPotionEntry>();
         services.AddManagedEventClientParticipant<PotionBuffExpiry>(
             new(ManagedEventClientAnchor.AfterTownReturn, 551), new(ManagedEventClientAnchor.AfterFatigue, 551),
             new(ManagedEventClientAnchor.AfterTownAreaArrival, 551), new(ManagedEventClientAnchor.AfterCarriedItemsChanged, 551));

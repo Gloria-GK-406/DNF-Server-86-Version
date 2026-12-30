@@ -7,6 +7,9 @@ namespace Dfo.Server.Data.Inventory;
 /// </remarks>
 public static class A21InventoryLayout
 {
+    public const int FirstEmblem = 289;
+    public const int LastEmblem = 351;
+
     public static readonly GameSlot WornGuildMedal = new(InventoryContainerType.Equipment, 31);
 
     /// <exception cref="InventorySlotMappingException">The game coordinate is not a normal item slot.</exception>
@@ -19,7 +22,7 @@ public static class A21InventoryLayout
         InventoryContainerType.Main when In(source.Index, 121, 176) => Business(BusinessInventorySpace.Material, source.Index, 121),
         InventoryContainerType.Main when In(source.Index, 177, 232) => Business(BusinessInventorySpace.Quest, source.Index, 177),
         InventoryContainerType.Main when In(source.Index, 233, 288) => Business(BusinessInventorySpace.ExpertMaterial, source.Index, 233),
-        InventoryContainerType.Main when In(source.Index, 289, 351) => Business(BusinessInventorySpace.AvatarEmblem, source.Index, 289),
+        InventoryContainerType.Main when In(source.Index, FirstEmblem, LastEmblem) => Business(BusinessInventorySpace.AvatarEmblem, source.Index, FirstEmblem),
         InventoryContainerType.Main when In(source.Index, 354, 364) => Business(BusinessInventorySpace.SharedMaterial, source.Index, 354),
         InventoryContainerType.Avatar when In(source.Index, 0, 209) => Business(BusinessInventorySpace.Avatar, source.Index, 0),
         InventoryContainerType.PersonalCargo when In(source.Index, 0, 199) => Business(BusinessInventorySpace.PersonalCargo, source.Index, 0),
@@ -47,7 +50,7 @@ public static class A21InventoryLayout
         BusinessInventorySpace.Material => Game(source, InventoryContainerType.Main, 121, 55),
         BusinessInventorySpace.Quest => Game(source, InventoryContainerType.Main, 177, 55),
         BusinessInventorySpace.ExpertMaterial => Game(source, InventoryContainerType.Main, 233, 55),
-        BusinessInventorySpace.AvatarEmblem => Game(source, InventoryContainerType.Main, 289, 62),
+        BusinessInventorySpace.AvatarEmblem => Game(source, InventoryContainerType.Main, FirstEmblem, LastEmblem - FirstEmblem),
         BusinessInventorySpace.SharedMaterial => Game(source, InventoryContainerType.Main, 354, 10),
         BusinessInventorySpace.Avatar => Game(source, InventoryContainerType.Avatar, 0, 209),
         BusinessInventorySpace.PersonalCargo => Game(source, InventoryContainerType.PersonalCargo, 0, 199),

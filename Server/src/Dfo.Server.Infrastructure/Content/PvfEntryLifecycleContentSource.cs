@@ -355,7 +355,7 @@ internal sealed class PvfEntryLifecycleContentSource(
             3 or 11 when normalized.EndsWith("4", StringComparison.OrdinalIgnoreCase) => (345, 359),
             3 or 11 => (121, 176),
             4 => (177, 232),
-            9 => (289, 344),
+            9 => (A21InventoryLayout.FirstEmblem, A21InventoryLayout.LastEmblem),
             10 => (233, 288),
             13 => (49, 97),
             _ => (65, 120),

@@ -14,6 +14,11 @@ namespace Dfo.Server.Application.Inventory;
 internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IStackableActionDefinitionSource stackableActions,
     Dfo.Server.Abstractions.Configuration.IDailyResetRuleService days) : IItemUseEffectRuleService
 {
+    // Only the verified spirit potion templates survive selection changes. Group 99 alone is not an effect.
+    internal static bool IsPersistentExperiencePotion(int itemId, ItemUseRule rule) =>
+        itemId is 490003405 or 490003277 or 490001882 or 10005931 or 7829
+        && rule is { IsReadable: true, ExpBonusRate: > 0, EffectDurationMilliseconds: > 0, CooltimeGroup: 99 };
+
     // Three distribution variants of one potion: identical [explain] text and duration, no tag to recognise them by.
     private static bool IsWeaknessPotion(int itemId) => itemId is 490003164 or 10005376 or 10087825;
     internal const string RentPointAction = "[rent point]";
@@ -279,9 +284,14 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
         if (IsWeaknessPotion(item.ItemId))
             effects.Add(new GrantSessionBenefitEffect(PotionBenefits.Protection(TimeSpan.FromMilliseconds(rule.EffectDurationMilliseconds))));
         if (rule.ExpBonusRate > 0 && rule.EffectDurationMilliseconds > 0)
-            effects.Add(new GrantSessionBenefitEffect(PotionBenefits.Experience(rule.ExpBonusRate,
-                TimeSpan.FromMilliseconds(rule.EffectDurationMilliseconds))));
-        if (rule.PreventsStreetAssault || rule.ReinforcementPotion is not null)
+        {
+            var duration = TimeSpan.FromMilliseconds(rule.EffectDurationMilliseconds);
+            var grant = IsPersistentExperiencePotion(item.ItemId, rule)
+                ? PotionBenefits.ExperienceUntil(rule.ExpBonusRate, at + duration)
+                : PotionBenefits.Experience(rule.ExpBonusRate, duration);
+            effects.Add(new GrantSessionBenefitEffect(grant));
+        }
+        if (rule.PreventsStreetAssault || rule.ReinforcementPotion is not null || IsPersistentExperiencePotion(item.ItemId, rule))
             effects.Add(new StartTimedPotionEffect(item.ItemId, TimeSpan.FromMilliseconds(rule.EffectDurationMilliseconds)));
         if (ordinaryDisguise || monsterAction)
         {
