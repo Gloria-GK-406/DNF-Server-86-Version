@@ -7,6 +7,7 @@ using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.World;
+using Dfo.Server.Application.DomainEvents;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Events;
 using Dfo.Server.Data.Inventory;
@@ -546,6 +547,8 @@ public sealed class BingoWireTests
         await player.ReadUntilAsync(frame => frame.Is(0, 0x0023), ct);
         await player.FenceAsync(ct);
         Assert.True(settlement.Find(character)?.IsSettled);
+        // The wire fence observes settlement, but the reliable Bingo subscriber commits independently.
+        await server.Services.GetRequiredService<DomainEventDispatcher>().DrainOnceAsync("bingo.dungeon-clear", ct);
         await TestGameplay.RunAsync(server.Services, () => TestUseCase.RunAsync(server.Services, () => departure.EndRunAsync(runId)));
     }
 
