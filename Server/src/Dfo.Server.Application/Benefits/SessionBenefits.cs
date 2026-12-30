@@ -41,10 +41,19 @@ internal static class PotionBenefits
     internal static SessionGrant Protection(TimeSpan duration) =>
         new(new("prevent-weakness", "prevent weakness", 0, new PreventWeakness()), BenefitStacking.Refresh, duration);
 
-    internal static SessionGrant Experience(double rate, TimeSpan duration)
+    internal static SessionGrant Experience(double rate, TimeSpan duration) =>
+        ExperienceGrant(rate) with { Duration = duration };
+
+    internal static SessionGrant ExperienceUntil(double rate, DateTimeOffset expiresAt)
+    {
+        var grant = ExperienceGrant(rate);
+        return grant with { Benefit = grant.Benefit with { EndsAt = expiresAt } };
+    }
+
+    private static SessionGrant ExperienceGrant(double rate)
     {
         if (!double.IsFinite(rate) || rate <= 0) throw new ArgumentOutOfRangeException(nameof(rate));
-        return new(new("spirit-potion", "spirit potion", 500, new SpiritPotionBonus(rate)), BenefitStacking.Replace, duration);
+        return new(new("spirit-potion", "spirit potion", 500, new SpiritPotionBonus(rate)), BenefitStacking.Replace, null);
     }
 }
 
