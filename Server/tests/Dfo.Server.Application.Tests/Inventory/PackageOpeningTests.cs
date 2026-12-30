@@ -272,6 +272,82 @@ public sealed class PackageOpeningTests
         Assert.Equal(selected.ItemId, avatar.Core.ItemId); Assert.Equal(ability, avatar.Core.Attribute);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public async Task Single_box_uses_the_source_recipe_for_material_windows(byte type)
+    {
+        using var opening = new OpeningFixture();
+        var host = opening.Host;
+        opening.Content.Definitions[1000] = opening.Content.Definitions[1000] with { MaterialCount = 2 };
+        await host.Seed(71, 1000, 5);
+        await host.Seed(74, 2000, 10);
+        var result = await OpeningDomainTestDriver.Box(host, host.Session, new(type, 71, 0, 74, 0, 1));
+        Assert.NotNull(result.Receipt);
+        Assert.Equal(4, host.Count(1000));
+        Assert.Equal(8, host.Count(2000));
+    }
+
+    [Fact]
+    public async Task Only_the_keyless_window_accepts_a_single_box_without_a_material_recipe()
+    {
+        using var opening = new OpeningFixture();
+        var host = opening.Host;
+        opening.Content.Definitions[1000] = opening.Content.Definitions[1000] with { MaterialCount = 0, MaterialItemId = 0 };
+        await host.Seed(71, 1000, 2);
+        var input = new MagicBoxOpeningInput(3, 71, 0, -1, 0, 1);
+        var error = await Assert.ThrowsAsync<OpeningRejectedException>(() =>
+            OpeningDomainTestDriver.Box(host, host.Session, input));
+        Assert.Equal(OpeningRejection.InvalidRequest, error.Reason);
+        Assert.Equal(2, host.Count(1000));
+        var result = await OpeningDomainTestDriver.Box(host, host.Session, input with { ListType = 4 });
+        Assert.NotNull(result.Receipt);
+        Assert.Equal(1, host.Count(1000));
+    }
+
+    [Theory]
+    [InlineData(255, 1000, 2000, 10, false, OpeningRejection.InvalidRequest)]
+    [InlineData(3, 1001, 2000, 10, false, OpeningRejection.WrongItem)]
+    [InlineData(4, 1000, 2000, 10, false, OpeningRejection.InvalidRequest)]
+    [InlineData(3, 1000, 2001, 10, false, OpeningRejection.MissingMaterial)]
+    [InlineData(3, 1000, 2000, 0, false, OpeningRejection.MissingMaterial)]
+    [InlineData(3, 1000, 2000, 10, true, OpeningRejection.NoRoom)]
+    public async Task Single_box_rejection_preserves_both_stacks(byte type, int source, int material,
+        int count, bool full, OpeningRejection reason)
+    {
+        using var opening = new OpeningFixture();
+        var host = opening.Host;
+        await host.Seed(71, source, 5);
+        if (count > 0) await host.Seed(74, material, count);
+        if (full)
+            foreach (var slot in Enumerable.Range(9, 32)) await host.Seed(slot, 6001, 1);
+        var error = await Assert.ThrowsAsync<OpeningRejectedException>(() => OpeningDomainTestDriver.Box(
+            host, host.Session, new(type, 71, 0, 74, 0, 1)));
+        Assert.Equal(reason, error.Reason);
+        Assert.Equal(5, host.Count(source));
+        Assert.Equal(count, host.Count(material));
+        Assert.Equal(0, host.Count(6000));
+    }
+
+    [PvfFact]
+    public async Task Captured_sealed_pot_single_opening_consumes_one_pot_and_one_holy_water()
+    {
+        using var shop = new CeraShopFixture(useArchive: true);
+        var host = shop.Host;
+        await host.Seed(71, 2681819, 5);
+        await host.Seed(74, 2681820, 10);
+        var request = Assert.IsType<MagicBoxSingleOpeningRequest>(Decode(host, 0x00D0, Convert.FromHexString("0347004A00")));
+        Assert.Equal(new MagicBoxOpeningInput(3, 71, 0, 74, 0, 1), request.Input);
+        var result = await OpeningDomainTestDriver.Box(host, host.Session, request.Input!);
+        Assert.NotNull(result.Receipt);
+        Assert.NotEmpty(result.Primary);
+        Assert.Equal(4, host.Count(2681819));
+        Assert.Equal(9, host.Count(2681820));
+    }
+
     [SkippableFact]
     public async Task Captured_sixty_box_opening_consumes_only_the_named_boxes_and_hammers_and_grants_both_pools()
     {

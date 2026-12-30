@@ -60,8 +60,8 @@ public sealed class GameMagicBoxSingleOpeningCommandHandler(ISelectedSessionDoma
                 _ => throw new InvalidOperationException("Opening returned no action outcome."),
             };
         }
-        logger.LogInformation("MagicBoxSingleOpening connection={ConnectionId} slot={Slot} count={Count} result={Result} detail={Detail} luck={Before}->{After}",
-            command.Dispatch.Connection.ConnectionId, message.Input?.SourceSlot, message.Input?.Count, result.Rejection, result.Detail, result.LuckBefore, result.LuckAfter);
+        logger.LogInformation("MagicBoxSingleOpening connection={ConnectionId} slot={Slot} listType={ListType} materialSlot={MaterialSlot} count={Count} result={Result} detail={Detail} luck={Before}->{After}",
+            command.Dispatch.Connection.ConnectionId, message.Input?.SourceSlot, message.Input?.ListType, message.Input?.MaterialSlot, message.Input?.Count, result.Rejection, result.Detail, result.LuckBefore, result.LuckAfter);
         var response = new MagicBoxSingleOpeningResponse(message.Input, result);
         if (result.Receipt is { } receipt)
             await projections.ProjectAsync(new NotificationAudience.TheseCharacters([receipt.Session.CharacterId]),
