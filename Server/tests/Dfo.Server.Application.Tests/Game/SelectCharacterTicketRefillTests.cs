@@ -76,7 +76,7 @@ public sealed partial class SelectCharacterLifecycleTests
 
     private sealed class AddedRefill : IOnlineTicketRefillDomainService, IOnlineRefilledTicketRule
     {
-        public int TicketItemId => 9001;
+        public ValueTask<int> TicketItemIdAsync(CancellationToken ct) => ValueTask.FromResult(9001);
         public bool Result { get; init; } = true;
         public Action<SelectedSessionIdentity> OnRefill { get; set; } = _ => { };
         public ValueTask<bool> RefillOnlineTicketAsync(SelectedSessionIdentity session, CancellationToken ct)

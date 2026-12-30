@@ -15,5 +15,5 @@ public sealed record EquipmentResealQuote(EquipmentQualityRejection Rejection, i
 public interface IEquipmentResealRuleService
 {
     bool SupportsMaterial(int itemId);
-    ValueTask<EquipmentResealQuote> QuoteAsync(ItemSnapshot equipment, CancellationToken ct);
+    ValueTask<EquipmentResealQuote> QuoteAsync(ItemSnapshot equipment, int materialItemId, CancellationToken ct);
 }

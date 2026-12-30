@@ -72,8 +72,9 @@ internal sealed class FeedBeanstalkCommandHandler(ISelectedSessionDomainService 
             await outbox.RegisterBatchAsync(connection, [new FeedBeanstalkResponse(false)], ct).ConfigureAwait(false);
             return false;
         }
-        var outcome = await units.WriteAsync(execution, new("beanstalk-feed", [new(session, connection, input.Metadata)]),
-            async (_, token) => new FeedOutcome(await beanstalk.FeedAsync(session, slot, token).ConfigureAwait(false)), ct)
+        var outcome = await units.WriteAsync(execution, new("beanstalk-feed", [new(session, connection, input.Metadata)],
+                Footprint: CommandFootprintMode.NonRequest),
+            async (unit, token) => new FeedOutcome(await beanstalk.FeedAsync(session, slot, unit.Footprint, token).ConfigureAwait(false)), ct)
             .ConfigureAwait(false);
         if (!sessions.IsInWorld(session)) return false;
         if (outcome.Result is not { } result)
@@ -109,7 +110,7 @@ internal static class BeanstalkRegistration
 {
     internal static void AddBeanstalkSlice(this IServiceCollection services)
     {
-        services.AddQuestClearCouponAction<BeanstalkCoupon>();
+        services.AddQuestClearCouponAction<MaterialCompoundCoupon>();
         services.AddGameCmdMessageDecoder<FeedBeanstalkDecoder>(ClientMessageType.GameFeedBeanstalk);
         services.AddGameCmdMessageEncoder<FeedBeanstalkResponse, FeedBeanstalkEncoder>();
         services.AddGameNotiMessageEncoder<BeanstalkStageMessage, GameNotiStateSynchronizationEncoder<BeanstalkStageMessage>>();

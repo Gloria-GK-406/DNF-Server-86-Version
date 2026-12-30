@@ -68,6 +68,10 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                     throw Refuse(CeraShopRejection.InvalidRequest, "Avatar coupons require a matching personal avatar tier.");
                 if (gift && (product.GiftDisallowed || product.IsService))
                     throw Refuse(CeraShopRejection.GiftDisallowed, $"Product {entry.ProductId} cannot be sent as a gift.");
+                if (A21CeraShopServices.IsBound(product.ItemId)
+                    && (product is not { IsService: true, Count: 1, Price.Period: 0, Premium: null }
+                        || product.Category != (A21CeraShopServices.IsPremium(product.ItemId) ? "[premium]" : "[item]")))
+                    throw Refuse(CeraShopRejection.UnsupportedProduct, "Invalid client service offer.");
                 var skillBuild = SkillBuildExpansionRule.Sells(product);
                 // Only the skill build ticket has a known one-per-purchase meaning; any other listed product stays refused.
                 if (product.NotStackableBuy && !skillBuild)
@@ -98,8 +102,7 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                         throw Refuse(CeraShopRejection.PurchaseRestricted, "An account-limited product may occur only once in a cart.");
                     purchaseGroups.Add(product.PurchaseGroupId);
                 }
-                var characterRename = product is { ProductId: CharacterRenameRuleService.MallProduct,
-                    ItemId: CharacterRenameRuleService.MallCard, Category: "[premium]", IsService: true, Count: 1 };
+                var characterRename = product.ItemId == A21CeraShopServices.CharacterRenameCard;
                 if (product.IsService && !characterRename)
                 {
                     if (!entry.AvatarChoices.IsEmpty || !entry.Selections.IsEmpty
@@ -109,7 +112,7 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                         product.ProductId, product.ItemId, cancellationToken).ConfigureAwait(false);
                     if (expansion is not null && product.Count == 1 && price.Period == 0)
                         expansions.Add(expansion);
-                    else if (product is { Category: "[premium]", ItemId: 2660239, Count: 1 } && price.Period == 0)
+                    else if (product.ItemId == A21CeraShopServices.CharacterSlotKit)
                         extraCharacterSlots++;
                     else if (skillBuild)
                     {
@@ -165,8 +168,12 @@ internal sealed class CeraShopRuleService(ICeraShopDefinitionSource content,
                     price = price with { Gold = 0, Cera = 0 };
                 }
                 // Hold the purchased right as a card until the character confirms a new name.
-                if (characterRename && root.Kind == CeraShopItemKind.Service)
+                if (characterRename)
+                {
+                    if (root is not { ItemId: A21CeraShopServices.CharacterRenameCard, Kind: CeraShopItemKind.Service })
+                        throw Refuse(CeraShopRejection.UnsupportedProduct, "Missing character rename card declaration.");
                     root = root with { Kind = CeraShopItemKind.Stackable };
+                }
                 if (root.Kind != CeraShopItemKind.Package && (!entry.AvatarChoices.IsEmpty || !entry.Selections.IsEmpty))
                     throw Refuse(CeraShopRejection.InvalidChoice, "Options lists require a package declaration.");
                 await ExpandAsync(root, product.Count, Expiration(price.Period, now), entry.Attribute,

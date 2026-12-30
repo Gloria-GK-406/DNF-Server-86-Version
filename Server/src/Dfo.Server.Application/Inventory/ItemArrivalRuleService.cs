@@ -196,12 +196,22 @@ internal sealed class ItemArrivalRuleService : IItemArrivalRuleService
 internal sealed class DailyRefillRuleService(IDailyResetRuleService reset, IEnumerable<IOnlineRefilledTicketRule> onlineTickets)
     : IDailyRefillRuleService
 {
-    private readonly IReadOnlySet<int> onlineTicketIds = onlineTickets.Select(x => x.TicketItemId).ToHashSet();
+    // Content providers cache the underlying declarations. Resolve the small set once per batch
+    // so a cancelled lookup cannot poison future logins.
+    public async ValueTask<IReadOnlySet<int>> IndependentTicketIdsAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var ids = new HashSet<int>();
+        foreach (var rule in onlineTickets)
+        {
+            var id = await rule.TicketItemIdAsync(ct).ConfigureAwait(false);
+            if (id > 0) ids.Add(id);
+        }
+        return ids;
+    }
 
     public string PeriodOf(DateTimeOffset preparedAt) =>
         reset.PeriodDay(preparedAt).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    public bool UsesIndependentPeriod(DailyRefillRule rule) => onlineTicketIds.Contains(rule.ItemId);
 
     /// <remarks>
     /// The recorded day is compared, not merely looked for: a record that only said "claimed" would

@@ -20,6 +20,8 @@ internal sealed class HalloweenTrainDomainService(
         if (!await gate.IsAvailableAsync(GatedContent.Dungeon(entry.DungeonId), clock.GetUtcNow(), ct).ConfigureAwait(false))
             return DungeonEntryAttempt.Refused(DungeonEntryFailure.OutsideOpeningHours);
 
+        var options = await rules.AdmissionAsync(ct).ConfigureAwait(false);
+        if (options is null) return DungeonEntryAttempt.Refused(DungeonEntryFailure.ConfigurationInvalid);
         DungeonLayout layout;
         try
         {
@@ -29,7 +31,7 @@ internal sealed class HalloweenTrainDomainService(
         {
             return DungeonEntryAttempt.Refused(DungeonEntryFailure.ConfigurationInvalid, error.Message);
         }
-        return await admission.ExecuteAsync(entry, rules.AdmissionOptions,
+        return await admission.ExecuteAsync(entry, options,
             (receipt, token) => visits.EnterGrantedPartyAsync(entry.Participants, layout, entry.Facts, receipt, token), ct)
             .ConfigureAwait(false);
     }

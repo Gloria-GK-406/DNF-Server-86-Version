@@ -6,7 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Server/src/Dfo.Pvf/Dfo.Pvf.csproj" />
-    <ProjectReference Include="../../Server/src/Dfo.Server.Data/Dfo.Server.Data.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../PvfPackageContentRepair/PvfPackageContentRepair.csproj" />
+    <ProjectReference Include="../../Server/src/Dfo.Server.Infrastructure/Dfo.Server.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

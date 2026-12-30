@@ -83,6 +83,7 @@ internal sealed class PvfItemPlacementDefinitionSource(
                     DestinationFor(metadata))
                 {
                     WorldClass = metadata.WorldClass,
+                    IsTowerPotion = metadata.IsTowerPotion && !_equipment.ContainsKey(itemId),
                     ItemId = itemId,
                     EquipmentDurability = metadata.WorldClass == ItemWorldClass.Equipment && metadata.ItemKind != 6
                         ? PvfEquipmentDurability.Read(archive, _equipment, itemId)

@@ -8,21 +8,12 @@ using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Application.Events;
 
-internal sealed class FishingRuleService(FishingRuleOptions options, IPackageOpeningDefinitionSource content,
+internal sealed class FishingRuleService(FishingRuleOptions options, IFishingContentSource content,
     IPackageOpeningRuleService rolls, IItemPlacementRuleService placements)
 {
-    private const int CanItem = 490003474;
-    private const int RareBag = 490003466;
-    private const int NoCatch = 10002589;
-    private const int MusicBox = 10002928;
-    private const int FirstPool = 490003475;
-
     internal static readonly TimeSpan OnlineSampleInterval = TimeSpan.FromSeconds(10);
-    private static readonly ImmutableArray<int> Milestones = [900, 1800, 3600];
-    private static readonly ImmutableArray<int> BaitAmounts = [15, 10, 5];
-    private static ImmutableArray<int> Baits { get; } = [490003446, 490003447, 490003448];
-    private static ImmutableArray<int> PondBaits { get; } = [.. Baits, 490003449];
-    private static ImmutableArray<int> Catches { get; } = [490003474, 490003451, 490003452, 490003453, 490003454];
+
+    internal ValueTask<FishingDefinition?> DefinitionAsync(CancellationToken ct) => content.LoadAsync(ct);
 
     internal bool MeetsLevel(int level) => level >= options.MinimumLevel;
     internal static bool IsPondArea(TownAreaKey? area) => area is
@@ -39,37 +30,39 @@ internal sealed class FishingRuleService(FishingRuleOptions options, IPackageOpe
     internal bool CanSettlePond(FishingDay state, DateTimeOffset now) =>
         state.LastCatch is not { } last || (now - last).TotalSeconds >= options.WaitSeconds;
 
-    internal static ImmutableArray<ItemDeliveryGrant> StarterBait() =>
-        [.. Baits.Select(item => new ItemDeliveryGrant(item, 1))];
+    internal static ImmutableArray<ItemDeliveryGrant> StarterBait(FishingDefinition pond) =>
+        [.. pond.Tiers.Take(pond.Steps.Length).Select(tier => new ItemDeliveryGrant(tier.BaitId, 1))];
 
-    internal static FishingDay SampleOnline(FishingDay state, string session, DateTimeOffset now)
+    internal static FishingDay SampleOnline(FishingDefinition pond, FishingDay state, string session, DateTimeOffset now)
     {
-        if (state.Claimed >= Milestones.Length) return state;
+        if (state.Claimed >= pond.Steps.Length) return state;
         var seconds = now.ToUnixTimeSeconds();
         if (seconds <= state.SampleAt) return state;
         var delta = seconds - state.SampleAt;
-        var credited = state.SampleSession == session && delta <= 30 ? (int)delta : 0;
+        var credited = state.SampleSession == session && delta <= 30 ? delta : 0;
         return state with
         {
             SampleSession = session,
             SampleAt = seconds,
-            OnlineSeconds = Math.Min(Milestones[^1], state.OnlineSeconds + credited),
+            OnlineSeconds = (int)Math.Min(pond.Steps[^1].AtSeconds, state.OnlineSeconds + credited),
         };
     }
 
-    internal static FishingBaitView ProjectBait(FishingDay state)
+    internal static FishingBaitView ProjectBait(FishingDefinition pond, FishingDay state)
     {
-        if (state.Claimed >= Milestones.Length) return new(false, 0, -1);
-        var start = state.Claimed == 0 ? 0 : Milestones[state.Claimed - 1];
-        var elapsed = Math.Clamp(state.OnlineSeconds - start, 0, Milestones[state.Claimed] - start);
-        return new(state.OnlineSeconds >= Milestones[state.Claimed], (uint)elapsed, (sbyte)state.Claimed);
+        if (state.Claimed < 0 || state.Claimed >= pond.Steps.Length) return new(false, 0, -1);
+        var start = state.Claimed == 0 ? 0 : pond.Steps[state.Claimed - 1].AtSeconds;
+        var threshold = pond.Steps[state.Claimed].AtSeconds;
+        var elapsed = Math.Clamp(state.OnlineSeconds - start, 0, threshold - start);
+        return new(state.OnlineSeconds >= threshold, (uint)elapsed, (sbyte)state.Claimed);
     }
 
-    internal static (FishingDay Next, ItemDeliveryGrant Reward)? PlanBaitClaim(FishingDay state) =>
-        ProjectBait(state).Ready
-            ? (state with { Claimed = state.Claimed + 1 },
-                new(Baits[state.Claimed], BaitAmounts[state.Claimed]))
-            : null;
+    internal static (FishingDay Next, ItemDeliveryGrant Reward)? PlanBaitClaim(FishingDefinition pond, FishingDay state)
+    {
+        if (!ProjectBait(pond, state).Ready) return null;
+        var step = pond.Steps[state.Claimed];
+        return (state with { Claimed = state.Claimed + 1 }, new(step.BaitId, step.Count));
+    }
 
     private static bool IsUsablePondBait(ItemSnapshot bait, DateTimeOffset now) =>
         bait is { IsPile: true, Count: > 0, IsMirror: false, EquipmentLockId: 0, SortLockFlag: 0 }
@@ -79,10 +72,9 @@ internal sealed class FishingRuleService(FishingRuleOptions options, IPackageOpe
         DateTimeOffset now, CancellationToken ct)
     {
         if (!options.IsValid) return new("钓鱼参数超出允许范围。");
-        for (var tier = 0; tier < PondBaits.Length; tier++)
-            if (await ReadPoolAsync(tier, ct).ConfigureAwait(false) is null)
-                return new($"缺少或不支持钓鱼第 {tier + 1} 档奖池。");
-        foreach (var id in PondBaits.Concat(Catches).Append(RareBag))
+        if (await DefinitionAsync(ct).ConfigureAwait(false) is not { } pond)
+            return new("钓鱼需要完整的四档鱼饵与奖池、三档在线奖励及钓鱼精灵的鱼种兑换链。");
+        foreach (var id in pond.Tiers.Select(t => t.BaitId).Concat(pond.Fish).Append(pond.Can).Append(pond.RareBag))
         {
             var placement = await placements.PlacementForAsync(id, ct);
             if (placement is null || placement.WorldClass != ItemWorldClass.Interchangeable
@@ -94,37 +86,18 @@ internal sealed class FishingRuleService(FishingRuleOptions options, IPackageOpe
         return new(null);
     }
 
-    private async ValueTask<OpeningPackageDefinition?> ReadPoolAsync(int tier, CancellationToken ct)
+    internal ImmutableArray<ItemDeliveryGrant> PreparePondRewards(FishingDefinition pond,
+        ItemSnapshot bait, DateTimeOffset now, int seed)
     {
-        var pool = await content.GetAsync(FirstPool + tier, ct).ConfigureAwait(false);
-        if (pool is not { Kind: OpeningPackageKind.Package, Diagnostics.IsEmpty: true, FixedRewards.IsEmpty: true }
-            || pool.Pools.Length != (tier < 2 ? 2 : 3)
-            || !Valid(pool.Pools[0], item => item == CanItem || item == MusicBox)
-            || !Valid(pool.Pools[1], item => item == NoCatch || Catches.Skip(1).Contains(item))
-            || (pool.Pools.Length == 3 && !Valid(pool.Pools[2], item => item == NoCatch || item == RareBag)))
-            return null;
-        return pool;
-    }
+        if (!IsUsablePondBait(bait, now)
+            || pond.Tiers.FirstOrDefault(t => t.BaitId == bait.ItemId) is not { Pool: var pool }) return [];
 
-    internal async ValueTask<ImmutableArray<ItemDeliveryGrant>> PreparePondRewardsAsync(
-        ItemSnapshot bait, DateTimeOffset now, int seed, CancellationToken ct)
-    {
-        if (!IsUsablePondBait(bait, now))
-            return [];
-        var tier = PondBaits.IndexOf(bait.ItemId);
-        if (tier < 0 || await ReadPoolAsync(tier, ct).ConfigureAwait(false) is not { } pool)
-            return [];
-
-        // The same-period announcement promises a can; the first PVF group also references
+        // The same-period announcement promises a can. The first PVF group also references
         // a client-side music-box effect, not an inventory item. Leave that effect disabled.
         var items = rolls.Roll(pool with { Pools = pool.Pools.RemoveAt(0) }, OpeningDraw.Plain, seed);
-        return [new(CanItem, 1), .. items.Where(reward => reward.ItemId != NoCatch)
+        return [new(pond.Can, 1), .. items.Where(reward => reward.ItemId != pond.NoCatch)
             .Select(reward => new ItemDeliveryGrant(reward.ItemId, reward.Count))];
     }
-
-    private static bool Valid(OpeningRewardPool pool, Func<int, bool> known) =>
-        pool is { Draws: 1, Job: null } && !pool.Choices.IsEmpty
-        && pool.Choices.All(choice => choice.Weight > 0 && choice.Reward.Count == 1 && known(choice.Reward.ItemId));
 }
 
 internal sealed record FishingRuleOptions(int MinimumLevel, int WaitSeconds)

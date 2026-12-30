@@ -3,8 +3,10 @@ using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Transactions;
+using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Inventory;
 using Dfo.Server.Application.Transactions;
+using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.World;
 using Dfo.Server.Protocol.Game.Outworld;
@@ -58,6 +60,30 @@ public sealed class EquipmentOutworldDomainTests
             Assert.Equal(allowed ? 0 : 1, shop.Count(scroll));
         });
     }
+
+    [Theory]
+    [InlineData(870001, 4, false, EquipmentOutworldRejection.None)]
+    [InlineData(870001, 2, false, EquipmentOutworldRejection.MaterialUnavailable)]
+    [InlineData(870001, 4, true, EquipmentOutworldRejection.InvalidState)]
+    [InlineData(870002, 4, false, EquipmentOutworldRejection.MaterialUnavailable)]
+    [InlineData(870003, 4, false, EquipmentOutworldRejection.MaterialUnavailable)]
+    [InlineData(490001781, 4, false, EquipmentOutworldRejection.MaterialUnavailable)]
+    public Task Golden_clear_follows_the_table_count_action_and_town_requirement(
+        int itemId, int quantity, bool inDungeon, EquipmentOutworldRejection expected) =>
+        TestGameplay.RunAsync(async () =>
+        {
+            using var shop = Fixture(inDungeon);
+            var original = Piece() with { AmplifyType = 0x80 };
+            await shop.SeedCore(9, original);
+            await shop.Seed(121, itemId, quantity);
+
+            var result = await Apply(shop, EquipmentOutworldAction.Purify, 0, itemId);
+
+            Assert.Equal(expected, result.Rejection);
+            var cleared = expected == EquipmentOutworldRejection.None;
+            Assert.Equal(cleared ? original with { AmplifyType = 0 } : original, await Read(shop));
+            Assert.Equal(cleared ? quantity - 3 : quantity, shop.Count(itemId));
+        });
 
     [Theory]
     [InlineData(1183, 0x80, 0, 0, 0, 1)] // purify rolls vitality with fixed seed
@@ -283,9 +309,11 @@ public sealed class EquipmentOutworldDomainTests
         });
     }
 
-    private static ShopFixture Fixture() => new(services =>
+    private static ShopFixture Fixture(bool inDungeon = false) => new(services =>
     {
+        if (inDungeon) services.AddSingleton<IDungeonRunQueryDomainService>(new ActiveDungeon());
         services.AddSingleton<IEquipmentOutworldContentSource>(new Content());
+        services.AddSingleton<IStackableActionDefinitionSource>(new Content());
         services.AddSingleton<IEquipmentReinforcementDefinitionSource>(new Equipment());
         services.AddSingleton<IEquipmentDefinitionSource>(new Equipment());
         services.AddSingleton<IEquipmentOutworldSeedSource>(new Seed());
@@ -312,8 +340,26 @@ public sealed class EquipmentOutworldDomainTests
         return result;
     }
 
-    private sealed class Content : IEquipmentOutworldContentSource
+    private sealed class ActiveDungeon : IDungeonRunQueryDomainService
     {
+        public DungeonRunState? Find(CharacterId characterId) =>
+            new(new(1, 0, 1, 1, default, default, 1, 0, new Dictionary<MazeCell, DungeonCellDefinition>()),
+                default, 1, new HashSet<MazeCell>(), DateTimeOffset.UnixEpoch, CurrentCellState: new(default, 1, 1, 0, [], []));
+
+        public DungeonRunState? Find(DungeonRunId runId) => null;
+    }
+
+    private sealed class Content : IEquipmentOutworldContentSource, IStackableActionDefinitionSource
+    {
+        public ValueTask<StackableActionDefinition?> GetAsync(int itemId, CancellationToken ct) =>
+            ValueTask.FromResult<StackableActionDefinition?>(itemId switch
+            {
+                870001 or 490001781 => new("[equipment purify]", 1, 0, 0, true),
+                870002 => new("[equipment invest]", 1, 0, 0, true),
+                870003 => new("[equipment purify]", 1, 0, 0, true) { ActionOperands = [1] },
+                _ => null,
+            });
+
         public ValueTask<EquipmentOutworldTable?> GetAsync(CancellationToken ct) =>
             ValueTask.FromResult<EquipmentOutworldTable?>(new(55,
                 new Dictionary<int, int> { [1183] = 1 },
@@ -323,7 +369,10 @@ public sealed class EquipmentOutworldDomainTests
                 new Dictionary<int, EquipmentOutworldMaterialDefinition> { [1188] = new(3, 1) },
                 new Dictionary<int, IReadOnlyDictionary<byte, ushort>>
                     { [2] = new Dictionary<byte, ushort> { [1] = 5, [2] = 5, [3] = 5, [4] = 5 } },
-                [new(1, 1_000_000), new(2, 1), new(3, 1), new(4, 1)]));
+                [new(1, 1_000_000), new(2, 1), new(3, 1), new(4, 1)])
+            {
+                GoldPurifyMaterials = new Dictionary<int, int> { [870001] = 3, [870002] = 1, [870003] = 1 },
+            });
     }
 
     private sealed class Equipment : IEquipmentReinforcementDefinitionSource, IEquipmentDefinitionSource

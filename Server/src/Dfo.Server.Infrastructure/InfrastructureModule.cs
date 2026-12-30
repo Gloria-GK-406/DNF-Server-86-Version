@@ -122,6 +122,7 @@ public sealed class InfrastructureModule : IServerModule
         services.TryAddSingleton<Dfo.Server.Abstractions.World.ICycleDungeonDefinitionSource, PvfCycleDungeonDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.World.IMirrorDungeonDefinitionSource, PvfMirrorDungeonDefinitionSource>();
         services.TryAddSingleton<IMailItemDefinitionSource, PvfMailItemDefinitionSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.PrivateStore.IPrivateStoreDollDefinitionSource, PvfPrivateStoreDollDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Auction.IAuctionItemDefinitionSource, PvfAuctionItemDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Content.ILimitedCubeDefinitionSource, PvfLimitedCubeDefinitionSource>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Content.IEquipmentEffectRuneDefinitionSource, PvfEquipmentEffectRuneDefinitionSource>();
@@ -241,6 +242,15 @@ public sealed class InfrastructureModule : IServerModule
         services.TryAddSingleton<IEquipmentDisjointDefinitionSource,
             PvfEquipmentDisjointDefinitionSource>();
         services.TryAddSingleton<IItemUseRuleDefinitionSource, PvfItemUseRuleDefinitionSource>();
+        services.TryAddSingleton<IGrowthEquipmentDefinitionSource, PvfGrowthEquipmentDefinitionSource>();
+        services.TryAddSingleton<PvfActivityStackableIndex>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Events.IGuessNumberItemContentSource, PvfGuessNumberItemContentSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Events.ISeriaDecorationMaterialSource, PvfSeriaDecorationMaterialSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Events.ILuckyBalloonItemContentSource, PvfLuckyBalloonItemContentSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Events.IBeanstalkItemContentSource, PvfBeanstalkItemContentSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Events.IJewelryBattleContentSource, PvfJewelryBattleContentSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Events.ISnorkelingContentSource, PvfSnorkelingContentSource>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Events.IFishingContentSource, PvfFishingContentSource>();
         services.TryAddSingleton<IExperienceItemDefinitionSource, PvfExperienceItemDefinitionSource>();
         services.TryAddSingleton<IStackableActionDefinitionSource, PvfStackableActionDefinitionSource>();
         services.TryAddSingleton<IPaidCareerChangeContentSource, PvfPaidCareerChangeContentSource>();
@@ -253,6 +263,7 @@ public sealed class InfrastructureModule : IServerModule
     private static void AddContentWarmups(IServiceCollection services) => services
         .AddContentWarmup<IEquipmentGrowthDefinitionSource>()
         .AddContentWarmup<Dfo.Server.Abstractions.Auction.IAuctionItemDefinitionSource>()
+        .AddContentWarmup<Dfo.Server.Abstractions.PrivateStore.IPrivateStoreDollDefinitionSource>()
         .AddContentWarmup<IEquipmentEmancipateDefinitionSource>()
         .AddContentWarmup<Dfo.Server.Abstractions.Achievements.IAchievementDefinitionSource>()
         .AddContentWarmup<Dfo.Server.Abstractions.Achievements.ITitleBookDefinitionSource>()
@@ -342,6 +353,7 @@ public sealed class InfrastructureModule : IServerModule
         .AddContentWarmup<IItemMakingDefinitionSource>()
         .AddContentWarmup<INpcProductionContentSource>()
         .AddContentWarmup<IRecipeContentSource>()
+        .AddContentWarmup<PvfActivityStackableIndex>()
         .AddContentWarmup<IStackableActionDefinitionSource>()
         .AddContentWarmup<ITeleportConsumableDefinitionSource>()
         .AddContentWarmup<Dfo.Server.Abstractions.World.ILostLandConsumableDefinitionSource>()

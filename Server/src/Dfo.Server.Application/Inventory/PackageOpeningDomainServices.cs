@@ -24,14 +24,19 @@ internal sealed class PackageOpeningDomainService(IOpeningInventoryDomainService
         var useRule = await plans.SourceRuleAsync(source.ItemId, ct).ConfigureAwait(false);
         var definition = await rules.DefinitionAsync(source.ItemId, OpeningPackageKind.Package, ct).ConfigureAwait(false);
         if (definition.MaterialCount != 0) throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "This entry supplies no material.");
+        var owners = participants.Where(candidate => candidate.Handles(source.ItemId)).Take(2).ToArray();
+        if (owners.Length > 1)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Multiple events claim this package.");
+        var participant = owners.SingleOrDefault();
+        if (definition.RequiredActivity != OpeningPackageActivity.None && participant?.Activity != definition.RequiredActivity)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "The declared activity cannot process this package.");
         await inventory.RequireRoomAsync(session, rules.RoomBeforeDrawing(definition), ct).ConfigureAwait(false);
         var job = await OpenerJob.ReadAsync(characters, session, ct).ConfigureAwait(false);
         var drawn = rules.Roll(definition, new(input.SelectedItems, input.Category, job), Random.Shared.Next());
         var rolled = await rules.ExpandAsync(drawn, job, Random.Shared.Next(), ct).ConfigureAwait(false);
         var grants = await rules.PrepareAsync(rolled, now, ct).ConfigureAwait(false);
-        var participant = participants.SingleOrDefault(candidate => candidate.SourceItemId == source.ItemId);
         var participation = participant is null ? null
-            : await participant.PrepareAsync(session, source.Snapshot.Lifetime, grants, now, ct).ConfigureAwait(false);
+            : await participant.PrepareAsync(session, source.ItemId, source.Snapshot.Lifetime, grants, now, ct).ConfigureAwait(false);
         var plan = plans.Build(source.ItemId, useRule, plans.SourceCosts(sourceSlot, source.ItemId, useRule, definition.SourceCount),
             participation?.Grants ?? grants, await inventory.ReadPremiumsAsync(session, ct).ConfigureAwait(false), now,
             delivery: participation?.Delivery ?? ItemDeliveryMode.InventoryThenMail);

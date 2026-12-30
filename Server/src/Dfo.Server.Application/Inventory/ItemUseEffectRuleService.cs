@@ -35,13 +35,6 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
         "[use effect explain]", "[APID string]",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    private static readonly FrozenSet<string> ClientPotionEffectTags = new[]
-    {
-        "[hp recovery]", "[mp recovery]", "[active status recovery]", "[except status recovery]",
-        "[stat change]", "[my status]", "[buff]", "[appendage group]", "[element attack posion]", "[summon apc]",
-        "[change ultimate skill cutscene]",
-    }.ToFrozenSet(StringComparer.Ordinal);
-
     public async ValueTask<ItemUseRule?> RuleForAsync(int itemId, CancellationToken ct)
     {
         var rule = await judgement.RuleForAsync(itemId, ct).ConfigureAwait(false);
@@ -63,7 +56,7 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
             return null;
         if (await RuleForAsync(itemId, ct).ConfigureAwait(false) is not { IsReadable: true } rule)
             return null;
-        if (rule.SkillPoints is not null) return null;
+        if (rule.GrantsReviveCoin || rule.ResetsSkills || rule.SkillPoints is not null) return null;
         if (rule.PetFoodAmount > 0 || rule.Action == RentPointAction)
             return rule;
         if (rule.Action is not null || rule.SharedEffectSelector is not null)
@@ -87,7 +80,7 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
             return rule.IsConsumedOnUse && rule.RootTags.All(OrdinaryItemTags.Contains) ? rule : null;
         if (rule.PotionBuff is not null)
             return rule is { IsConsumedOnUse: true, EffectDurationMilliseconds: > 0 }
-                && rule.RootTags.All(tag => OrdinaryItemTags.Contains(tag) || tag == "[usable event]") ? rule : null;
+                && rule.RootTags.All(tag => OrdinaryItemTags.Contains(tag) || tag is "[usable event]" or "[server timed potion]") ? rule : null;
         // A21 handles placement and throws locally. The exclusive dungeon tag does not gate the debit.
         if (rule.StackableType == "[throw]" || (rule.StackableType == "[set]" && rule.IsConsumedOnUse))
             return rule.RootTags.Contains("[int data]") && rule.RootTags.All(tag =>
@@ -120,13 +113,13 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
             return isConsumable && rule.RootTags.All(tag => OrdinaryItemTags.Contains(tag)
                 || tag is "[monster summons]" or "[event monster summons]" or "[hp recovery]" or "[mp recovery]") ? rule : null;
         if (!hasExperienceEffect && rule.OneMatchBuff is null && !rule.ClientOnlyEffect
-            && !rule.RootTags.Any(ClientPotionEffectTags.Contains)) return null;
+            && !rule.RootTags.Any(ItemUseRule.IsClientPotionEffectTag)) return null;
         // A21 applies recovery locally on foods carrying [medal].
         var isRecoveryFood = isConsumable
             && (rule.RootTags.Contains("[hp recovery]") || rule.RootTags.Contains("[mp recovery]"));
         // Only the local stat changes were observed. Party propagation is unverified.
         var statModifier = rule.ClientOnlyEffect && rule.RootTags.Contains("[stat change]");
-        return rule.RootTags.All(tag => OrdinaryItemTags.Contains(tag) || ClientPotionEffectTags.Contains(tag)
+        return rule.RootTags.All(tag => OrdinaryItemTags.Contains(tag) || ItemUseRule.IsClientPotionEffectTag(tag)
             || statModifier && tag is "[purchase limit belmaias grade]" or "[appendage stackable buff index]"
             || isRecoveryFood && tag == "[medal]"
             || isConsumable && tag == "[buff additional value]" && rule.RootTags.Contains("[buff]")
@@ -140,7 +133,7 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
         var tags = rule.RootTags;
         var matches = tags.Contains("[int data]") || tags.Contains("[buff]")
             || tags.Contains("[stat change]") && tags.Contains("[my status]");
-        return matches && tags.All(tag => OrdinaryItemTags.Contains(tag) || ClientPotionEffectTags.Contains(tag)
+        return matches && tags.All(tag => OrdinaryItemTags.Contains(tag) || ItemUseRule.IsClientPotionEffectTag(tag)
             || tag is "[exclusive dungeon]" or "[int data]");
     }
 

@@ -167,7 +167,7 @@ internal sealed class BingoNativeClientParticipant(IBingoNativeDomainService gam
     public async ValueTask<IReadOnlyList<ManagedEventClientContribution>> ComposeAsync(ManagedEventClientContext context,
         CancellationToken ct)
     {
-        if (context is ManagedEventClientContext.CarriedItemsChanged items && !items.ItemIds.Any(BingoNativeContent.IsBox))
+        if (context is ManagedEventClientContext.CarriedItemsChanged items && !items.ItemIds.Any(game.IsBox))
             return [];
         if (context is ManagedEventClientContext.TownReturn { OwnState: false }
             || await game.ViewAsync(context.Session, context.At, ct).ConfigureAwait(false) is not { } state)

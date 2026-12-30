@@ -25,7 +25,7 @@ internal sealed partial class PvfRecipeContentSource
     // its action. A product request must never follow that action or recursively craft inputs.
     private RecipePlan? ReadLinkedCompound(PvfArchive archive, int id)
     {
-        var source = CompoundScript(archive, id);
+        var source = CompoundScript(archive, id, paths, equipment);
         if (source is null || !CompoundTarget(archive, source, out var target)) return null;
         if (target == 0 || target == id) return CompoundProduct(archive, id);
         var plan = CompoundProduct(archive, target);
@@ -36,15 +36,17 @@ internal sealed partial class PvfRecipeContentSource
     {
         if (paths is null || !paths.ContainsKey(id)) return null;
         if (!compoundProducts.TryGetValue(id, out var result))
-            compoundProducts[id] = result = ReadCompoundProduct(archive, id);
+            compoundProducts[id] = result = ReadCompoundProduct(archive, id, paths, equipment);
         return result;
     }
 
-    private RecipePlan? ReadCompoundProduct(PvfArchive archive, int id)
+    // Activity rewards and 0x0204 must follow the very same validated links as crafting itself.
+    internal static RecipePlan? ReadCompoundProduct(PvfArchive archive, int id,
+        IReadOnlyDictionary<int, string> paths, IReadOnlyDictionary<int, string>? equipment)
     {
         const string open = "[compound need material info]";
         const string close = "[/compound need material info]";
-        var product = CompoundScript(archive, id);
+        var product = CompoundScript(archive, id, paths, equipment);
         if (product is null || product.AtRoot().Sections.Count(s => s.Name == open) != 1) return null;
         var sections = product.Sections;
         if (sections.Count(s => s.Name == open) != 1 || sections.Count(s => s.Name == close) != 1
@@ -67,7 +69,7 @@ internal sealed partial class PvfRecipeContentSource
         {
             var item = materials[i].Value;
             if (item == id || !ids.Add(item)) return null;
-            var source = CompoundScript(archive, item);
+            var source = CompoundScript(archive, item, paths, equipment);
             if (source is null || !CompoundTarget(archive, source, out var target)) return null;
             if (target != 0)
             {
@@ -80,7 +82,8 @@ internal sealed partial class PvfRecipeContentSource
         return hasEntry ? new(costs.MoveToImmutable(), [new(id, 1)]) { MaterialsOnly = true } : null;
     }
 
-    private PvfDocument? CompoundScript(PvfArchive archive, int id)
+    private static PvfDocument? CompoundScript(PvfArchive archive, int id,
+        IReadOnlyDictionary<int, string>? paths, IReadOnlyDictionary<int, string>? equipment)
     {
         if (paths is null || !paths.TryGetValue(id, out var path) || equipment?.ContainsKey(id) == true) return null;
         var script = PvfDocument.TryOpen(archive, "stackable/" + path, PvfPreamble.Ignore);

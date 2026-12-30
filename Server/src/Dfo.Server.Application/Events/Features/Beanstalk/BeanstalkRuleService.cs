@@ -1,4 +1,5 @@
 using Dfo.Server.Abstractions.Content;
+using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.World;
@@ -8,11 +9,10 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Application.Events;
 
-internal sealed class BeanstalkRuleService(IDungeonDefinitionSource dungeons, BeanstalkRewardPolicy rewards)
+internal sealed class BeanstalkRuleService(IDungeonDefinitionSource dungeons, BeanstalkRewardPolicy rewards,
+    IBeanstalkItemContentSource content)
 {
     internal const int DungeonId = 4122;
-    private const int PotionId = 490001021;
-    private const int LeafId = 490001020;
     private const int EggId = 490001023;
     private const int MatureStage = 3;
     internal const int NpcId = 20145;
@@ -23,17 +23,19 @@ internal sealed class BeanstalkRuleService(IDungeonDefinitionSource dungeons, Be
 
     internal bool Supports(int dungeonId) => dungeonId == DungeonId;
     internal bool OwnsShop(int npcId) => npcId == NpcId;
-    internal BeanstalkCalendarFacts CalendarFacts() => new(PotionId, DungeonId);
+    internal bool HasItems => content.Load() is not null;
+    internal BeanstalkCalendarFacts? CalendarFacts() => content.Load() is { } items ? new(items.PotionId, DungeonId) : null;
 
-    internal BeanstalkItemAction ItemAction(int itemId) => itemId switch
+    internal BeanstalkItemAction ItemAction(int itemId)
     {
-        LeafId => BeanstalkItemAction.CraftPotion,
-        PotionId => BeanstalkItemAction.Cultivate,
-        _ => BeanstalkItemAction.Unsupported,
-    };
+        if (content.Load() is not { } items) return BeanstalkItemAction.Unsupported;
+        if (itemId == items.LeafId) return BeanstalkItemAction.CraftPotion;
+        return itemId == items.PotionId ? BeanstalkItemAction.Cultivate : BeanstalkItemAction.Unsupported;
+    }
 
     internal BeanstalkCultivation? Cultivation(int stage, BusinessSlot slot) =>
-        stage < MatureStage ? new(stage + 1, new(slot, PotionId, 1)) : null;
+        stage is >= 0 and < MatureStage && content.Load() is { } items
+            ? new(stage + 1, new(slot, items.PotionId, 1)) : null;
 
     internal int? EntryResetStage(int stage) => stage == MatureStage ? 0 : null;
 
@@ -68,7 +70,7 @@ internal sealed class BeanstalkRuleService(IDungeonDefinitionSource dungeons, Be
         clear is { IsOrdinaryClear: true, ClearedAt: not null } && clear.DungeonId != DungeonId
         && await dungeons.GetAsync(clear.DungeonId, ct).ConfigureAwait(false) is { } dungeon
         && DungeonRecommendation.IsRecommended(dungeon, clear.SettlementLevel) && rewards.LeavesPerClear > 0
-            ? new(LeafId, rewards.LeavesPerClear) : null;
+        && content.Load() is { } items ? new(items.LeafId, rewards.LeavesPerClear) : null;
 
     internal ItemDeliveryGrant? EggReward(int monsterCode) => monsterCode switch
     {

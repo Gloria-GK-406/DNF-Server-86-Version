@@ -1,6 +1,7 @@
 using Dfo.Pvf;
 using Dfo.Pvf.Schema;
 using Dfo.Pvf.Tokens;
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Data.Guilds;
 
 namespace Dfo.Server.Infrastructure.Content;
@@ -75,7 +76,8 @@ internal static class PvfGuildContentCatalog
             }
         }
         var goldRename = ReadGoldRename(sections);
-        if (goldRename is not null && ids.Contains((int)goldRename.ProductId))
+        if (goldRename is not null && (ids.Contains((int)goldRename.ProductId)
+            || !IsVoucher(archive, goldRename.VoucherItemId)))
             goldRename = null;
         return new(products, attributes, temporaryAttributes, warehouseLimit, goldRename, volunteers);
     }
@@ -119,6 +121,22 @@ internal static class PvfGuildContentCatalog
         }
     }
 
+    private static bool IsVoucher(PvfArchive archive, int id)
+    {
+        // A guild product references a real consumable. An absent voucher, client service or
+        // conflicting action must not make an unrelated item spendable as a rename card.
+        const string list = "stackable/stackable.lst";
+        if (archive.FindFile(list) < 0 || A21CeraShopServices.IsBound(id) || id == A21StackableActions.ResealWax
+            || A21StackableActions.IsQualityBox(id) || A21StackableActions.IsCapsuleTool(id)
+            || A21StackableActions.IsEquipmentDrill(id)) return false;
+        var matches = PvfListFile.Read(archive, list).Where(x => x.Id == id).Take(2).ToArray();
+        if (matches.Length != 1) return false;
+        var path = "stackable/" + matches[0].RelativePath;
+        return PvfDocument.TryOpen(archive, path)?.AtRoot() is { } voucher
+            && PvfStackableExtensions.Read(archive, path, voucher.Sections) is null
+            && PvfStackableExtensions.PlainConsumable(archive, voucher.Sections, "[etc]");
+    }
+
     private static GuildGoldRenameOffer? ReadGoldRename(IReadOnlyList<PvfSection> sections)
     {
         var section = PvfSections.Single(sections, PvfField.Numbers("[additional guild contents list]", optional: true),
@@ -142,12 +160,10 @@ internal static class PvfGuildContentCatalog
             var id = values[i].Value;
             if (id <= 0 || !ids.Add(id))
                 return null;
-            if (values[i + 1].Value != renameKind || values[i + 5].Value != GuildGoldRenameOffer.VoucherItemId
-                || values[i + 7].Value <= 0 || values[i + 9].Value != 1)
-                continue;
-            if (offer is not null)
+            if (values[i + 1].Value != renameKind) continue;
+            if (offer is not null || values[i + 5].Value <= 0 || values[i + 7].Value <= 0 || values[i + 9].Value != 1)
                 return null;
-            offer = new((uint)id, values[i + 7].Value);
+            offer = new((uint)id, values[i + 7].Value, values[i + 5].Value);
         }
         return offer;
     }

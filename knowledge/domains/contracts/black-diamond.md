@@ -37,7 +37,7 @@ evidence:
   - Document/黑钻经验加成.md
   - Document/黑钻翻牌.md
   - Document/黑钻最终验收-20260929.md
-updated: 2026-12-13
+updated: 2026-12-30
 ---
 
 # 黑钻特权专项规格
@@ -102,9 +102,11 @@ updated: 2026-12-13
 
 ## 5. 黑钻售货机
 
-- **协议与开放机器**：`CMD 0x00D7`（`VendingMachineSlice` / `VendingMachineDomainService`），当前仅开放已采样的两种机器：
+- **协议与开放机器**。`CMD 0x00D7`（`VendingMachineSlice` / `VendingMachineDomainService`）仅开放以下两种已采样的机器。表中材料为 0.4.4 的配置值。
   - 机器 `1` / 组 `1`（普通售货机）：消耗黑钻硬币 `7454 × 1`；
   - 机器 `3` / 组 `1`（高级售货机）：消耗高级硬币 `2749933 × 1`。
+- **内容配置**。从 `etc/vendingmachine.lst` 查找机器的 `.vm`。首个 `[item group]` 须声明唯一的 `[group num] 1`、一条 `[material] 模板号 1` 和有效 `[output]` 奖池。硬币须为 `[stackable type] [material] 0`，排除装备、其他动作及服务端效果。换币时改该组的 `[material]`，无须新增服务端标记。
+- **ClientStatic / Confirmed**。[A21 售货机](../../../protocol/game/client-to-server/0x00D7.md) 从首组取材料，按模板查背包栏位，发包固定组号 `1`。其他组即使存在也不对本入口开放。换币有服务端合成 PVF 回归，尚未实机确认。
 - **结算规则**：启动时从 PVF 缓存奖池（`PvfVendingMachineDefinitionSource`）并按累计权重抽取；扣币与发奖在单事务内完成，失败整单回滚；原生响应先于权威背包投影发送。
 - **验收状态**：普通（3 连单抽）与高级（4 连单抽）售货机均已 ClientVerified；缺币、错币、满包与回滚由自动化覆盖。
 

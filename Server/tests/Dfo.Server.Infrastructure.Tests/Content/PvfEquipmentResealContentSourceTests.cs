@@ -11,12 +11,14 @@ public sealed class PvfEquipmentResealContentSourceTests
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
         using var provider = ContentArchive.CreateProvider();
         var source = new PvfEquipmentResealContentSource(provider);
-        var table = source.Load();
+        var table = source.Load(14);
+        Assert.NotNull(table);
+        Assert.Null(source.Load(490000345));
         Assert.Equal(new[] { 1, 1, 1, 2, 2, 3, 3, 4, 4 }, table.GradeBands);
         Assert.Equal(new[] { 1, 2, 3, 4, 8, 8, 6 }, table.RarityWeights);
         Assert.Equal(new[] { 0, 0, 1, 1, 1, 1, 1 }, table.RepeatWeights);
         Assert.Equal(new[] { 2, 3, 6 }, table.AllowedRarities);
-        Assert.Same(table, source.Load());
+        Assert.Same(table, source.Load(14));
     }
 
     [Theory]
@@ -34,7 +36,9 @@ public sealed class PvfEquipmentResealContentSourceTests
         script.Tag("[/rarity weight]").Tag("[extended rarity weight]");
         for (var i = 0; i < 7; i++) script.Int(defect == "repeat" ? -1 : 0);
         script.Tag("[/extended rarity weight]").End();
-        var wax = builder.AddScript("stackable/cash", "candle_goldwax.stk").Tag("[Rarity possible explain]");
+        builder.AddScript("stackable", "stackable.lst").Int(14).Quoted("other.stk").End();
+        var wax = builder.AddScript("stackable", "other.stk").Tag("[stackable type]").Quoted("[etc]").Int(0)
+            .Tag("[Rarity possible explain]");
         for (var i = 0; i < 7; i++) wax.Int(defect == "allowed" ? 2 : 1);
         wax.Tag("[/Rarity possible explain]").End();
         var path = Path.Combine(Path.GetTempPath(), $"reseal-{Guid.NewGuid():N}.pvf");
@@ -43,7 +47,7 @@ public sealed class PvfEquipmentResealContentSourceTests
             File.WriteAllBytes(path, builder.Build());
             using var provider = new PvfArchiveProvider(new() { ArchivePath = path });
             var source = new PvfEquipmentResealContentSource(provider);
-            for (var i = 0; i < 2; i++) Assert.Contains("reseal", Assert.Throws<InvalidDataException>(() => source.Load()).Message);
+            for (var i = 0; i < 2; i++) Assert.Contains("reseal", Assert.Throws<InvalidDataException>(() => source.Load(14)).Message);
         }
         finally { File.Delete(path); }
     }

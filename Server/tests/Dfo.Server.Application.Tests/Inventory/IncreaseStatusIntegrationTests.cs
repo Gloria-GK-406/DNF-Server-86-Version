@@ -20,7 +20,7 @@ public sealed class IncreaseStatusIntegrationTests
     {
         using var fixture = new CeraShopFixture(configure: services =>
         {
-            services.AddSingleton<IItemUseRuleDefinitionSource>(new FakeItemUseRules((42, ItemUseRules.Potion(cooldownMilliseconds: 0))));
+            services.AddSingleton<IItemUseRuleDefinitionSource>(new FakeItemUseRules((42, ItemUseRules.Potion(cooldownMilliseconds: 0) with { GrantsReviveCoin = true })));
             services.AddSingleton<ICharacterSkillPointDomainService>(new Points());
         });
         await fixture.Host.Seed(5, 42, 2);

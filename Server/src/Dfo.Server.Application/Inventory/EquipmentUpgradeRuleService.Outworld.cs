@@ -6,8 +6,6 @@ namespace Dfo.Server.Application.Inventory;
 
 internal sealed partial class EquipmentUpgradeRuleService
 {
-    internal const int GoldenClearScroll = 490001781;
-
     public async ValueTask<EquipmentOutworldDecision> DecideOutworldAsync(
         EquipmentOutworldAction action, int equipmentItemId, byte amplifyType,
         byte upgradeLevel, int materialItemId, byte selectedOption, int seed,
@@ -23,8 +21,8 @@ internal sealed partial class EquipmentUpgradeRuleService
             || definition.Rarity < 2 || WeightIndex(definition.EquipmentType) is null or 1
             || !table.InitialValues.TryGetValue(definition.Rarity, out var values))
             return new(EquipmentOutworldRejection.UnsupportedContent);
-        // This scroll is absent from the ordinary clear table and also accepts purified gear.
-        if (materialItemId == GoldenClearScroll)
+        // Gold purify materials also accept already purified and amplified gear.
+        if (table.GoldPurifyMaterials.TryGetValue(materialItemId, out var goldCount))
         {
             if (action != EquipmentOutworldAction.Purify || selectedOption != 0)
                 return new(EquipmentOutworldRejection.InvalidRequest);
@@ -33,7 +31,7 @@ internal sealed partial class EquipmentUpgradeRuleService
             var scroll = await stackableActions.GetAsync(materialItemId, ct).ConfigureAwait(false);
             if (scroll is not { IsReadable: true, Action: "[equipment purify]", ActionOperands.Count: 0 })
                 return new(EquipmentOutworldRejection.MaterialUnavailable);
-            return new(EquipmentOutworldRejection.None, 1, 0, 0, true, seed);
+            return new(EquipmentOutworldRejection.None, goldCount, 0, 0, true, seed, RequiresTown: true);
         }
         if (upgradeLevel != 0)
             return new(EquipmentOutworldRejection.AlreadyUpgraded);

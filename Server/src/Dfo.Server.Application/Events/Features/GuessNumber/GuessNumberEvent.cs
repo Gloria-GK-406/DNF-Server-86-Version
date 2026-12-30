@@ -11,11 +11,9 @@ namespace Dfo.Server.Application.Events;
 public sealed class GuessNumberEvent(GuessNumberRuleService rules)
     : IManagedEventDeclaration, IManagedEventParameters, IManagedEventActivationCheck
 {
-    public const int DigitalBox = 490001893;
     internal const int MinimumLevel = 17;
     internal const int GuideNpcId = 20157;
     internal static TownNpcPlacement Guide { get; } = new(2, 2, new(650, 208) { NpcId = GuideNpcId }, FacesLeft: true);
-    internal const int FirstDigit = 490001902;
     internal const int Win = 490001891;
     internal const int Miss = 490001874;
     internal const int Medal = 490001872;
@@ -32,8 +30,6 @@ public sealed class GuessNumberEvent(GuessNumberRuleService rules)
         Deployment = new("GuessNumber") { SwitchedSurfaces = [ManagedEventSurface.TownNpc] },
         Calendar = [new()],
     };
-
-    internal static int DigitItem(int digit) => digit == -1 ? DigitalBox : FirstDigit + digit;
 
     public JsonElement ConfigureParameters(JsonElement? submitted) => rules.ConfigureParameters(submitted);
 

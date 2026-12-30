@@ -209,6 +209,11 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
             if ((section.Name == Fields.TargetItemField.Name || section.Name == Fields.ItemField.Name)) AddIntegers(serviceItems, section, section.Name == Fields.TargetItemField.Name ? Fields.TargetItemField : Fields.ItemField);
         foreach (var section in Sections("etc/accountcargo.etc"))
             if (section.Name == Fields.UpgradeInfoField.Name) AddColumn(serviceProducts, section, Fields.UpgradeInfoField, 6, 5);
+        // Account cargo tiers reference products. Classify their items too, including package components.
+        foreach (var productId in serviceProducts)
+            if (productId > 0 && rows.TryGetValue(productId, out var accountRow)
+                && accountRow.Values[1] is { Kind: PvfTokenKind.Int32, Value: > 0 } accountItem)
+                serviceItems.Add(accountItem.Value);
         premiumTerms = PvfPackageOpeningDefinitionSource.ParsePremiums(Sections("etc/premiumlist_new.etc"));
         loaded = true;
     }
@@ -225,6 +230,11 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
         if (purchaseRestrictions.TryGetValue(id, out var restriction) && !restriction.HasSupportedLimit)
             diagnostics.Add(new("PurchaseRestriction", CatalogPath, $"Unsupported purchase restriction limit {restriction.MaxCount}."));
         if (item is null) diagnostics.Add(new("MissingItem", CatalogPath, $"Item {itemId} is not readable."));
+        if (A21CeraShopServices.IsBound(itemId) && serviceProducts.Contains(id))
+            diagnostics.Add(new("InvalidShopService", CatalogPath, "A client-bound service cannot also be an account cargo tier."));
+        if (item is not null && row.Category != Fields.CharacPremiumPackageField.Name
+            && (A21CeraShopServices.IsBound(itemId) || item.Diagnostics.Any(error => error.Code == "InvalidShopService")))
+            diagnostics.AddRange(item.Diagnostics);
         var slots = ImmutableArray.CreateBuilder<int>();
         if (row.Category == Fields.CharacPremiumPackageField.Name && item is not null)
         {
@@ -343,8 +353,9 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
         var isEquipment = equipment!.TryGetValue(id, out var relative);
         if (!isEquipment && !stackables!.TryGetValue(id, out relative)) return null;
         var path = (isEquipment ? "equipment/" : "stackable/") + relative;
-        var sections = Sections(path);
-        if (sections.Count == 0) return null;
+        var document = PvfDocument.TryOpen(provider.Archive, path, PvfPreamble.Ignore);
+        if (document is null || document.Sections.Count == 0) return null;
+        var sections = document.Sections;
         var errors = ImmutableArray.CreateBuilder<CeraShopDiagnostic>();
         errors.AddRange(contentDiagnostics);
         void Error(string code, string detail) => errors.Add(new(code, path, detail));
@@ -359,6 +370,11 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
         }
         if (depth != 0) Error("MalformedItem", "Unclosed booster section.");
         errors.AddRange(ParseInstanceDeclarations(top, path));
+        var redPacket = !isEquipment && top.Any(section => section.Name == "[action type]"
+            && section.Values is [{ IsString: true } name, ..] && provider.Archive.ResolveString(name.Value) == "[guild hongbao]");
+        if (redPacket && (top.Count(s => s.Name == "[action type]") != 1 || !top.Any(s => s.Name == "[action type]"
+            && s.Values is [_, { Kind: PvfTokenKind.Int32, Value: >= 0 }])))
+            Error("MalformedItem", "Invalid guild packet action.");
         string? Text(PvfField<string> tag)
         {
             var matches = top.Where(section => tag.Matches(section.Name)).ToArray();
@@ -402,24 +418,39 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
             _ when !isEquipment && type is not null => CeraShopItemKind.Stackable,
             _ => CeraShopItemKind.Unknown,
         };
-        if (serviceItems.Contains(id) || ServicePath(path)) kind = CeraShopItemKind.Service;
+        var service = default(PvfStackableShopServices.Binding);
+        var root = isEquipment ? [] : document.AtRoot().Sections;
+        var declaration = PvfStackableExtensions.Read(provider.Archive, path, root);
+        if (!isEquipment)
+        {
+            if (PvfStackableExtensions.IsConflict(declaration))
+                Error("InvalidServerDeclaration", "Conflicting or missing stackable policy.");
+            service = PvfStackableShopServices.Decode(provider.Archive, id, root, declaration);
+            if (service.Invalid || declaration is not null && serviceItems.Contains(id))
+                Error("InvalidShopService", "Malformed service declaration or conflict with a native catalog service.");
+        }
+        else if (A21CeraShopServices.IsBound(id))
+            Error("InvalidShopService", "A client-bound service must be a stackable.");
+        if (serviceItems.Contains(id) || service.IsService) kind = CeraShopItemKind.Service;
         if (kind == CeraShopItemKind.Unknown) Error("UnknownItemType", "Missing item type declaration.");
         var minimum = Number(Fields.RestrictBuyLevelCashshopField);
         if (minimum is < 0) Error("MalformedPurchaseLevel", "Negative purchase level.");
         foreach (var section in top)
             if ((section.Name.Contains("buy", StringComparison.Ordinal) || section.Name.Contains("purchase", StringComparison.Ordinal))
-                && section.Name != Fields.RestrictBuyLevelCashshopField.Name && section.Name != Fields.DailyPurchaseLimitField.Name)
+                && section.Name != Fields.RestrictBuyLevelCashshopField.Name && section.Name != Fields.DailyPurchaseLimitField.Name
+                // This delivery declaration is checked below, separately from eligibility.
+                && (isEquipment || section.Name != "[server purchase reward pair]"))
                 Error("PurchaseRestriction", section.Name);
         var durability = Number(Fields.DurabilityField) ?? 0;
         if (durability is < 0 or > ushort.MaxValue) Error("MalformedItem", "Invalid durability.");
         var components = ImmutableArray.CreateBuilder<CeraShopComponent>();
         var selections = ImmutableArray.CreateBuilder<CeraShopSelectionGroup>();
-        // These six shop wrappers deliver both guaranteed rewards at purchase time.
-        // Other boosters remain inventory items; see protocol/patterns/data/probes/a21-hammer-bundles-20260909.md.
-        if (id is >= 10007472 and <= 10007477)
+        // Purchase-time delivery is explicit. Other boosters remain inventory items.
+        if (declaration?.Name == "[server purchase reward pair]" || root.Any(s => s.Name == "[server purchase reward pair]"))
         {
-            if (type != "[booster]") Error("MalformedHammerBundle", "Expected a booster shop wrapper.");
-            var parsed = ParseHammerBundle(sections, path);
+            if (!PvfStackableExtensions.HasType(provider.Archive, root, "[booster]"))
+                Error("MalformedHammerBundle", "Expected a booster shop wrapper.");
+            var parsed = ParseHammerBundle(sections, path, declaration);
             errors.AddRange(parsed.Diagnostics);
             components.AddRange(parsed.Components);
             kind = CeraShopItemKind.Package;
@@ -520,6 +551,7 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
                 AvatarGrade = kind == CeraShopItemKind.Avatar ? Number(Fields.GradeField) ?? 0 : 0,
                 AvatarGiftType = !isEquipment && type == "[avatar gift]" ? Number(Fields.AvatarGiftTypeField) ?? 0 : 0,
                 IsNameTag = isEquipment && type == "[name tag]",
+                IsGuildRedPacket = redPacket,
                 // As the content states it; whether a package may deliver it as a contract is the shop rule's call.
                 Premium = premiumTerms.TryGetValue(id, out var premium) ? new(premium.Type, premium.Duration) : null,
                 ExpandsAsBooster = !isEquipment && kind != CeraShopItemKind.Service && type == "[cera booster]",
@@ -528,10 +560,13 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
     }
 
     internal static (ImmutableArray<CeraShopComponent> Components, ImmutableArray<CeraShopDiagnostic> Diagnostics)
-        ParseHammerBundle(IReadOnlyList<Section> sections, string source)
+        ParseHammerBundle(IReadOnlyList<Section> sections, string source, Section? declaration)
     {
         (ImmutableArray<CeraShopComponent>, ImmutableArray<CeraShopDiagnostic>) Invalid() =>
             ([], [new("MalformedHammerBundle", source, "Expected two equal guaranteed hammer/box rewards in one closed booster section.")]);
+        if (declaration is not { Name: "[server purchase reward pair]", Values: [
+            { Kind: PvfTokenKind.Int32, Value: > 0 } first, { Kind: PvfTokenKind.Int32, Value: > 0 } second] }
+            || first.Value == second.Value) return Invalid();
         var starts = sections.Select((section, index) => (section, index))
             .Where(x => x.section.Name == Fields.BoosterInfoField.Name).ToArray();
         if (starts.Length != 1 || sections.Count(s => s.Name == Fields.CloseBoosterInfoField.Name) != 1) return Invalid();
@@ -550,12 +585,13 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
             }
             var values = section.Values;
             if (values.Count != 4 || values.Any(t => t.Kind != PvfTokenKind.Int32)
-                || values[0].Value != 1 || values[1].Value is not (10007367 or 10007368)
+                || values[0].Value != 1 || (values[1].Value != first.Value && values[1].Value != second.Value)
                 || values[2].Value != 1000 || values[3].Value <= 0
                 || !rewards.TryAdd(values[1].Value, values[3].Value)) return Invalid();
         }
-        if (rewards[10007367] != rewards[10007368]) return Invalid();
-        return ([new(10007367, rewards[10007367], 0), new(10007368, rewards[10007368], 0)], []);
+        var count = rewards[first.Value];
+        if (count != rewards[second.Value]) return Invalid();
+        return ([new(first.Value, count, 0), new(second.Value, count, 0)], []);
     }
 
     internal static (ImmutableArray<CeraShopComponent> Components, ImmutableArray<CeraShopDiagnostic> Diagnostics)
@@ -650,16 +686,5 @@ internal sealed class PvfCeraShopDefinitionSource(PvfArchiveProvider provider) :
         if (values.Count % stride != 0)
             throw new InvalidDataException($"Cera shop classification: {field.Name} requires complete {stride}-integer rows.");
         for (var index = column; index < values.Count; index += stride) set.Add(values[index]);
-    }
-    private static bool ServicePath(string path)
-    {
-        path = path.ToLowerInvariant();
-        return path is "stackable/cash/skilltree_plusitem.stk" or "stackable/cash/character_slotkit.stk"
-            or "stackable/cash/chn_character_rename.stk"
-            or "stackable/cash/chn_20140617_new_sales_item/chn_inventory_3rd_expansion_2683675.stk"
-            || path.StartsWith("stackable/cash/safe_upgradekit", StringComparison.Ordinal)
-            || path.StartsWith("stackable/cash/chn_account_cargo/account_cargo", StringComparison.Ordinal)
-            || path.StartsWith("stackable/cash/inven_upgradekit", StringComparison.Ordinal)
-            || path.StartsWith("stackable/cash/chn_20140819_avatar_inven/", StringComparison.Ordinal);
     }
 }

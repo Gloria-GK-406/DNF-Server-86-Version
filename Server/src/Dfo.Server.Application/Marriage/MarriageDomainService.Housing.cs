@@ -29,8 +29,7 @@ internal sealed partial class MarriageDomainService
         if (request.Action == HousingAction.UpgradeRing)
         {
             var level = await ledger.RingAsync(relation.Id, ct).ConfigureAwait(false);
-            if (level >= 5 || request.Count != level + 1) return new(-6);
-            var itemId = 10002611 + level;
+            if (level >= 5 || request.Count != level + 1 || housing.RingTicket(level + 1) is not { } itemId) return new(-6);
             var spent = await housing.ConsumeAsync(actor, request.Slot, itemId, footprint, ct).ConfigureAwait(false);
             if (spent is null) return new(-7);
             footprint.DemandActive(actor);

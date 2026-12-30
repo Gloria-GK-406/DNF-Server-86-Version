@@ -17,7 +17,9 @@ internal sealed class BossTowerTicketDomainService(IBossTowerRuleService rules,
         if (!sessions.IsInWorld(session))
             return false;
         var at = clock.GetUtcNow();
-        var configured = (await refills.EffectiveAsync(at, ct).ConfigureAwait(false)).Where(x => x.ItemId == rules.TicketItemId).ToArray();
+        var ticket = await rules.TicketItemIdAsync(ct).ConfigureAwait(false);
+        if (ticket <= 0) return false;
+        var configured = (await refills.EffectiveAsync(at, ct).ConfigureAwait(false)).Where(x => x.ItemId == ticket).ToArray();
         var result = await refill.ApplyIndependentRefillAsync(session.AccountId, session.CharacterId, configured, at, ct).ConfigureAwait(false);
         if (result.Grants.Count > 0)
             await events.EnqueueAsync(new BossTowerTicketRefilled(session.CharacterId,

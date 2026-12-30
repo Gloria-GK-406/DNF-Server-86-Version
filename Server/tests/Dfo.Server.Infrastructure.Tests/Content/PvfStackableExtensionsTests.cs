@@ -15,7 +15,7 @@ public sealed class PvfStackableExtensionsTests
         new(tag, args.Select(value => new PvfToken(PvfTokenKind.Int32, value)).ToArray());
 
     private static ItemUseRule Apply(string path, ItemUseRule rule, params PvfSection[] flags) =>
-        PvfStackableExtensions.Apply(rule, PvfStackableExtensions.Read(path, flags));
+        PvfStackableExtensions.Apply(rule, PvfStackableExtensions.Resolve(flags, path == "stackable/book_skill1.stk" ? Flag("[server skill points]", 5, 0) : null));
 
     [Fact]
     public void Explicit_values_replace_stock_and_new_scripts_do_not_inherit_unrelated_grants()
@@ -72,10 +72,10 @@ public sealed class PvfStackableExtensionsTests
     public void Grade_is_explicit_and_conflicts_disable_the_coupon()
     {
         const string tag = "[server quest clear grade]";
-        const string path = "stackable/10157196.stk";
-        Assert.Equal(QuestGrade.Side, PvfStackableExtensions.Grade(PvfStackableExtensions.Read(path, [])));
-        Assert.Equal(QuestGrade.Epic, PvfStackableExtensions.Grade(PvfStackableExtensions.Read(path, [Flag(tag, 1)])));
-        Assert.Null(PvfStackableExtensions.Grade(PvfStackableExtensions.Read(path, [Flag(tag, 3)])));
-        Assert.Null(PvfStackableExtensions.Grade(PvfStackableExtensions.Read(path, [Flag(tag, 2), Flag(tag, 1)])));
+        var legacy = Flag(tag, 2);
+        Assert.Equal(QuestGrade.Side, PvfStackableExtensions.Grade(PvfStackableExtensions.Resolve([], legacy)));
+        Assert.Equal(QuestGrade.Epic, PvfStackableExtensions.Grade(PvfStackableExtensions.Resolve([Flag(tag, 1)], legacy)));
+        Assert.Null(PvfStackableExtensions.Grade(PvfStackableExtensions.Resolve([Flag(tag, 3)], legacy)));
+        Assert.Null(PvfStackableExtensions.Grade(PvfStackableExtensions.Resolve([Flag(tag, 2), Flag(tag, 1)], legacy)));
     }
 }

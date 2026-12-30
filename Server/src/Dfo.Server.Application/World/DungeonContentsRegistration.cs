@@ -30,6 +30,7 @@ internal static class DungeonContentsRegistration
 {
     internal static IServiceCollection AddDungeonContents(this IServiceCollection services, IConfiguration configuration)
     {
+        services.TryAddSingleton<DungeonTicketRuleService>();
         services.AddTerraRace(configuration);
         services.AddSouthernDaleEntrance();
         services.AddBattleshipGraciaEntrance();
@@ -101,7 +102,7 @@ internal static class DungeonContentsRegistration
         var kronosGuildReward = configuration.GetValue("Kronos:GuildClearFragments", 6);
         services.TryAddSingleton(sp => new KronosDungeonRuleService(
             sp.GetRequiredService<ITownDefinitionSource>(), sp.GetRequiredService<IItemPlacementRuleService>(),
-            kronosNormalReward, kronosGuildReward));
+            sp.GetRequiredService<DungeonTicketRuleService>(), kronosNormalReward, kronosGuildReward));
         services.TryAddSingleton<IKronosDungeonDomainService, KronosDungeonDomainService>();
         services.AddSingleton<IDungeonBossClearHook>(sp => sp.GetRequiredService<IKronosDungeonDomainService>());
         services.TryAddSingleton<IKronosTicketRefillDomainService, KronosTicketRefillDomainService>();

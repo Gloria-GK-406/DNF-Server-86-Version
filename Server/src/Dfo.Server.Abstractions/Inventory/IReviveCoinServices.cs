@@ -9,7 +9,6 @@ public sealed record DailyReviveCoinResult(bool Granted, bool Claimed, OpeningIn
     InventoryItemCoreState? Wallet = null, DateTimeOffset? PreparedAt = null);
 public interface IReviveCoinRuleService
 {
-    bool SupportsConsumable(int itemId);
     DateOnly Period(DateTimeOffset at);
     GrantOpeningVirtualEffect Grant();
     bool CanClaim(int balance, int used);

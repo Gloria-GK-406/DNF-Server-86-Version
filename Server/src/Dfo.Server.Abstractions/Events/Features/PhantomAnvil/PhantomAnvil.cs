@@ -10,7 +10,7 @@ namespace Dfo.Server.Abstractions.Events;
 public sealed record PhantomAnvilTier(int HammerCost, int FailureWeight, ItemDeliveryGrant SuccessReward, int FailureRefund);
 
 public sealed record PhantomAnvilCatalog(IReadOnlyDictionary<QuestJobRequirement, IReadOnlyList<int>> Weapons,
-    IReadOnlyList<PhantomAnvilTier> Tiers, bool HasNpc);
+    IReadOnlyList<PhantomAnvilTier> Tiers, bool HasNpc, ItemDeliveryGrant? DailyReward);
 
 public interface IPhantomAnvilContentSource
 {
@@ -28,7 +28,8 @@ public enum PhantomAnvilAction { Weapon, Daily, Upgrade }
 public static class PhantomAnvilClient
 {
     public const int EventId = 234;
-    public const int TeleportItemId = 490000661;
+    // A21 RVA 0x005D3F90 looks up this exact hammer before sending CMD 0x0050.
+    public const int HammerItemId = 490000660;
     public const byte TownId = 2;
     public const byte AreaId = 2;
 }
@@ -49,7 +50,7 @@ public interface IPhantomAnvilDomainService
     bool Enabled { get; }
     ValueTask<PhantomAnvilClaimState?> ClaimStateAsync(AccountId account, DateTimeOffset at, CancellationToken ct);
     ValueTask<bool> OwnsWeaponAsync(AccountId account, ItemIdentity? uid, CancellationToken ct);
-    ValueTask<CharacterPositionState?> TeleportDestinationAsync(int itemId, int npcId, byte townId,
+    ValueTask<CharacterPositionState?> TeleportDestinationAsync(int npcId, byte townId,
         DateTimeOffset at, CancellationToken ct);
     ValueTask<PhantomAnvilResult> ReinforceAtNpcAsync(SelectedSessionIdentity session, BusinessSlot target,
         BusinessSlot material, int currentLevel, CancellationToken ct);

@@ -90,8 +90,7 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
                 }
                 if (!isLottery) continue;
                 // Keep diagnostics: loading a definition does not authorize unsupported content.
-                var definition = Parse(id, (PvfDocument.TryOpen(provider.Archive, path, PvfPreamble.Ignore)?.Sections ?? []),
-                    token => provider.Archive.ResolveString(token.Value));
+                var definition = ParseArchive(id, path);
                 if (definition.Diagnostics.IsEmpty && definition.Pools.Length == 1 && definition.Pools[0].Draws == 1)
                 {
                     long total = 0;
@@ -124,9 +123,7 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             if (lotteryDefinitions is not null && lotteryDefinitions.TryGetValue(itemId, out result)) return result;
             if (cache.TryGetValue(itemId, out result)) return result;
             paths ??= PvfListFile.Paths(provider.Archive, "stackable/stackable.lst", prefix: "stackable/");
-            result = paths.TryGetValue(itemId, out var path) ? Parse(itemId,
-                (PvfDocument.TryOpen(provider.Archive, path, PvfPreamble.Ignore)?.Sections ?? []),
-                token => provider.Archive.ResolveString(token.Value)) : null;
+            result = paths.TryGetValue(itemId, out var path) ? ParseArchive(itemId, path) : null;
         }
         // The same PVF stackable type and CMD can describe a pet capsule or an avatar set.
         // The declared contents, rather than that shared UI entry, determine the business family.
@@ -148,9 +145,9 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
     {
         if (itemId == 0) return new(0, new(0, int.MaxValue,
             new(BusinessInventorySpace.VirtualResource, 0, 0)), 0, false, [], null, true);
-        // The archive's 42 is a revive-coin grant, represented by virtual main slot 1.
-        if (itemId is 1 or 42) return new(1, new(0, int.MaxValue,
+        static OpeningRewardItemDefinition ReviveCoin() => new(1, new(0, int.MaxValue,
             new(BusinessInventorySpace.VirtualResource, 1, 1)), 0, false, [], null, true);
+        if (itemId == 1) return ReviveCoin();
         lock (gate)
         {
             premiums ??= Premiums();
@@ -161,8 +158,14 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
                     premium.Type is > 0 and <= sbyte.MaxValue && premium.Duration > TimeSpan.Zero, PremiumType: premium.Type, PremiumDuration: premium.Duration);
         }
         var item = await items.GetItemAsync(itemId, cancellationToken).ConfigureAwait(false);
+        if (item is null) return null;
+        var document = PvfDocument.TryOpen(provider.Archive, item.Source, PvfPreamble.Ignore);
+        if (item.Kind == CeraShopItemKind.Stackable && document?.AtRoot().Sections is { } root
+            && PvfStackableExtensions.Enabled(PvfStackableExtensions.Read(provider.Archive, item.Source, root), "[server revive coin]")
+            && PvfStackableExtensions.PlainConsumable(provider.Archive, root, "[waste]"))
+            return ReviveCoin();
         var placement = await placements.GetAsync(itemId, cancellationToken).ConfigureAwait(false);
-        if (item is null || placement is null) return null;
+        if (placement is null) return null;
         placement = item.Kind switch
         {
             CeraShopItemKind.Avatar => placement with { ItemKind = 8, StackLimit = 1,
@@ -176,7 +179,7 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             _ => placement,
         };
         // Catalog purchase restrictions do not restrict rewards. Instance diagnostics still do.
-        var sections = (PvfDocument.TryOpen(provider.Archive, item.Source, PvfPreamble.Ignore)?.Sections ?? []);
+        var sections = document?.Sections ?? [];
         var periods = sections.Where(s => s.Name == Fields.UsablePeriodField.Name).ToArray();
         var periodSection = PvfSections.Single(periods, Fields.UsablePeriodField, PvfItemFieldRepeats.For(Fields.UsablePeriodField), item.Source);
         var period = periods.Length == 0 ? 0 : periodSection is { Values.Count: 1 }
@@ -280,10 +283,6 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
     private const int AllJobs = 14;
     private const int MaxForging = 8;
 
-    // These three weapon avatar boxes promise in their description that the weapon cannot be traded. Their rows
-    // carry no trade fact (3 0 is an avatar type row and an ability) and 70 adds no trade lock; #328 keeps the promise.
-    private static readonly FrozenSet<int> UntradeableAvatarBoxes = FrozenSet.ToFrozenSet([10007316, 10007317, 10007318]);
-
     // The type fixes the row shape even when the length of [int data] is divisible by both 2 and 3.
     private static int LotteryRowWidth(string type) => type switch
     {
@@ -292,8 +291,18 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
         _ => 0,
     };
 
+    private OpeningPackageDefinition ParseArchive(int id, string path)
+    {
+        var doc = PvfDocument.TryOpen(provider.Archive, path, PvfPreamble.Ignore);
+        return Parse(id, doc?.Sections ?? [], token => provider.Archive.ResolveString(token.Value),
+            PvfStackableExtensions.Read(provider.Archive, path, doc?.AtRoot().Sections ?? []));
+    }
+
     internal static OpeningPackageDefinition Parse(int id, IReadOnlyList<PvfSection> sections,
-        Func<PvfToken, string> text)
+        Func<PvfToken, string> text) => Parse(id, sections, text, PvfStackableExtensions.Resolve(sections, null));
+
+    private static OpeningPackageDefinition Parse(int id, IReadOnlyList<PvfSection> sections,
+        Func<PvfToken, string> text, PvfSection? declaration)
     {
         var errors = ImmutableArray.CreateBuilder<string>();
         var fixedRewards = ImmutableArray.CreateBuilder<OpeningReward>();
@@ -314,6 +323,31 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             "[cera package]" or "[booster]" or "[cera booster]" or "[booster random]" => OpeningPackageKind.Package,
             _ => OpeningPackageKind.Unsupported,
         };
+        var basic = typeSection?.Values is [_, { Kind: PvfTokenKind.Int32, Value: 0 }];
+        var requiredActivity = declaration?.Name switch
+        {
+            "[server phoenix starter box]" => OpeningPackageActivity.PhoenixWeapon,
+            "[server growth equipment rewards]" => OpeningPackageActivity.GrowthEquipment,
+            _ => OpeningPackageActivity.None,
+        };
+        var lockAvatars = basic && type == "[booster]" && PvfStackableExtensions.Enabled(declaration, "[server lock avatar rewards]");
+        var seriaLuck = A21StackableActions.IsBlessedBox(id) && kind == OpeningPackageKind.MagicBox
+            && typeSection?.Values is [_, { Kind: PvfTokenKind.Int32, Value: 1 }]
+            && PvfStackableExtensions.Enabled(declaration, "[server seria luck]");
+        if (kind != OpeningPackageKind.Unsupported && declaration is not null && !lockAvatars && !seriaLuck)
+        {
+            var valid = basic && (type, declaration.Name) switch
+            {
+                ("[booster selection]", "[server growth equipment rewards]") => declaration.Values is
+                    [{ Kind: PvfTokenKind.Int32, Value: > 0 } a, { Kind: PvfTokenKind.Int32, Value: > 0 } b] && a.Value != b.Value,
+                ("[booster selection]", "[server phoenix starter box]") =>
+                    PvfStackableExtensions.Enabled(declaration, "[server phoenix starter box]"),
+                ("[booster]", "[server purchase reward pair]") =>
+                    PvfCeraShopDefinitionSource.ParseHammerBundle(sections, $"stackable {id}", declaration).Diagnostics.IsEmpty,
+                _ => false,
+            };
+            if (!valid) errors.Add("Invalid package extension");
+        }
         int[] Numbers(PvfSection section)
         {
             if (section.Values.Any(t => t.Kind != PvfTokenKind.Int32)) errors.Add("Noninteger " + section.Name);
@@ -329,7 +363,7 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             return reward with
             {
                 Ability = (byte)ability, AvatarTypeRow = row is >= 0 and <= ushort.MaxValue ? row : null,
-                TradeRestriction = UntradeableAvatarBoxes.Contains(id) ? (byte)1 : (byte)0,
+                TradeRestriction = lockAvatars ? (byte)1 : (byte)0,
             };
         }
         var goldCost = 0;
@@ -597,6 +631,15 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             else if (name.StartsWith(PackageDataFields.Prefix, StringComparison.Ordinal)) errors.Add("Unsupported " + name);
         }
         if (random || booster || block is not null) errors.Add("Unclosed reward section");
+        if (id == A21StackableActions.AmazingBox && (kind != OpeningPackageKind.MagicBox
+            || material != A21StackableActions.LuckyHammer || materialCount <= 0))
+            errors.Add("Invalid A21 magic box material");
+        if (requiredActivity != OpeningPackageActivity.None && (kind != OpeningPackageKind.Selection
+            || PvfStackableExtensions.HasOtherUse(sections) || sections.Count(s => s.Name == Fields.StackableTypeField.Name) != 1
+            || selectionCount != 1 || sourceCount != 1 || materialCount != 0 || goldCost != 0 || purchaseGroups != 0
+            || pools.Count != 0 || fixedRewards.Count != 0 || !categories.Any(x => !x.Rewards.IsEmpty)
+            || categories.Any(x => x.Rewards.Any(reward => reward.Count != 1))))
+            errors.Add("Invalid activity weapon selection");
         if (kind == OpeningPackageKind.Selection && categories.Count == 0) errors.Add("No selection categories");
         if (kind != OpeningPackageKind.Selection && categories.Count > 0) errors.Add("Selection categories outside a selection package");
         // An empty category is legitimate (a job without that growth type); the window cannot confirm it.
@@ -605,9 +648,9 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
         if (fixedRewards.Any(r => r.ItemId <= 0 || r.Count <= 0 || r.PeriodDays < 0)) errors.Add("Invalid fixed reward");
         if (fixedRewards.Count == 0 && pools.Count == 0 && categories.Count == 0 && purchaseGroups == 0) errors.Add("No rewards");
         return new(id, kind, fixedRewards.ToImmutable(), pools.ToImmutable(), selectionCount,
-            material, materialCount, sourceCount, id == 2682272, errors.ToImmutable())
+            material, materialCount, sourceCount, seriaLuck, errors.ToImmutable())
         {
-            GoldCost = goldCost, Categories = [.. categories], PurchaseSelectionGroups = purchaseGroups,
+            RequiredActivity = requiredActivity, GoldCost = goldCost, Categories = [.. categories], PurchaseSelectionGroups = purchaseGroups,
             ExpandsWhenGranted = type is "[cera package]" or "[cera booster]",
         };
     }

@@ -24,6 +24,7 @@ namespace Dfo.Server.Networking.Tests.Integration;
 [Collection(CharacterizationCollection.Name)]
 public sealed class GuessNumberWireTests
 {
+    private const int StockDigitalBox = 490001893;
     private const int Dungeon = 33;
     private const int EventId = 2359;
     private const ushort Guess = 0x04D5;
@@ -161,8 +162,8 @@ public sealed class GuessNumberWireTests
         async Task<IReadOnlyList<RolledDrop>> DrawAsync(MonsterDropContext context) =>
             await loot.GenerateGroundAsync(1, context, ct);
         Assert.DoesNotContain(await DrawAsync(dropContext with { AllowsActivityMonsterDrops = false }),
-            drop => drop.ItemId == GuessNumberEvent.DigitalBox);
-        var boxes = (await DrawAsync(dropContext)).Where(drop => drop.ItemId == GuessNumberEvent.DigitalBox).ToArray();
+            drop => drop.ItemId == StockDigitalBox);
+        var boxes = (await DrawAsync(dropContext)).Where(drop => drop.ItemId == StockDigitalBox).ToArray();
         Assert.Equal(2, boxes.Length);
         Assert.All(boxes, drop => Assert.Equal(RolledDropDelivery.Ground, drop.Delivery));
         var actor = new DungeonCellActorState(1, new(1, checked((byte)level), 3), false, false, boxes);
@@ -183,7 +184,7 @@ public sealed class GuessNumberWireTests
         await player.SendAsync(0x0027, death, ct);
         await player.FenceAsync(ct);
         var floor = Get<IDungeonRunQueryDomainService>().Find(new CharacterId(1))!.CurrentCellState.GroundItems
-            .Where(item => item.ItemId == GuessNumberEvent.DigitalBox).ToArray();
+            .Where(item => item.ItemId == StockDigitalBox).ToArray();
         Assert.Equal(2, floor.Length);
         foreach (var item in floor)
         {
@@ -196,13 +197,13 @@ public sealed class GuessNumberWireTests
         await player.SendAsync(0x002E, result, ct);
         await player.FenceAsync(ct);
         Assert.True(Get<IDungeonRunQueryDomainService>().Find(new CharacterId(1))?.IsSettled);
-        Assert.Equal(0, await MailedAsync(GuessNumberEvent.DigitalBox));
+        Assert.Equal(0, await MailedAsync(StockDigitalBox));
 
         await player.SendAsync(0x0007, [], ct);
         await player.FenceAsync(ct);
         await player.SelectCharacterAsync(ct);
         await ReportTownAsync(player, ct);
-        var boxSlot = (ushort)await ScalarAsync($"SELECT slot_index FROM item_slots WHERE owner_id=1 AND id={GuessNumberEvent.DigitalBox};");
+        var boxSlot = (ushort)await ScalarAsync($"SELECT slot_index FROM item_slots WHERE owner_id=1 AND id={StockDigitalBox};");
         var beforeBox = player.Frames.Count();
         Assert.Equal(0, await UseAsync(player, boxSlot, ct, tail1: 5));
         Assert.Equal(0, await UseAsync(player, boxSlot, ct, tail2: 2));
@@ -213,7 +214,7 @@ public sealed class GuessNumberWireTests
         var boxDigit = Array.IndexOf(boxDigits, (byte)1);
         Assert.Equal($"开出数字 {boxDigit}",
             DigitNotice(Assert.Single(player.Frames.Skip(beforeBox), frame => frame.Is(0, 0x01F7))));
-        Assert.Equal(1, await ScalarAsync($"SELECT count FROM item_slots WHERE owner_id=1 AND id={GuessNumberEvent.DigitalBox};"));
+        Assert.Equal(1, await ScalarAsync($"SELECT count FROM item_slots WHERE owner_id=1 AND id={StockDigitalBox};"));
 
         // Pin only the answer so the test can exercise both hints and a hit without guessing random digits.
         await host.ExecuteSqlAsync("UPDATE event_guess_number SET progress=json_set(progress,'$.Answer',55);", ct);
@@ -289,7 +290,7 @@ public sealed class GuessNumberWireTests
         Assert.Equal(25, BinaryPrimitives.ReadInt32LittleEndian(LatestState(relog).AsSpan(25)));
         Assert.Equal(new byte[] { 0, 2 }, await SubmitAsync(relog, 1, 0, ct));
         await Write(() => evt.ChangeAsync(new(EventId, 2, "disable"), "test", clock.Utc, ct));
-        Assert.DoesNotContain(await DrawAsync(dropContext), drop => drop.ItemId == GuessNumberEvent.DigitalBox);
+        Assert.DoesNotContain(await DrawAsync(dropContext), drop => drop.ItemId == StockDigitalBox);
         Assert.Equal(new byte[] { 0, 2 }, await SubmitAsync(relog, 0, 55, ct));
 
         async Task<long> MailedAsync(int item) =>

@@ -9,7 +9,7 @@ namespace Dfo.Server.Infrastructure.Tests.Content;
 /// <summary>Package declarations as the A21 client reads them (Document/tasks/package-opening-328).</summary>
 public sealed class PvfPackageOpeningParseTests
 {
-    private static readonly string[] Strings = ["", "[booster]", "[booster selection]", "[swordman]", "[all]", "[unknown]"];
+    private static readonly string[] Strings = ["", "[booster]", "[booster selection]", "[swordman]", "[all]", "[unknown]", "[random upgradable legacy]"];
 
     [Fact]
     public void Job_pools_carry_their_job_header_and_draw_count()
@@ -144,6 +144,66 @@ public sealed class PvfPackageOpeningParseTests
             new("[package data]", [I(10), I(1)]), new("[package data]", [I(11), I(2), I(12), I(3)]));
         Assert.Empty(definition.Diagnostics);
         Assert.Equal([11, 12], definition.FixedRewards.Select(r => r.ItemId));
+    }
+
+    [Theory]
+    [InlineData(10007368, 10007367, false, true)]
+    [InlineData(10007368, 9008, false, false)]
+    [InlineData(10007368, 0, false, false)]
+    [InlineData(9007, 9008, false, true)]
+    [InlineData(9007, 0, false, true)]
+    [InlineData(9007, 0, true, false)]
+    [InlineData(2682272, 0, true, true)]
+    [InlineData(2683808, 0, true, true)]
+    [InlineData(2683808, 0, false, true)]
+    public void Only_the_A21_special_box_requires_the_fixed_hammer_and_only_blessed_boxes_support_luck(
+        int id, int key, bool luck, bool valid)
+    {
+        Section[] rows =
+        [
+            new("[stackable type]", [S(6), I(1)]),
+            new("[randombox]", []),
+            new("[int data]", [I(0), I(0), I(0), I(42), I(100), I(1), I(0)]),
+            new("[sealing removal item]", key == 0 ? [I(1), I(id), I(1)] : [I(2), I(key), I(1), I(id), I(1)]),
+            new("[/randombox]", []),
+        ];
+        if (luck) rows = [.. rows, new("[server seria luck]", [I(1)])];
+        var definition = PvfPackageOpeningDefinitionSource.Parse(id, rows, token => Strings[token.Value]);
+        Assert.Equal(valid, definition.Diagnostics.IsEmpty);
+        Assert.Equal(luck && valid, definition.UsesSeriaLuck);
+    }
+
+    [Theory]
+    [InlineData("[server phoenix starter box]", OpeningPackageActivity.PhoenixWeapon)]
+    [InlineData("[server growth equipment rewards]", OpeningPackageActivity.GrowthEquipment)]
+    public void An_activity_selection_always_requires_its_owner_and_rejects_mixed_rewards(
+        string tag, OpeningPackageActivity expected)
+    {
+        Section policy = new(tag, expected == OpeningPackageActivity.PhoenixWeapon ? [] : [I(33), I(34)]);
+        Section[] choice =
+        [
+            new("[booster selection num]", [I(1)]),
+            new("[booster select category]", [I(0), I(0)]),
+            new("[equipment]", [I(4000), I(1)]), new("[/equipment]", []),
+            new("[/booster select category]", []),
+        ];
+        var valid = Parse(901, "[booster selection]", [.. choice, policy]);
+        Assert.Equal(expected, valid.RequiredActivity);
+        Assert.Empty(valid.Diagnostics);
+        Section[][] extras =
+        [
+            [new("[booster info]", []), new("[etc]", [I(1), I(700), I(100), I(5)]),
+                new("[/etc]", []), new("[/booster info]", [])],
+            [new("[action type]", [S(5)])],
+            [new("[package data]", [I(801), I(1)])],
+            [new("[consume item]", [I(6000), I(1)])],
+        ];
+        foreach (var extra in extras)
+        {
+            var invalid = Parse(901, "[booster selection]", [.. choice, .. extra, policy]);
+            Assert.Equal(expected, invalid.RequiredActivity);
+            Assert.Contains("Invalid activity weapon selection", invalid.Diagnostics);
+        }
     }
 
     private static OpeningPackageDefinition Parse(int id, string type, params Section[] rows)

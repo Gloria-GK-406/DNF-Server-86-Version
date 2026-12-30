@@ -36,7 +36,7 @@ internal sealed class TeleportConsumableDomainService(ISelectedSessionDomainServ
         // A gate potion asks for a town; an NPC potion asks for the NPC's own town and area.
         if (rule.Destination.NpcId is null != target.NpcAreaId is null) return new(ItemUsability.PlaceNotAllowed);
         var npcDestination = rule.Destination.NpcId is { } npcId
-            ? await npcDestinations.DestinationAsync(npcId, item.ItemId, townId, at, ct).ConfigureAwait(false) : null;
+            ? await npcDestinations.DestinationAsync(npcId, townId, at, ct).ConfigureAwait(false) : null;
         if (target.NpcAreaId is { } npcArea && npcDestination?.AreaId != npcArea) return new(ItemUsability.PlaceNotAllowed);
         var plan = await rules.BuildAsync(rule, source, item, facts, standing, townId, channel, member.Area,
             npcDestination, at, ct).ConfigureAwait(false);

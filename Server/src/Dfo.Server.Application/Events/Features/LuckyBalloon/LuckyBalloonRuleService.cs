@@ -13,10 +13,9 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Application.Events;
 
 public sealed class LuckyBalloonRuleService(IDungeonDefinitionSource dungeons, IDailyResetRuleService reset,
-    ITownDefinitionSource towns)
+    ITownDefinitionSource towns, ILuckyBalloonItemContentSource content)
 {
     private const int EntranceNpcId = 20175;
-    private const int FirstDartItemId = 490002058;
     private const int DartColorCount = 4;
 
     internal bool CanDrawBox(MonsterDropContext context) =>
@@ -33,12 +32,13 @@ public sealed class LuckyBalloonRuleService(IDungeonDefinitionSource dungeons, I
         };
         var random = new DropRandom(DropRandom.SeedFor(context.Seed, context.MapId, context.Cell.X, context.Cell.Y,
             context.ActorSequence) ^ 0x4241_4C4C_4F4F_4E38UL);
-        return random.Next(100) <= percent
-            ? new(BoxItemId, 1, DropRarity.Uncommon, DropItemKind.Stackable)
+        return random.Next(100) <= percent && BoxItemId is { } box
+            ? new(box, 1, DropRarity.Uncommon, DropItemKind.Stackable)
             : null;
     }
 
-    internal int BoxItemId => 490002057;
+    internal int? BoxItemId => content.Load()?.BoxId;
+    internal ImmutableArray<int> DartItemIds => content.Load()?.Darts ?? [];
 
     internal bool OwnsBox(int itemId) => itemId == BoxItemId;
 
@@ -48,7 +48,7 @@ public sealed class LuckyBalloonRuleService(IDungeonDefinitionSource dungeons, I
     internal bool CanOpenBox(LuckyBalloonProgress current, EventConfiguration configuration) =>
         current.BoxesOpened < LuckyBalloonParameters.Parse(configuration.Parameters).DailyBoxLimit;
 
-    internal OpeningReward DrawDart(int seed) => new(FirstDartItemId + new Random(seed).Next(DartColorCount), 1);
+    internal OpeningReward DrawDart(int seed) => new(DartItemIds[new Random(seed).Next(DartColorCount)], 1);
 
     internal bool OwnsShop(int npcId) => npcId == LuckyBalloonEvent.ShopNpcId;
 
@@ -69,8 +69,8 @@ public sealed class LuckyBalloonRuleService(IDungeonDefinitionSource dungeons, I
 
     internal ItemReference[][] GroupCarriedDarts(IReadOnlyList<ItemReference> items, DateTimeOffset at)
     {
-        var darts = items.Where(item => IsDartColor(item.ItemId - FirstDartItemId) && IsUsableDart(item, at))
-            .ToLookup(item => item.ItemId - FirstDartItemId);
+        var ids = DartItemIds;
+        var darts = items.Where(item => IsUsableDart(item, at)).ToLookup(item => ids.IndexOf(item.ItemId));
         return [.. Enumerable.Range(0, DartColorCount).Select(color => darts[color].ToArray())];
     }
 

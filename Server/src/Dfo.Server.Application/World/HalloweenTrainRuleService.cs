@@ -8,11 +8,11 @@ internal sealed record HalloweenTrainOptions(int MaxCandyCartBonus);
 
 internal sealed record HalloweenTrainSettlementDecision(DateTimeOffset ReturnAt, MailAsset.Stackable? Reward);
 
-internal sealed class HalloweenTrainRuleService(IDungeonStructureRuleService layouts, HalloweenTrainOptions options)
+internal sealed class HalloweenTrainRuleService(IDungeonStructureRuleService layouts, HalloweenTrainOptions options,
+    DungeonTicketRuleService tickets)
 {
     internal const int DungeonId = 4131;
     private const int MapId = 25647;
-    private const int InvitationId = 490003246;
     private const int CandyId = 490003247;
     private const int FullCourse = 6;
     private static readonly TimeSpan ResultReturnDelay = TimeSpan.FromSeconds(3);
@@ -35,13 +35,17 @@ internal sealed class HalloweenTrainRuleService(IDungeonStructureRuleService lay
         return null;
     }
 
-    public DungeonAdmissionOptions AdmissionOptions { get; } = new()
+    public async ValueTask<DungeonAdmissionOptions?> AdmissionAsync(CancellationToken ct)
     {
-        RequireMinimumLevel = true,
-        EnforceOrdinaryDifficulty = false,
-        ConsumesFatigue = false,
-        RequiredItemsOverride = [new(InvitationId, 10, true) { AllowSharedMaterial = false }],
-    };
+        if (await tickets.ReadAsync(DungeonId, ct).ConfigureAwait(false) is not { } ticket) return null;
+        return new()
+        {
+            RequireMinimumLevel = true,
+            EnforceOrdinaryDifficulty = false,
+            ConsumesFatigue = false,
+            RequiredItemsOverride = DungeonTicketRuleService.CarriedCost(ticket),
+        };
+    }
 
     public async ValueTask<DungeonLayout> PrepareAsync(DungeonEntryFacts facts, int seed, CancellationToken ct)
     {

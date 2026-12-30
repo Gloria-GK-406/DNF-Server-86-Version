@@ -41,7 +41,7 @@ internal sealed class DailyBossTowerDomainService(IEventManagementDomainService 
 
         var period = day.PeriodDay(at);
         var (clears, legacyClaims) = await ReadClearsAsync(character, period, ct).ConfigureAwait(false);
-        if (rules.TicketClaim(tier, clears, legacyClaims) is not { } claim)
+        if (await rules.TicketClaimAsync(tier, clears, legacyClaims, ct).ConfigureAwait(false) is not { } claim)
             return null;
 
         var previous = await progress.ReadAsync(character, UsageQuotaKey.DailyBossTower(PageClaims, period), ct).ConfigureAwait(false);

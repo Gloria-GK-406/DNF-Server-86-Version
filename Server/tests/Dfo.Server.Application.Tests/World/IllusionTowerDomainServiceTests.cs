@@ -1825,10 +1825,13 @@ public sealed partial class IllusionTowerDomainServiceTests
         });
     }
 
-    [Fact]
-    public async Task Tower_slots_swap_in_memory_and_replay_reads_the_active_run_only()
+    [Theory]
+    [InlineData(6521)]
+    [InlineData(910001)]
+    public async Task Tower_slots_swap_in_memory_and_replay_reads_the_active_run_only(int potion)
     {
-        using var f = Fixture(new Rules { Items = [6515, 6521] });
+        using var f = Fixture(new Rules { Items = [6515, potion] });
+        f.Content.TowerPotions.Add(potion);
         await f.Seed(65, 4183, 1);
         await f.Seed(3, 2000, 7);
         var tower = Tower(f);
@@ -1854,10 +1857,10 @@ public sealed partial class IllusionTowerDomainServiceTests
             Dfo.Server.Abstractions.Effects.ReplayProjectionNeeds.Inventory, [new(BusinessInventorySpace.TowerQuickSlot, 0)]);
         var active = await Dfo.Server.Application.Tests.Support.ReplayStateFixture.ReadAsync(f.Services,f.Session, request, null, default);
         var memory = active.Inventory!.Character().Containers.Single(x => x.ContainerType == InventoryContainerType.QuickSlot);
-        Assert.Equal(6521, memory.Items.Single(x => x.SlotIndex == 3).Core.ItemId);
+        Assert.Equal(potion, memory.Items.Single(x => x.SlotIndex == 3).Core.ItemId);
         Assert.Equal(6515, memory.Items.Single(x => x.SlotIndex == 4).Core.ItemId);
         Assert.Equal(7, f.Count(2000));
-        Assert.Equal(0, f.Count(6515)); Assert.Equal(0, f.Count(6521));
+        Assert.Equal(0, f.Count(6515)); Assert.Equal(0, f.Count(potion));
         await TestGameplay.RunAsync(f.Services, async () =>
         {
             await TestEffectFootprints.Run((tower.Find(context.Session)?.Members.Select(member => member.Session) ?? []).Append(context.Session), cap => tower.LeaveAsync(context, false, cap, default));

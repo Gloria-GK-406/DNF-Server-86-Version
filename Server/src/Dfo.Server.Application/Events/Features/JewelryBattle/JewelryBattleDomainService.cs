@@ -1,7 +1,6 @@
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Configuration;
 using Dfo.Server.Abstractions.Content;
-using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Sessions;
@@ -17,21 +16,8 @@ internal sealed class JewelryBattleDomainService(IEventManagementDomainService e
     IJewelryBattlePersistence progress, IDailyResetRuleService days, ISelectedSessionDomainService sessions,
     ICharacterItemUseDomainService places, ICharacterBusinessInventoryDomainService inventory,
     IMaterialConsumptionDomainService materials, IItemDeliveryDomainService delivery,
-    IOpeningInventoryDomainService opening, IRecipeCraftDomainService recipes,
     JewelryBattleRuleService rules, TimeProvider clock) : IJewelryBattleDomainService
 {
-    public IReadOnlyCollection<int> FragmentItemIds => rules.FragmentItemIds;
-
-    public async ValueTask<OpeningInventoryReceipt> UseFragmentAsync(SelectedSessionIdentity session, BusinessSlot slot,
-        DateTimeOffset now, IEffectFootprintRecorder footprint, CancellationToken ct)
-    {
-        var material = await opening.SourceAsync(session, slot, now, ct).ConfigureAwait(false);
-        if (!rules.IsFragment(material.ItemId))
-            throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "The selected material changed.");
-        var crafted = await recipes.CraftAsync(session, slot, 1, now, footprint, ct).ConfigureAwait(false);
-        return crafted.Inventory;
-    }
-
     public async ValueTask<JewelryBattleView?> ViewAsync(AccountId account, DateTimeOffset now, CancellationToken ct)
     {
         var season = await OpenSeasonAsync(now, ct).ConfigureAwait(false);
@@ -79,13 +65,13 @@ internal sealed class JewelryBattleDomainService(IEventManagementDomainService e
             return new(admission, admission == JewelryBattleStartStatus.DailyLimit ? rules.View(state, day) : null);
 
         var held = await inventory.FindCarriedItemsAsync(session.CharacterId, rules.TicketItemId, ct).ConfigureAwait(false);
-        if (rules.AdmissionCost(held, now) is not { } cost) return new(JewelryBattleStartStatus.MissingTicket);
-        var debit = await materials.ConsumeAsync(session, [cost], ct).ConfigureAwait(false);
+        if (rules.AdmissionCosts(held, now) is not { } costs) return new(JewelryBattleStartStatus.MissingTicket);
+        var debit = await materials.ConsumeAsync(session, costs, ct).ConfigureAwait(false);
         if (!debit.Success) return new(JewelryBattleStartStatus.MissingTicket);
 
         var next = rules.Admit(state, day, new(Guid.NewGuid(), session, now, 0));
         await progress.SaveAsync(account, season, next, ct).ConfigureAwait(false);
-        return new(JewelryBattleStartStatus.Started, rules.View(next, day), debit.Debits.Single());
+        return new(JewelryBattleStartStatus.Started, rules.View(next, day), debit.Debits);
     }
 
     public async ValueTask<JewelryBattleResult> ReportAsync(SelectedSessionIdentity session, uint finish, uint partial, uint total,

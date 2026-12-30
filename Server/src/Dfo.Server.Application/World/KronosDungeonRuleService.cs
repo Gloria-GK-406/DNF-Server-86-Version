@@ -7,7 +7,7 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Application.World;
 
 internal sealed class KronosDungeonRuleService(ITownDefinitionSource towns, IItemPlacementRuleService placements,
-    int normalReward, int guildReward) : IOnlineRefilledTicketRule
+    DungeonTicketRuleService tickets, int normalReward, int guildReward) : IOnlineRefilledTicketRule
 {
     public const int NormalDungeonId = 4112;
     public const int GuildDungeonId = 4113;
@@ -15,10 +15,19 @@ internal sealed class KronosDungeonRuleService(ITownDefinitionSource towns, IIte
     private const byte GateAreaId = 1;
     private const int WorldMapId = 113;
     private const byte MinimumLevel = 50;
-    private const int NormalTicketId = 10005947;
-    public const int GuildTicketId = 10005948;
     public static TownNpcPlacement EntranceNpc { get; } = new(2, 4, new(670, 205) { NpcId = 20091 }, FacesLeft: false);
-    public int TicketItemId => NormalTicketId;
+    public async ValueTask<int> TicketItemIdAsync(CancellationToken ct) =>
+        (await PairAsync(ct).ConfigureAwait(false))?.Normal.ItemId ?? 0;
+
+    internal async ValueTask<int> GuildTicketItemIdAsync(CancellationToken ct) =>
+        (await PairAsync(ct).ConfigureAwait(false))?.Guild.ItemId ?? 0;
+
+    private async ValueTask<(DungeonRequiredItem Normal, DungeonRequiredItem Guild)?> PairAsync(CancellationToken ct)
+    {
+        var normal = await tickets.ReadAsync(NormalDungeonId, ct).ConfigureAwait(false);
+        var guild = await tickets.ReadAsync(GuildDungeonId, ct).ConfigureAwait(false);
+        return normal is not null && guild is not null && normal.ItemId != guild.ItemId ? (normal, guild) : null;
+    }
 
     private readonly ItemDeliveryGrant normal = FragmentGrant(normalReward);
     private readonly ItemDeliveryGrant guild = FragmentGrant(guildReward);
@@ -41,14 +50,18 @@ internal sealed class KronosDungeonRuleService(ITownDefinitionSource towns, IIte
     public static bool RequiresTownAdmission(byte sourceTown, byte destinationTown) =>
         destinationTown == TownId && sourceTown != destinationTown;
 
-    public static DungeonAdmissionOptions AdmissionFor(int dungeonId) => new()
+    public async ValueTask<DungeonAdmissionOptions?> AdmissionForAsync(int dungeonId, CancellationToken ct)
     {
-        RequireMinimumLevel = true,
-        EnforceOrdinaryDifficulty = false,
-        ConsumesFatigue = false,
-        RequiredItemsOverride =
-        [new(dungeonId == GuildDungeonId ? GuildTicketId : NormalTicketId, 1, true) { AllowSharedMaterial = false }],
-    };
+        if (!Supports(dungeonId) || await PairAsync(ct).ConfigureAwait(false) is not { } pair) return null;
+        var ticket = dungeonId == GuildDungeonId ? pair.Guild : pair.Normal;
+        return new()
+        {
+            RequireMinimumLevel = true,
+            EnforceOrdinaryDifficulty = false,
+            ConsumesFatigue = false,
+            RequiredItemsOverride = DungeonTicketRuleService.CarriedCost(ticket),
+        };
+    }
 
     public async ValueTask<bool> HasEntranceAsync(CancellationToken ct) =>
         (await towns.GetAsync(TownId, ct).ConfigureAwait(false))?.AreaAt(GateAreaId) is
@@ -59,7 +72,8 @@ internal sealed class KronosDungeonRuleService(ITownDefinitionSource towns, IIte
     public async ValueTask<IReadOnlyList<DailyRefillRule>> TicketRefillsAsync(CancellationToken ct)
     {
         var rules = new List<DailyRefillRule>(2);
-        foreach (var itemId in new[] { NormalTicketId, GuildTicketId })
+        if (await PairAsync(ct).ConfigureAwait(false) is not { } pair) return [];
+        foreach (var itemId in new[] { pair.Normal.ItemId, pair.Guild.ItemId })
         {
             var item = await placements.PlacementForAsync(itemId, ct).ConfigureAwait(false);
             if (item is not { ItemKind: > 0, WorldClass: ItemWorldClass.Interchangeable })
@@ -75,7 +89,7 @@ internal sealed class KronosDungeonRuleService(ITownDefinitionSource towns, IIte
         : throw new ArgumentOutOfRangeException(nameof(count), "Kronos fragment rewards must be between 1 and 100.");
 }
 
-internal sealed class KronosGuildTicketRule : IOnlineRefilledTicketRule
+internal sealed class KronosGuildTicketRule(KronosDungeonRuleService rules) : IOnlineRefilledTicketRule
 {
-    public int TicketItemId => KronosDungeonRuleService.GuildTicketId;
+    public ValueTask<int> TicketItemIdAsync(CancellationToken ct) => rules.GuildTicketItemIdAsync(ct);
 }

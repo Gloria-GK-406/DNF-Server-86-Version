@@ -12,19 +12,14 @@ namespace Dfo.Server.Application.PrivateStore;
 /// <summary>Private store terms (#43).</summary>
 /// <remarks>
 /// The licence stall holds 14 lines (A21 PVF item 16 "最多陈列 14 种"); a shop doll holds its own
-/// number (items 2600471-2600473, <c>[shop doll]</c> 0/1/2 → 1/2/3 lines). The fee is the licence
+/// number (<c>[shop doll]</c> 0/1/2 → 1/2/3 lines). The fee is the licence
 /// text's 1% on an ordinary channel; this server has no trading-channel kind, so it is 1% everywhere.
 /// </remarks>
-internal sealed class PrivateStoreRuleService : IPrivateStoreRuleService
+internal sealed class PrivateStoreRuleService(IPrivateStoreDollDefinitionSource dolls) : IPrivateStoreRuleService
 {
-    private static readonly IReadOnlyDictionary<int, int> Dolls = new Dictionary<int, int>
-    {
-        [2600471] = 1, [2600472] = 2, [2600473] = 3,
-    };
+    public int Capacity(int? dollItemId) => dollItemId is { } doll ? DollCapacity(doll) ?? 0 : 14;
 
-    public int Capacity(int? dollItemId) => dollItemId is { } doll ? Dolls[doll] : 14;
-
-    public int? DollCapacity(int itemId) => Dolls.TryGetValue(itemId, out var lines) ? lines : null;
+    public int? DollCapacity(int itemId) => dolls.Tier(itemId) is { } tier and >= 0 and <= 2 ? tier + 1 : null;
 
     public long Fee(long amount) => amount / 100;
 

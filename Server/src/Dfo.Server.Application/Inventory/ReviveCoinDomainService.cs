@@ -13,7 +13,6 @@ namespace Dfo.Server.Application.Inventory;
 
 internal sealed class ReviveCoinRuleService(IDailyResetRuleService daily) : IReviveCoinRuleService
 {
-    public bool SupportsConsumable(int itemId) => itemId == 42;
     public DateOnly Period(DateTimeOffset at) => daily.PeriodDay(at);
     public GrantOpeningVirtualEffect Grant() => new(1, 1, 0, new(1, 1));
     public bool CanClaim(int balance, int used) => balance == 0 && used == 0;
@@ -33,10 +32,10 @@ internal sealed class ReviveCoinDomainService(IReviveCoinRuleService rules, IIte
     public async ValueTask<ItemUseApplication?> TryUseAsync(SelectedSessionIdentity session, BusinessSlot source, ItemReference item, IEffectFootprintRecorder footprint, CancellationToken ct)
     {
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
-        if (!rules.SupportsConsumable(item.ItemId)) return null;
         var rule = await uses.RuleForAsync(item.ItemId, ct).ConfigureAwait(false);
+        if (rule is not { GrantsReviveCoin: true, IsConsumedOnUse: true }) return null;
         var at = clock.GetUtcNow();
-        var facts = rule is null || !rule.IsReadable ? null : await itemUse.FactsAsync(session.CharacterId,
+        var facts = !rule.IsReadable ? null : await itemUse.FactsAsync(session.CharacterId,
             uses.CooldownFor(item.ItemId, rule), at, ct).ConfigureAwait(false);
         var plan = uses.Build(rule, source, item, facts, null, at);
         if (plan.Status != ItemUsability.Allowed) return new(plan.Status, item.ItemId, item.Count);

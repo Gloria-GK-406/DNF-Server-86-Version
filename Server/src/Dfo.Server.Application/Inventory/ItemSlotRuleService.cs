@@ -11,7 +11,7 @@ public sealed class ItemSlotRuleService : IItemSlotRuleService
     public bool CanOccupySlot(BusinessSlot slot, ItemPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
-        if (!ItemContainerAdmission.For(slot.Space).Matches(placement.Traits))
+        if (!ItemContainerAdmission.For(slot.Space).Matches(placement.AdmissionTraits))
             return false;
 
         return slot.Space switch
@@ -33,5 +33,5 @@ public sealed class ItemSlotRuleService : IItemSlotRuleService
     }
 
     internal static bool AllowsQuickSlot(ItemPlacement placement) =>
-        ItemContainerAdmission.For(BusinessInventorySpace.QuickSlot).Matches(placement.Traits);
+        ItemContainerAdmission.For(BusinessInventorySpace.QuickSlot).Matches(placement.AdmissionTraits);
 }

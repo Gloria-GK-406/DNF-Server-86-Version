@@ -8,8 +8,8 @@ using Dfo.Server.Protocol.Game.QuestClearCoupon;
 namespace Dfo.Server.Protocol.Game.Bingo;
 
 /// <summary>Stackable action 55 opens a native Bingo box.</summary>
-internal sealed class BingoBoxCoupon(IBingoNativeDomainService bingo, IOpeningInventoryDomainService inventory,
-    ICommandProjections projections, TimeProvider clock) : IQuestClearCouponAction
+internal sealed class BingoBoxCoupon(IBingoNativeDomainService bingo, IBusinessInventorySlotDomainService slots,
+    ICommandProjections projections) : IQuestClearCouponAction
 {
     internal const uint Action = 55;
 
@@ -19,8 +19,12 @@ internal sealed class BingoBoxCoupon(IBingoNativeDomainService bingo, IOpeningIn
     public async ValueTask<QuestClearCouponSettlement> UseAsync(QuestClearCouponLine line, IEffectFootprintRecorder footprint,
         CancellationToken ct)
     {
-        var source = await inventory.SourceAsync(line.Session, line.Source, clock.GetUtcNow(), ct).ConfigureAwait(false);
-        var used = await bingo.TryOpenBoxAsync(line.Session, line.Source, source, footprint, ct).ConfigureAwait(false);
+        // The native box service checks eligibility for this action and the board button alike.
+        var slot = line.Source;
+        if (!slot.Space.IsCarriedItemSpace() || slots.Find(line.Session.CharacterId, slot) is not { } bound
+            || await bound.Container.GetAsync(slot.Index, ct).ConfigureAwait(false) is not { } source)
+            throw new OpeningRejectedException(OpeningRejection.WrongItem, "Missing Bingo box.");
+        var used = await bingo.TryOpenBoxAsync(line.Session, slot, source, footprint, ct).ConfigureAwait(false);
         if (used?.Outcome is not BingoBoxOpened { Result: { Inventory: not null } opened })
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Native Bingo cube use was rejected.");
         return new Opened(opened);

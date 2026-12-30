@@ -25,8 +25,11 @@ internal sealed class ItemPlacementRuleService(
     public async ValueTask<ItemPlacement?> PlacementForAsync(int itemId, CancellationToken cancellationToken)
     {
         var placement = await placements.GetAsync(itemId, cancellationToken).ConfigureAwait(false);
-        return SharedPlacement(itemId, TowerPlacement(placement is null ? null : placement with { ItemId = itemId }));
+        return EffectivePlacement(itemId, placement);
     }
+
+    internal static ItemPlacement? EffectivePlacement(int itemId, ItemPlacement? placement) =>
+        SharedPlacement(itemId, TowerPlacement(placement is null ? null : placement with { ItemId = itemId }));
 
     public async ValueTask<ItemPlacement?> PlacementForAsync(int itemId, BusinessInventorySpace destination,
         CancellationToken cancellationToken)
@@ -37,7 +40,7 @@ internal sealed class ItemPlacementRuleService(
     }
 
     private static ItemPlacement? TowerPlacement(ItemPlacement? placement) =>
-        placement is not null && placement.Traits.HasFlag(ItemTraits.Tower)
+        placement is not null && placement.AdmissionTraits.HasFlag(ItemTraits.Tower)
             ? placement with { Destination = new(BusinessInventorySpace.TowerQuickSlot, 0, 5) } : placement;
 
     private static ItemPlacement? SharedPlacement(int itemId, ItemPlacement? placement)

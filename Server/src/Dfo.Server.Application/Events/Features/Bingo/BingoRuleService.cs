@@ -12,7 +12,7 @@ namespace Dfo.Server.Application.Events;
 
 internal sealed record BingoParameters(int BoxDropPercent);
 
-internal sealed class BingoRuleService(IDungeonDefinitionSource dungeons)
+internal sealed class BingoRuleService(IDungeonDefinitionSource dungeons, BingoNativeRuleService native)
 {
     private const string BoxDropPercent = "boxDropPercent";
 
@@ -40,7 +40,8 @@ internal sealed class BingoRuleService(IDungeonDefinitionSource dungeons)
         EventConfiguration configuration, int level, CancellationToken ct)
     {
         var chance = Read(configuration).BoxDropPercent;
-        if (chance == 0 || !await IsRecommendedAsync(context.DungeonId, level, ct).ConfigureAwait(false))
+        if (chance == 0 || native.BoxItemIds.Length != BingoNativeContent.BoxBands
+            || !await IsRecommendedAsync(context.DungeonId, level, ct).ConfigureAwait(false))
             return [];
 
         var seed = DropRandom.SeedFor(context.Seed, context.MapId, context.Cell.X, context.Cell.Y, context.ActorSequence)
@@ -50,7 +51,7 @@ internal sealed class BingoRuleService(IDungeonDefinitionSource dungeons)
         {
             var random = new DropRandom(DropRandom.ForRound(seed, new(DropDrawEntry.World, round)));
             if (!random.Hits(chance, 100)) continue;
-            var item = BingoNativeContent.FirstBoxItemId + random.Next(BingoNativeContent.BoxBands) - 1;
+            var item = native.BoxItemIds[random.Next(BingoNativeContent.BoxBands) - 1];
             result.Add(new(item, 1, DropRarity.Rare, DropItemKind.Stackable));
         }
         return result;

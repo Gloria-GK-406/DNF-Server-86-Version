@@ -3,7 +3,8 @@ using Dfo.Server.Data.Events;
 
 namespace Dfo.Server.Application.Events;
 
-internal sealed class BeanstalkEvent(BeanstalkRuleService rules) : IManagedEventDeclaration, IManagedEventDynamicSurface
+internal sealed class BeanstalkEvent(BeanstalkRuleService rules) : IManagedEventDeclaration, IManagedEventDynamicSurface,
+    IManagedEventActivationCheck
 {
     public static ManagedEventDefinition Definition { get; } = new(2334, "beanstalk",
         new(0, "initial", false, "勇士与魔豆", "勇士与魔豆",
@@ -12,6 +13,11 @@ internal sealed class BeanstalkEvent(BeanstalkRuleService rules) : IManagedEvent
     {
         Calendar = [new()],
     };
+
+    public ValueTask<ManagedEventAvailability> CheckAvailabilityAsync(EventConfiguration configuration,
+        bool prepareState, CancellationToken ct) =>
+        ValueTask.FromResult(new ManagedEventAvailability(configuration.Revision == 0 && !prepareState || rules.HasItems
+            ? null : "PVF 缺少唯一的魔豆藤培养药剂及其合成配方。"));
 
     public EventInfo[] ProjectCalendar(EventConfiguration configuration, EventInfo[] declared) =>
         [declared[0] with { Beanstalk = rules.CalendarFacts() }];

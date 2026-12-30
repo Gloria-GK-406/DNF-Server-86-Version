@@ -449,6 +449,19 @@ public sealed class WarehouseStorageTests
         Assert.True(await rules.CanStoreAsync(space, item, DateTimeOffset.UnixEpoch, default));
     }
 
+    [Theory]
+    [InlineData(BusinessInventorySpace.PersonalCargo)]
+    [InlineData(BusinessInventorySpace.AccountCargo)]
+    public async Task A_tower_slot_cannot_supply_a_cargo_stack_even_when_the_base_item_is_tradable(BusinessInventorySpace space)
+    {
+        var rules = new CargoItemRuleService(new RestrictedCargoContent(new("free", new HashSet<string>())));
+        var item = TestItemReferences.FromCore(3, StackableItemCore.Create(2, 910001, 1), ItemWorldClass.Interchangeable);
+        var ordinary = item.WithBusinessSlot(new(BusinessInventorySpace.QuickSlot, 0));
+        var tower = item.WithBusinessSlot(new(BusinessInventorySpace.TowerQuickSlot, 0));
+        Assert.True(await rules.CanStoreAsync(space, ordinary, DateTimeOffset.UnixEpoch, default));
+        Assert.False(await rules.CanStoreAsync(space, tower, DateTimeOffset.UnixEpoch, default));
+    }
+
     private sealed class RestrictedCargoContent(CargoItemDefinition definition) : ICargoItemDefinitionSource
     {
         public ValueTask<CargoItemDefinition?> GetAsync(int id, CancellationToken ct) => ValueTask.FromResult<CargoItemDefinition?>(definition);

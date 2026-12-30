@@ -26,7 +26,7 @@ public sealed class OnlineTicketRefillRegistrationTests
     private static readonly DailyRefillRule Tau = Rule(690001556);
     private static readonly DailyRefillRule SouthernDale = Rule(2680738);
     private static readonly DailyRefillRule BossTower = Rule(2749110);
-    private static readonly DailyRefillRule JewelryBattle = Rule(490003590);
+    private static readonly DailyRefillRule JewelryBattle = Rule(9361);
 
     [Fact]
     public async Task Production_wiring_schedules_each_mode_and_declares_exactly_its_ticket()
@@ -39,13 +39,16 @@ public sealed class OnlineTicketRefillRegistrationTests
         services.AddSingleton(Unused<ISouthernDaleDomainService>());
         services.AddSingleton(Unused<ITauKingdomDomainService>());
         services.AddSingleton(Unused<IJewelryBattleDomainService>());
+        services.AddSingleton<IJewelryBattleContentSource>(new BattleTickets());
         services.AddSingleton(Unused<IBossTowerContentSource>());
         services.AddSingleton(Unused<ISouthernDaleContentSource>());
         services.AddSingleton(Unused<ITauKingdomContentSource>());
         services.AddSingleton(Unused<IKronosTicketRefillDomainService>());
         services.AddSingleton(Unused<ITownDefinitionSource>());
-        services.AddSingleton(Unused<IItemPlacementRuleService>());
+        services.AddSingleton(Unused<IEquipmentSlotDefinitionSource>());
         services.AddSingleton(Unused<IDungeonDefinitionSource>());
+        services.AddSingleton<IDungeonAdmissionDefinitionSource>(new Headers());
+        services.AddSingleton<IItemPlacementDefinitionSource>(new Placements(new(3, 99, new(BusinessInventorySpace.Material, 0, 55))));
         await using var provider = services.BuildServiceProvider();
 
         var jobs = provider.GetServices<ScheduledTaskRegistration>()
@@ -69,27 +72,26 @@ public sealed class OnlineTicketRefillRegistrationTests
 
         // Every other item keeps the ordinary period.
         var rules = provider.GetRequiredService<IDailyRefillRuleService>();
-        Assert.True(rules.UsesIndependentPeriod(Tau));
-        Assert.True(rules.UsesIndependentPeriod(SouthernDale));
-        Assert.True(rules.UsesIndependentPeriod(BossTower));
-        Assert.True(rules.UsesIndependentPeriod(Rule(10005947)));
-        Assert.True(rules.UsesIndependentPeriod(Rule(10005948)));
-        Assert.True(rules.UsesIndependentPeriod(JewelryBattle));
-        Assert.False(rules.UsesIndependentPeriod(Rule(3037)));
+        var tickets = await rules.IndependentTicketIdsAsync(default);
+        Assert.Equal(new[] { 9001, 9002, 9003, 9004, 9005, JewelryBattle.ItemId }.Order(), tickets.Order());
+        Assert.DoesNotContain(Tau.ItemId, tickets);
+        Assert.DoesNotContain(SouthernDale.ItemId, tickets);
+        Assert.DoesNotContain(BossTower.ItemId, tickets);
+        Assert.DoesNotContain(490003590, tickets);
+        Assert.DoesNotContain(3037, tickets);
         Assert.Equal(6, provider.GetServices<IOnlineRefilledTicketRule>().Count());
     }
 
     /// <summary>A ticket nobody declared is an ordinary refill, even one of the known ticket ids.</summary>
     [Fact]
-    public void Only_declared_tickets_use_the_independent_period()
+    public async Task Only_declared_tickets_use_the_independent_period()
     {
         var reset = new Scheduling.OnlineExpiredItemScheduleTests.SixOClock();
         var undeclared = new DailyRefillRuleService(reset, []);
-        Assert.False(undeclared.UsesIndependentPeriod(BossTower));
+        Assert.Empty(await undeclared.IndependentTicketIdsAsync(default));
 
         var declared = new DailyRefillRuleService(reset, [new Ticket(9001)]);
-        Assert.True(declared.UsesIndependentPeriod(Rule(9001)));
-        Assert.False(declared.UsesIndependentPeriod(BossTower));
+        Assert.Equal(9001, Assert.Single(await declared.IndependentTicketIdsAsync(default)));
     }
 
     [Fact]
@@ -105,12 +107,105 @@ public sealed class OnlineTicketRefillRegistrationTests
         Assert.Equal(selection.TaskId, job.Id);
         Assert.Equal(typeof(OnlineTicketRefillJob<AddedMode>), job.HandlerType);
         Assert.Same(provider.GetRequiredService<AddedMode>(), selection.Service);
-        Assert.Equal(9001, Assert.Single(provider.GetServices<IOnlineRefilledTicketRule>()).TicketItemId);
+        Assert.Equal(9001, await Assert.Single(provider.GetServices<IOnlineRefilledTicketRule>()).TicketItemIdAsync(default));
     }
+
+    [Fact]
+    public async Task One_header_supplies_both_the_online_id_and_the_actual_entry_cost()
+    {
+        var ticket = new DungeonRequiredItem(8500091, 2, true);
+        var tickets = new DungeonTicketRuleService(new Headers(_ => Header(4112, [ticket])),
+            new Placements(new(2, 0, new(BusinessInventorySpace.Consumable, 0, 55))));
+        Assert.Equal(ticket.ItemId, await tickets.ItemIdAsync(4112, default));
+        Assert.Equal(ticket, await tickets.ReadAsync(4112, default));
+        var rules = new KronosDungeonRuleService(Unused<ITownDefinitionSource>(), Unused<IItemPlacementRuleService>(),
+            new(new Headers(d => Header(d, [d == 4112 ? ticket : new(8500092, 3, true)])), new Placements()), 3, 6);
+        Assert.Equal(ticket.ItemId, await rules.TicketItemIdAsync(default));
+        Assert.Equal(8500092, await rules.GuildTicketItemIdAsync(default));
+        Assert.Equal(ticket with { AllowSharedMaterial = false },
+            Assert.Single((await rules.AdmissionForAsync(4112, default))!.RequiredItemsOverride!));
+        Assert.Equal(3, Assert.Single((await rules.AdmissionForAsync(4113, default))!.RequiredItemsOverride!).Count);
+    }
+
+    [Fact]
+    public async Task A_broken_or_ambiguous_declaration_cannot_issue_or_consume_a_ticket()
+    {
+        var ticket = new DungeonRequiredItem(9005, 1, true);
+        DungeonAdmissionDefinition?[] broken =
+        [
+            null, Header(100, []), Header(3700, [ticket]), Header(100, [ticket, ticket]),
+            Header(100, [ticket with { ItemId = 0 }]), Header(100, [ticket with { Count = 0 }]),
+            Header(100, [ticket with { Consume = false }]), Header(100, [ticket]) with { EventRequiredItems = [ticket] },
+        ];
+        foreach (var invalid in broken)
+        {
+            var rules = new DungeonTicketRuleService(new Headers(_ => invalid), Unused<IItemPlacementDefinitionSource>());
+            Assert.Equal(0, await rules.ItemIdAsync(100, default));
+        }
+        var pair = new KronosDungeonRuleService(Unused<ITownDefinitionSource>(), Unused<IItemPlacementRuleService>(),
+            new(new Headers(id => Header(id, [ticket])), new Placements()), 3, 6);
+        Assert.Null(await pair.AdmissionForAsync(4112, default));
+        Assert.Null(await pair.AdmissionForAsync(4113, default));
+        Assert.Empty(await pair.TicketRefillsAsync(default));
+        Assert.Equal(0, await pair.TicketItemIdAsync(default));
+        Assert.Equal(0, await pair.GuildTicketItemIdAsync(default));
+    }
+
+    [Fact]
+    public async Task Tickets_must_be_carried_stackables_and_a_cancelled_read_can_be_retried()
+    {
+        var basic = new ItemPlacement(3, 99, new(BusinessInventorySpace.Material, 0, 55));
+        ItemPlacement[] invalid =
+        [
+            basic with { WorldClass = ItemWorldClass.Equipment }, basic with { ItemId = 101 },
+            basic with { Destination = new(BusinessInventorySpace.SharedMaterial, 0, 55) },
+            basic with { ItemKind = 13 }, basic with { ItemKind = 2 },
+            basic with { StackLimit = -1 }, basic with { IsTowerPotion = true },
+        ];
+        foreach (var placement in invalid)
+        {
+            var rule = new DungeonTicketRuleService(new Headers(), new Placements(placement));
+            Assert.Null(await rule.ReadAsync(3700, default));
+        }
+        var tickets = new DungeonTicketRuleService(new Headers(), new Placements(basic));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tickets.ReadAsync(3700, new(true)).AsTask());
+        Assert.Equal(9001, await tickets.ItemIdAsync(3700, default));
+    }
+
+    [Fact]
+    public async Task Tower_materials_do_not_belong_to_the_ordinary_ticket_inventory()
+    {
+        var headers = new Headers(d => Header(d, [new(6515, 1, true)]));
+        var raw = new ItemPlacement(3, 999, new(BusinessInventorySpace.Material, 0, 55));
+        var tickets = new DungeonTicketRuleService(headers, new Placements(raw));
+        Assert.Null(await tickets.ReadAsync(3505, default));
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(3700)]
+    [InlineData(3505)]
+    [InlineData(4112)]
+    [InlineData(4113)]
+    [InlineData(4131)]
+    public async Task Account_materials_in_an_ordinary_archive_band_cannot_be_refilled_or_spent(int dungeonId)
+    {
+        foreach (var material in AccountMaterialCatalog.Definitions)
+        {
+            var headers = new Headers(d => Header(d, [new(material.ItemId, 1, true)]));
+            var raw = new ItemPlacement(material.ItemKind, 999, new(BusinessInventorySpace.Material, 0, 55));
+            var tickets = new DungeonTicketRuleService(headers, new Placements(raw));
+            Assert.Equal(0, await tickets.ItemIdAsync(dungeonId, default));
+            Assert.Null(await tickets.ReadAsync(dungeonId, default));
+        }
+    }
+
+    private static DungeonAdmissionDefinition Header(int id, IReadOnlyList<DungeonRequiredItem> items) =>
+        new(id, "synthetic.dgn", 1, false, null, false, items, [], true, 1);
 
     private sealed class AddedMode : IOnlineTicketRefillDomainService, IOnlineRefilledTicketRule
     {
-        public int TicketItemId => 9001;
+        public ValueTask<int> TicketItemIdAsync(CancellationToken ct) => ValueTask.FromResult(9001);
         public ValueTask<bool> RefillOnlineTicketAsync(Dfo.Server.Data.World.SelectedSessionIdentity session, CancellationToken ct) => throw new NotSupportedException();
     }
 
@@ -118,9 +213,34 @@ public sealed class OnlineTicketRefillRegistrationTests
         new(itemId, 1, DateTimeOffset.MaxValue, DailyRefillMode.Add, 1, 1,
             new(BusinessInventorySpace.Consumable, 0, 56));
 
-    private sealed record Ticket(int TicketItemId) : IOnlineRefilledTicketRule;
+    private sealed record Ticket(int ItemId) : IOnlineRefilledTicketRule
+    {
+        public ValueTask<int> TicketItemIdAsync(CancellationToken ct) => ValueTask.FromResult(ItemId);
+    }
 
-    /// <summary>The ticket id is a constant of each rule service; its content is never read here.</summary>
+    private sealed class Headers(Func<int, DungeonAdmissionDefinition?>? read = null) : IDungeonAdmissionDefinitionSource
+    {
+        public ValueTask<DungeonAdmissionDefinition?> GetAdmissionAsync(int dungeonId, CancellationToken ct)
+        {
+            if (read is not null) return ValueTask.FromResult(read(dungeonId));
+            var item = dungeonId switch { 3700 => 9001, 100 => 9002, 3505 => 9003, 4112 => 9004, 4113 => 9005, _ => 0 };
+            return ValueTask.FromResult<DungeonAdmissionDefinition?>(Header(dungeonId, [new(item, 1, true)]));
+        }
+    }
+
+    private sealed class Placements(ItemPlacement? placement = null) : IItemPlacementDefinitionSource
+    {
+        public ValueTask<ItemPlacement?> GetAsync(int itemId, CancellationToken ct) =>
+            ValueTask.FromResult<ItemPlacement?>(placement ?? new(2, 99, new(BusinessInventorySpace.Consumable, 0, 56)));
+    }
+
+    private sealed class BattleTickets : IJewelryBattleContentSource
+    {
+        public JewelryBattleContent Load() => new(JewelryBattle.ItemId, 1, 3, null, 343,
+            new Dictionary<int, int> { [1] = 2 }, new Dictionary<int, int> { [1] = 345 });
+    }
+
+    /// <summary>Other dependencies are outside ticket identity lookup.</summary>
     private static T Unused<T>() where T : class => DispatchProxy.Create<T, UnusedProxy>();
 
     public class UnusedProxy : DispatchProxy

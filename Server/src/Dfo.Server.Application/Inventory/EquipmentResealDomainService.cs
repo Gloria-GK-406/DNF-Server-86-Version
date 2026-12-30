@@ -34,7 +34,7 @@ internal sealed class EquipmentResealDomainService(ISelectedSessionDomainService
         if (target is null || target.ItemId != expectedItemId || target.Snapshot.IsMirror || Expired(target.Snapshot))
             return new(EquipmentQualityRejection.ItemUnavailable);
         if (Locked(target.Snapshot)) return new(EquipmentQualityRejection.Locked);
-        var quote = await rules.QuoteAsync(target.Snapshot, ct).ConfigureAwait(false);
+        var quote = await rules.QuoteAsync(target.Snapshot, wax.ItemId, ct).ConfigureAwait(false);
         if (quote.Rejection != EquipmentQualityRejection.None) return new(quote.Rejection);
         if (wax.Count < quote.Cost) return new(EquipmentQualityRejection.MaterialUnavailable);
         var remaining = await ItemContainerOperations.ConsumeAsync(material!.Container, wax, quote.Cost, lifecycle, ct).ConfigureAwait(false);

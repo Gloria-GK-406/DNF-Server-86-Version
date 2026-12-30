@@ -47,7 +47,8 @@ internal sealed class KronosDungeonDomainService(KronosDungeonRuleService rules,
             partyGuild = membership.Guild.Id;
         }
 
-        var options = KronosDungeonRuleService.AdmissionFor(context.DungeonId);
+        var options = await rules.AdmissionForAsync(context.DungeonId, ct).ConfigureAwait(false);
+        if (options is null) return DungeonEntryAttempt.Refused(DungeonEntryFailure.ConfigurationInvalid);
         return await admission.ExecuteAsync(context, options, async (receipt, token) =>
         {
             byte monsterLevel = 0;

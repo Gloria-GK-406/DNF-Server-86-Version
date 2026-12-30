@@ -27,6 +27,7 @@ internal sealed partial class PvfRecipeContentSource(PvfArchiveProvider provider
         lock (gate)
         {
             PathsIndex(provider.Archive);
+            _ = reservedProduction.Value;
             return ValueTask.FromResult(paths.Count);
         }
     }

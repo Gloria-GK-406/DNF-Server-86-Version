@@ -74,19 +74,20 @@ internal sealed class CharacterSkillRefundService(
             var bag = itemStore.FindContainer(space);
             if (bag is null)
                 continue;
-            var water = (await bag.GetAllAsync(ct).ConfigureAwait(false))
-                .Where(item => item.IsPile && item.ItemId == resetRules.ConsumableItemId && item.Count > 0
-                    && !item.Snapshot.Lifetime.IsExpired(at))
-                .OrderBy(item => item.SlotIndex).FirstOrDefault();
-            if (water is null)
-                continue;
-
-            var slot = new BusinessSlot(space, water.SlotIndex);
-            var source = await inventory.SourceAsync(session, slot, at, ct).ConfigureAwait(false);
-            var effects = await effectPlans.RefundAsync(slot, source, group, build.Value, current, decision.Changed, ct)
-                .ConfigureAwait(false);
-            var consumed = (await inventory.ApplyAsync(session, effects, at, footprint, ct).ConfigureAwait(false)).Inventory;
-            return new(CharacterSkillLearningRejection.None, new(session, build.Value, decision.Changed, decision.Ledger!, consumed));
+            var items = await bag.GetAllAsync(ct).ConfigureAwait(false);
+            foreach (var water in items.Where(item => item.IsPile && item.Count > 0 && !item.Snapshot.Lifetime.IsExpired(at))
+                .OrderBy(item => item.SlotIndex))
+            {
+                if (!await resetRules.SupportsAsync(water.ItemId, ct).ConfigureAwait(false)) continue;
+                var slot = new BusinessSlot(space, water.SlotIndex);
+                var source = await inventory.SourceAsync(session, slot, at, ct).ConfigureAwait(false);
+                if (source.ItemId != water.ItemId || !source.IsPile || source.Count <= 0 || source.Snapshot.Lifetime.IsExpired(at))
+                    continue;
+                var effects = await effectPlans.RefundAsync(slot, source, group, build.Value, current, decision.Changed, ct)
+                    .ConfigureAwait(false);
+                var consumed = (await inventory.ApplyAsync(session, effects, at, footprint, ct).ConfigureAwait(false)).Inventory;
+                return new(CharacterSkillLearningRejection.None, new(session, build.Value, decision.Changed, decision.Ledger!, consumed));
+            }
         }
         return new(CharacterSkillLearningRejection.ResetItemRequired);
     }

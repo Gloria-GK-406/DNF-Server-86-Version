@@ -24,9 +24,16 @@ internal interface IStackableUseParticipant
 /// <summary>The item-keyed table of <see cref="IStackableUseParticipant"/>; each item has at most one owner.</summary>
 internal sealed class StackableUseParticipants
 {
-    private readonly FrozenDictionary<int, IStackableUseParticipant> owners;
+    private readonly Lazy<FrozenDictionary<int, IStackableUseParticipant>> owners;
 
     public StackableUseParticipants(IEnumerable<IStackableUseParticipant> participants)
+    {
+        // Item identities come from the archive. Resolving the service graph must not open it.
+        var registered = participants.ToArray();
+        owners = new(() => Index(registered));
+    }
+
+    private static FrozenDictionary<int, IStackableUseParticipant> Index(IStackableUseParticipant[] participants)
     {
         var table = new Dictionary<int, IStackableUseParticipant>();
         foreach (var participant in participants)
@@ -34,10 +41,10 @@ internal sealed class StackableUseParticipants
                 if (!table.TryAdd(itemId, participant))
                     throw new InvalidOperationException(
                         $"Item {itemId} is used by both {table[itemId].GetType().Name} and {participant.GetType().Name}.");
-        owners = table.ToFrozenDictionary();
+        return table.ToFrozenDictionary();
     }
 
-    public IStackableUseParticipant? OwnerOf(int itemId) => owners.GetValueOrDefault(itemId);
+    public IStackableUseParticipant? OwnerOf(int itemId) => owners.Value.GetValueOrDefault(itemId);
 }
 
 internal static class StackableUseRegistration

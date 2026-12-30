@@ -130,7 +130,7 @@ public sealed class SkillBuildResetTests
     [InlineData(true)]
     public async Task Refund_consumes_one_water_and_updates_only_target_build_atomically(bool failSkillWrite)
     {
-        await using var f = new LearningFixture(configure:s=> { s.AddSingleton<IOpeningInventoryDomainService, WaterInventory>(); s.AddSingleton<Dfo.Server.Abstractions.Content.IItemUseRuleDefinitionSource>(new FakeItemUseRules((3, ItemUseRules.Potion(0)))); });
+        await using var f = new LearningFixture(configure:s=> { s.AddSingleton<IOpeningInventoryDomainService, WaterInventory>(); s.AddSingleton<Dfo.Server.Abstractions.Content.IItemUseRuleDefinitionSource>(new FakeItemUseRules((3, ItemUseRules.Potion(0) with { ResetsSkills = true }))); });
         await f.SeedAsync();
         TestGameplay.Run(f.Services, () => f.Services.GetRequiredService<ICharacterContainerDomainService>().Register(new(71),new WaterBag()));
         f.Sql("UPDATE characters SET bonus_tp=3 WHERE character_id=71");
@@ -157,7 +157,7 @@ public sealed class SkillBuildResetTests
         await using var f = new LearningFixture(configure:s=>
         {
             s.AddSingleton<IOpeningInventoryDomainService, WaterInventory>();
-            s.AddSingleton<Dfo.Server.Abstractions.Content.IItemUseRuleDefinitionSource>(new FakeItemUseRules((3,ItemUseRules.Potion(0))));
+            s.AddSingleton<Dfo.Server.Abstractions.Content.IItemUseRuleDefinitionSource>(new FakeItemUseRules((3, ItemUseRules.Potion(0) with { ResetsSkills = true })));
         });
         await f.SeedAsync();
         TestGameplay.Run(f.Services, () => f.Services.GetRequiredService<ICharacterContainerDomainService>().Register(new(71),new WaterBag()));

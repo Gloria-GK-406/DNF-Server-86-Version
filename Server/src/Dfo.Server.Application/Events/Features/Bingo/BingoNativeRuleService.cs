@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Abstractions.Inventory;
@@ -17,11 +18,10 @@ internal sealed class BingoNativeRuleService(IBingoNativeDefinitionSource source
     /// <summary>The stackable action of a box; its one operand is the highest number the box can draw.</summary>
     internal const string BoxAction = "[bingo]";
 
-    internal IReadOnlyList<int> BoxItemIds { get; } =
-        Array.AsReadOnly(Enumerable.Range(BingoNativeContent.FirstBoxItemId, BingoNativeContent.BoxBands).ToArray());
+    internal ImmutableArray<int> BoxItemIds => source.BoxItemIds;
 
-    internal int? BoxItemFor(uint band) => band < BoxItemIds.Count ? BoxItemIds[(int)band] : null;
-    internal bool IsBox(int itemId) => BingoNativeContent.IsBox(itemId);
+    internal int? BoxItemFor(uint band) => band < BoxItemIds.Length ? BoxItemIds[(int)band] : null;
+    internal bool IsBox(int itemId) => BoxItemIds.Contains(itemId);
     internal int WeekOf(DateOnly day) => BingoNativeRules.Week(day);
 
     internal BingoNativeProgress ForDay(BingoNativeProgress? saved, DateOnly day) => saved switch
@@ -46,10 +46,11 @@ internal sealed class BingoNativeRuleService(IBingoNativeDefinitionSource source
     }
 
     public async ValueTask<bool> HasBoardAsync(CancellationToken ct) =>
-        await source.ReadAsync(ct).ConfigureAwait(false) is not null;
+        BoxItemIds.Length == BingoNativeContent.BoxBands && await source.ReadAsync(ct).ConfigureAwait(false) is not null;
 
     public async ValueTask<BingoNativeRoundRules?> ReadRoundAsync(CancellationToken ct) =>
-        await source.ReadAsync(ct).ConfigureAwait(false) is { } definition ? new(definition) : null;
+        BoxItemIds.Length == BingoNativeContent.BoxBands && await source.ReadAsync(ct).ConfigureAwait(false) is { } definition
+            ? new(definition, BoxItemIds) : null;
 
     public async ValueTask<ManagedEventAvailability> CheckAvailabilityAsync(CancellationToken ct)
     {
@@ -58,10 +59,12 @@ internal sealed class BingoNativeRuleService(IBingoNativeDefinitionSource source
         {
             if (await source.ReadAsync(ct).ConfigureAwait(false) is not { } definition)
                 return new("PVF is missing the native Bingo board or reward table.");
+            if (BoxItemIds.Length != BingoNativeContent.BoxBands)
+                return new("PVF must declare exactly one Bingo box per button.");
             for (var band = 0; band < BingoNativeContent.BoxBands; band++)
                 if (await actions.GetAsync(BoxItemIds[band], ct).ConfigureAwait(false)
                     is not { Action: BoxAction, IsReadable: true, ActionOperands: [var maximum] }
-                    || maximum != (band + 1) * BingoNativeRules.NumberBandWidth)
+                    || maximum != (band + 1) * BingoNativeContent.NumberBandWidth)
                     return new("PVF is missing a native Bingo cube.");
             foreach (var itemId in definition.Rewards.Select(reward => reward.ItemId).Distinct())
                 if (await placement.PlacementForAsync(itemId, ct).ConfigureAwait(false) is not
@@ -76,7 +79,7 @@ internal sealed class BingoNativeRuleService(IBingoNativeDefinitionSource source
     }
 }
 
-internal sealed class BingoNativeRoundRules(BingoNativeContent definition)
+internal sealed class BingoNativeRoundRules(BingoNativeContent definition, ImmutableArray<int> boxes)
 {
     internal BingoNativePlayDecision Play(BingoNativeProgress state, BingoNativeAction action, DateOnly day, uint operand) =>
         action switch
@@ -98,8 +101,9 @@ internal sealed class BingoNativeRoundRules(BingoNativeContent definition)
     internal (BingoNativeProgress Progress, byte Drawn)? OpenBox(BingoNativeProgress state, int itemId, Func<int, int, int> draw)
     {
         if (BingoNativeRules.RoundComplete(state)) return null;
-        const int width = BingoNativeRules.NumberBandWidth;
-        var band = itemId - BingoNativeContent.FirstBoxItemId;
+        const int width = BingoNativeContent.NumberBandWidth;
+        var band = boxes.IndexOf(itemId);
+        if (band < 0) return null;
         var drawn = (byte)(band * width + draw(1, width + 1));
         var board = definition.Boards[state.BoardKey];
         var marks = (byte[])state.Marks.Clone();
@@ -132,7 +136,6 @@ internal sealed class BingoNativeRoundRules(BingoNativeContent definition)
 
 internal static class BingoNativeRules
 {
-    public const int NumberBandWidth = 10;
     public const ushort ResetClears = 100;
 
     public static int Week(DateOnly day) => day.DayNumber - (((int)day.DayOfWeek + 4) % 7);

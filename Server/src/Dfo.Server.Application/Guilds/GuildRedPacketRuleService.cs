@@ -29,8 +29,14 @@ internal sealed class GuildRedPacketRuleService(IGuildRedPacketRuleSource conten
     public (GuildRedPacketPurchaseTerms? Terms, string? Refusal) QuotePurchase(CeraShopQuote quote)
     {
         if (Read() is not { } rules)
-            return (null, quote.Grants.Any(grant => grant.Item.ItemId is >= 490003263 and <= 490003266)
-                ? "当前无法读取公会红包规则。" : null);
+            return (null, quote.Grants.Any(grant => grant.Item.IsGuildRedPacket) ? "当前无法读取公会红包规则。" : null);
+        foreach (var grant in quote.Grants)
+        {
+            if (!grant.Item.IsGuildRedPacket) continue;
+            if (!rules.Products.TryGetValue(grant.Item.ItemId, out var product)
+                || !quote.Charges.Any(charge => charge.ProductId == product.ShopId))
+                return (null, "公会红包与商城商品配置不一致。");
+        }
         long total = 0;
         foreach (var charge in quote.Charges)
         {

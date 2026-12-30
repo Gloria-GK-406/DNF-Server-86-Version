@@ -26,7 +26,7 @@ internal sealed class PvfTauKingdomContentSource(PvfArchiveProvider provider, ID
         var party = Read("[limit party count]");
         var adaptive = Read("[mob level charac level replace flag]");
         if (party != 1 || adaptive != 1 || dungeon.ConsumesFatigue
-            || dungeon.RequiredItems.Count != 1 || dungeon.RequiredItems[0] != new DungeonRequiredItem(690001556, 1, true))
+            || dungeon.RequiredItems is not [{ ItemId: > 0, Count: > 0, Consume: true }] || dungeon.EventRequiredItems.Count != 0)
             throw new InvalidDataException("Unsupported Tau Kingdom admission declaration.");
         return new(dungeon, party, adaptive == 1);
     }

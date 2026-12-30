@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.World;
@@ -7,9 +8,10 @@ namespace Dfo.Server.Application.Inventory;
 
 internal interface IPackageOpeningParticipant
 {
-    int SourceItemId { get; }
+    OpeningPackageActivity Activity { get; }
+    bool Handles(int itemId);
 
-    ValueTask<PackageOpeningParticipation> PrepareAsync(SelectedSessionIdentity session, ItemLifetime sourceLifetime,
+    ValueTask<PackageOpeningParticipation> PrepareAsync(SelectedSessionIdentity session, int sourceItemId, ItemLifetime sourceLifetime,
         ImmutableArray<OpeningPreparedGrant> grants, DateTimeOffset now, CancellationToken ct);
 }
 

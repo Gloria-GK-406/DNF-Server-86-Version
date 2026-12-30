@@ -1,4 +1,5 @@
 using Dfo.Server.Data.World;
+using Dfo.Pvf;
 using Dfo.Pvf.Index;
 using Dfo.Pvf.Schema;
 using Dfo.Pvf.Tokens;
@@ -19,7 +20,10 @@ internal sealed class PvfMarriageHousingContentSource(PvfArchiveProvider provide
         var archive = provider.Archive;
         var paths = PvfListFile.Paths(archive, "stackable/stackable.lst", prefix: "stackable/");
         var layout = PvfDocument.Open(archive, "decoration/coupleroomiteminfo.etc");
-        var sold = PvfDocument.Open(archive, "itemshop/chn_mago.shp").Read(PvfField.Int32List("[item list]")).Where(x => x > 0).ToHashSet();
+        var shops = PvfListFile.Paths(archive, "itemshop/itemshop.lst", prefix: "itemshop/");
+        HashSet<int> Stock(int shopId) => PvfDocument.Open(archive, shops[shopId])
+            .Read(PvfField.Int32List("[item list]")).Where(id => id > 0).ToHashSet();
+        var sold = Stock(1206);
         var furniture = new Dictionary<int, HousingFurnitureRule>();
         foreach (var entry in layout.ReadAll(PvfField.Tokens("[coupleroom item]")))
         {
@@ -28,7 +32,7 @@ internal sealed class PvfMarriageHousingContentSource(PvfArchiveProvider provide
             var slots = Enumerable.Range(0, count).Select(i => entry[2 + i * 5].Value).ToHashSet();
             if (slots.Any(x => x is < 0 or > 27)) throw new InvalidDataException("Invalid housing anchor.");
             var cost = PvfDocument.Open(archive, paths[id]).Read(PvfField.Int32List("[need material]"));
-            if (cost.Count != 2 || cost[0] != 10002606 || cost[1] <= 0) throw new InvalidDataException("Invalid furniture point price.");
+            if (cost.Count != 2 || cost[0] != MarriageHousingContent.LovePointCurrency || cost[1] <= 0) throw new InvalidDataException("Invalid furniture point price.");
             furniture.Add(id, new(id, cost[1], slots, !slots.Contains(0) && !slots.Contains(1)));
         }
         if (!sold.SetEquals(furniture.Keys)) throw new InvalidDataException("Furniture shop and layout disagree.");
@@ -77,8 +81,47 @@ internal sealed class PvfMarriageHousingContentSource(PvfArchiveProvider provide
                     if (CoupleRoomTown.Is(transits[i + 4]) && transits[i + 5] == 0) sources.Add((town.Id, area[0].Value));
             }
         }
-        return new(furniture, seedMap, Enumerable.Range(0, waters.Count / 2).ToDictionary(i => waters[i * 2], i => waters[i * 2 + 1]),
+        var waterMap = Enumerable.Range(0, waters.Count / 2).ToDictionary(i => waters[i * 2], i => waters[i * 2 + 1]);
+        var tickets = RingTickets(archive, paths, wedding);
+        var supplies = Stock(1207);
+        supplies.RemoveWhere(id => !seedMap.ContainsKey(id) && !waterMap.ContainsKey(id) && !tickets.Values.Contains(id)
+            && !IsInvitation(id));
+        bool IsInvitation(int id)
+        {
+            if (!paths.TryGetValue(id, out var path) || PvfDocument.TryOpen(archive, path)?.AtRoot() is not { } root)
+                return false;
+            return PvfStackableExtensions.PlainConsumable(archive, root.Sections, "[quest]")
+                && PvfStackableExtensions.Read(archive, path, root.Sections) is null;
+        }
+        return new(furniture, seedMap, waterMap,
             Enumerable.Range(0, rewards.Count / 3).Select(i => new HousingTreeReward(rewards[i * 3], rewards[i * 3 + 1], rewards[i * 3 + 2])).ToArray(),
-            Buffs("[couple room buff]"), Buffs("[wedding ring buff]")) { EntrySources = sources };
+            Buffs("[couple room buff]"), Buffs("[wedding ring buff]"))
+            { EntrySources = sources, RingTicketsByLevel = tickets, Supplies = supplies };
+    }
+
+    internal static IReadOnlyDictionary<int, int> RingTickets(PvfArchive archive,
+        IReadOnlyDictionary<int, string> paths, PvfDocument wedding)
+    {
+        // Row zero is the initial ring. Each following row supplies exactly one ticket for
+        // the adjacent level. Never infer a tier from the template number or its shop order.
+        var result = new Dictionary<int, int>();
+        var section = wedding.Sections.Where(s => s.Name == "[upgrade ring ticket]").ToArray();
+        if (section is not [{ Values: { Count: 12 } rows }] || rows.Any(t => t.Kind != PvfTokenKind.Int32)
+            || rows[0].Value != 0 || rows[1].Value != 0) return result;
+        for (var level = 1; level <= 5; level++)
+        {
+            var id = rows[2 * level].Value;
+            if (id <= 0 || rows[2 * level + 1].Value != 1 || !paths.TryGetValue(id, out var path)
+                || PvfDocument.TryOpen(archive, path)?.AtRoot() is not { } script
+                || !PvfStackableExtensions.HasType(archive, script.Sections, "[etc]", 1)
+                || PvfStackableExtensions.Read(archive, path, script.Sections) is not null
+                || script.Sections.Any(s => s.Name is "[consume item]" or "[increase status type]")
+                || script.Sections.Where(s => s.Name == "[action type]").ToArray() is not
+                    [{ Values: [{ IsString: true } action, { Kind: PvfTokenKind.Int32 } target] }]
+                || archive.ResolveString(action.Value) != "[upgrade wedding ring]" || target.Value != level)
+                return new Dictionary<int, int>();
+            result.Add(level, id);
+        }
+        return result;
     }
 }

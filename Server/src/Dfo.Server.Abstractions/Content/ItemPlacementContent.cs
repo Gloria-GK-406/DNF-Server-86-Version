@@ -82,7 +82,15 @@ public sealed record ItemPlacement(
     /// <summary>Pet equipment has its own level rules and may omit durability entirely.</summary>
     public ushort CreatureEquipmentDurability { get; init; }
 
+    /// <summary>The base traits that round-trip through a stored item core.</summary>
     public ItemTraits Traits => ItemTraitClassification.For(ItemKind, ItemId);
+
+    /// <summary>Native instant-use potion reserved for the tower's temporary quick slots.</summary>
+    public bool IsTowerPotion { get; init; }
+
+    /// <summary>Container admission includes template-only features without changing snapshot identity.</summary>
+    public ItemTraits AdmissionTraits => IsTowerPotion && Traits == ItemTraits.Consumable
+        ? ItemTraits.Consumable | ItemTraits.Tower : Traits;
 }
 
 /// <summary>Answers where an item goes, from the archive's own item definition.</summary>

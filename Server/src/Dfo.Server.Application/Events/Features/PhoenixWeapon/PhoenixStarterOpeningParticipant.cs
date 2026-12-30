@@ -8,14 +8,17 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Application.Events;
 
-internal sealed class PhoenixStarterOpeningParticipant(IPhoenixWeaponDomainService phoenix) : IPackageOpeningParticipant
+internal sealed class PhoenixStarterOpeningParticipant(IPhoenixWeaponDomainService phoenix, PhoenixWeaponRuleService rules)
+    : IPackageOpeningParticipant
 {
-    public int SourceItemId => PhoenixStarterOpening.BoxItemId;
+    public OpeningPackageActivity Activity => OpeningPackageActivity.PhoenixWeapon;
+    public bool Handles(int itemId) => rules.HandlesStarterBox(itemId);
 
-    public async ValueTask<PackageOpeningParticipation> PrepareAsync(SelectedSessionIdentity session, ItemLifetime sourceLifetime,
+    public async ValueTask<PackageOpeningParticipation> PrepareAsync(SelectedSessionIdentity session, int sourceItemId, ItemLifetime sourceLifetime,
         ImmutableArray<OpeningPreparedGrant> grants, DateTimeOffset now, CancellationToken ct)
     {
-        if (grants is not [var weapon] || weapon.Reward.Count != 1 || weapon.Item.Placement.WorldClass != ItemWorldClass.Equipment)
+        if (sourceItemId != rules.StarterBox || grants is not [var weapon] || weapon.Reward.Count != 1
+            || weapon.Item.Placement.WorldClass != ItemWorldClass.Equipment)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "凤凰武器礼盒必须选出一把武器。");
 
         var starter = await phoenix.PrepareStarterOpeningAsync(session, weapon.Item.ItemId, now, ct).ConfigureAwait(false);

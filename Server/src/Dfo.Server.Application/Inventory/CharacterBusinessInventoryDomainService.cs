@@ -172,7 +172,7 @@ internal sealed class BusinessItemContainer(BusinessInventorySpace space, IItemC
         var snapshot = record.Snapshot;
         var placement = placements is null ? null
             : await placements.PlacementForAsync(record.ItemId, space, ct).ConfigureAwait(false);
-        if (!Admission.Matches(record.Type)
+        if (!Admission.Matches(placement?.AdmissionTraits ?? record.Type)
             || placement is not null && (record.Type != placement.Traits || snapshot.LegacyKind != placement.ItemKind
                 || record.IsPile != (placement.WorldClass == ItemWorldClass.Interchangeable)))
             throw new InvalidOperationException($"Item {record.ItemId} cannot enter {space}.");
@@ -215,7 +215,7 @@ internal sealed class BusinessItemContainer(BusinessInventorySpace space, IItemC
             var snapshot = move.Item.Snapshot;
             var placement = placements is null ? null
                 : await placements.PlacementForAsync(move.Item.ItemId, space, ct).ConfigureAwait(false);
-            if (!Admission.Matches(move.Item.Type)
+            if (!Admission.Matches(placement?.AdmissionTraits ?? move.Item.Type)
                 || placement is not null && (move.Item.Type != placement.Traits || snapshot.LegacyKind != placement.ItemKind
                     || move.Item.IsPile != (placement.WorldClass == ItemWorldClass.Interchangeable)))
                 throw new InvalidOperationException($"Item {move.Item.ItemId} cannot enter {space}.");

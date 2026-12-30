@@ -29,12 +29,14 @@ internal static class ContentWarmupExpectations
     private static Item Participant<T>(string name, Type owner, params Cache[] caches) =>
         new(name, owner, typeof(T), caches);
 
+    private static readonly Type ActivityStackables = Infra("PvfActivityStackableIndex");
     private static readonly Type Quests = Infra("PvfQuestDefinitionSource");
     private static readonly Type Packages = Infra("PvfPackageOpeningDefinitionSource");
 
     internal static readonly IReadOnlyList<Item> Items =
     [
         Direct<Abstractions.Achievements.IAchievementDefinitionSource>("achievement-catalog", Infra("PvfAchievementDefinitionSource")),
+        new("activity-stackable-index", ActivityStackables, ActivityStackables, [new(ActivityStackables, ActivityStackables)]),
         Participant<Abstractions.World.IAltarDungeonContentSource>("altar-dungeons", Infra("PvfAltarDungeonContentSource")),
         Direct<Abstractions.World.IAntonConquestContentSource>("anton-conquest", Infra("PvfAntonConquestContentSource")),
         Direct<Abstractions.Raids.IAntonRaidContentSource>("anton-raid", Infra("PvfAntonRaidContentSource")),
@@ -89,7 +91,7 @@ internal static class ContentWarmupExpectations
         Direct<IEquipmentReinforcementDefinitionSource>("equipment-reinforcement", Infra("PvfEquipmentReinforcementDefinitionSource")),
         Direct<IEquipmentRepairDefinitionSource>("equipment-repair", Infra("PvfEquipmentRepairDefinitionSource")),
         Direct<IEquipmentRequirementDefinitionSource>("equipment-requirement-index", Infra("PvfEquipmentRequirementDefinitionSource")),
-        Participant<IEquipmentResealContentSource>("equipment-reseal", Infra("PvfEquipmentResealContentSource")),
+        Direct<IEquipmentResealContentSource>("equipment-reseal", Infra("PvfEquipmentResealContentSource")),
         Participant<IEquipmentEffectRuneDefinitionSource>("equipment-effect-rune", Infra("PvfEquipmentEffectRuneDefinitionSource")),
         Participant<IEquipmentSlotDefinitionSource>("equipment-slot-index", Infra("PvfEquipmentSlotDefinitionSource")),
         Direct<IEquipmentSynthesizerDefinitionSource>("equipment-synthesizer", Infra("PvfEquipmentSynthesizerDefinitionSource")),
@@ -136,6 +138,7 @@ internal static class ContentWarmupExpectations
         Direct<INpcFavorDefinitionSource>("npc-favor", Infra("PvfNpcFavorDefinitionSource")),
         Direct<INpcShopDefinitionSource>("npc-shop-index", Infra("PvfNpcShopDefinitionSource")),
         Direct<Abstractions.Accounts.IPremiumServiceRuleService>("premium-service-rules", App("Accounts.PremiumServiceRuleService")),
+        Direct<Abstractions.PrivateStore.IPrivateStoreDollDefinitionSource>("private-store-doll-index", Infra("PvfPrivateStoreDollDefinitionSource")),
         Direct<Abstractions.Pvp.IPvpColosseumRuleSource>("pvp-colosseum", Infra("PvfPvpColosseumRuleSource")),
         Direct<Abstractions.Pvp.IPvpDailyMissionDefinitionSource>("pvp-daily-missions", Infra("PvfPvpDailyMissionDefinitionSource")),
         Direct<Abstractions.Pvp.IPvpGradeDefinitionSource>("pvp-grade", Infra("PvfPvpGradeDefinitionSource")),
@@ -181,6 +184,9 @@ internal static class ContentWarmupExpectations
     [
         new(App("Scheduling.ScheduledTaskHostedService"), "completionWait", typeof(Task<bool>),
             "Pending channel read reused until a completion arrives, then cleared. No content is read."),
+        new(App("Inventory.StackableUseParticipants"), "owners", typeof(Lazy<>).MakeGenericType(
+            typeof(System.Collections.Frozen.FrozenDictionary<,>).MakeGenericType(typeof(int), App("Inventory.IStackableUseParticipant"))),
+            "The item dispatcher gathers participant keys from the shared activity index when a stackable is first used."),
         new(App("Events.CardGameRuleService"), "definition", typeof(Lazy<Data.Events.CardGameDefinition>),
             "Optional card event checks its script, stackable and NPC lists when the event is configured."),
         new(App("World.AntonConquestRuleService"), "index", typeof(Lazy<>).MakeGenericType(App("World.AntonConquestRuleService+CatalogIndex")),
@@ -189,6 +195,18 @@ internal static class ContentWarmupExpectations
             "Optional event validates its dungeon, map, NPC and shop lists only when its definition is requested."),
         new(Infra("PvfAccountStrikerDefinitionSource"), "definition", typeof(Lazy<AccountStrikerDefinition>),
             "Account support selection reads the character link and striker settings."),
+        new(Infra("PvfBeanstalkItemContentSource"), "items", typeof(Lazy<Abstractions.Events.BeanstalkItems>),
+            "The optional vine event resolves one cultivation recipe from the warmed action index."),
+        new(Infra("PvfBingoNativeDefinitionSource"), "boxes", typeof(Lazy<ImmutableArray<int>>),
+            "Bingo resolves its five marked button buckets from the warmed action index."),
+        new(Infra("PvfJewelryBattleContentSource"), "content", typeof(Lazy<Abstractions.Events.JewelryBattleContent>),
+            "The optional event and daily ticket rules read its entrance fee, recipe and reward tables on demand."),
+        new(Infra("PvfLuckyBalloonItemContentSource"), "items", typeof(Lazy<Abstractions.Events.LuckyBalloonItems>),
+            "The optional balloon game resolves its box and four dart references from the warmed action index."),
+        new(Infra("PvfFishingContentSource"), "definition", typeof(Lazy<Task<Abstractions.Events.FishingDefinition>>),
+            "The optional pond cross-checks four native pools with the fishing merchant's exchange chain on demand."),
+        new(Infra("PvfSnorkelingContentSource"), "definition", typeof(Lazy<Abstractions.Events.SnorkelingDefinition>),
+            "The optional seasonal shop resolves its ticket roles and the two native catch tables on demand."),
         new(Infra("PvfBingoNativeDefinitionSource"), "definition", typeof(Lazy<Data.Events.BingoNativeContent>),
             "Optional bingo board and reward scripts are checked when configuring the event."),
         new(Infra("PvfCraneMinigameDefinitionSource"), "definition", typeof(Lazy<Abstractions.Inventory.CraneDefinition>),
@@ -203,12 +221,20 @@ internal static class ContentWarmupExpectations
             "Knight shield settings are specific to one class and do not build a global item index."),
         new(Infra("PvfLuckyPickProgressContentSource"), "compatible", typeof(Lazy<bool>),
             "Compatibility flag read from the optional lucky pick event script."),
+        new(Infra("PvfGuessNumberItemContentSource"), "items", typeof(Lazy<Abstractions.Events.GuessNumberItems>),
+            "Digit actions and the single drop box are only needed for the guess-number event."),
+        new(Infra("PvfSeriaDecorationMaterialSource"), "materials", typeof(Lazy<IReadOnlyList<int>>),
+            "The stage-to-material map belongs to the optional Seria room decoration event."),
         new(Infra("PvfMercenaryExpeditionContentSource"), "content", typeof(Lazy<MercenaryContent>),
             "Only expeditions read the mercenary configuration."),
         new(Infra("PvfPaidCareerChangeContentSource"), "table", typeof(Lazy<PaidCareerChangeTable>),
             "The growup price table is only consulted for paid career changes."),
         new(Infra("PvfPcRoomTimePointDefinitionSource"), "definition", typeof(Lazy<Abstractions.Events.PcRoomTimePointDefinition>),
             "Only eligible sessions need the PC room time reward settings."),
+        new(Infra("PvfGrowthEquipmentDefinitionSource"), "definition", typeof(Lazy<GrowthEquipmentDefinition>),
+            "Opening a selection box or checking this event first requires the two growth coupons."),
+        new(Infra("PvfPhoenixWeaponDefinitionSource"), "equipment", typeof(Lazy<Abstractions.Events.PhoenixWeaponEquipment>),
+            "The Phoenix event and package opening share the starter box and its weapon pairs."),
         new(Infra("PvfPhantomAnvilContentSource"), "catalog", typeof(Abstractions.Events.PhantomAnvilCatalog),
             "Optional anvil availability validates rental and upgrade data and looks up its NPC in the NPC list."),
         new(Infra("PvfArchiveProvider"), "_archive", typeof(Pvf.PvfArchive),

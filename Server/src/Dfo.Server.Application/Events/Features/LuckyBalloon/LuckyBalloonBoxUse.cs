@@ -10,7 +10,7 @@ namespace Dfo.Server.Application.Events;
 /// <summary>Using the Lucky Balloon box from the inventory opens it.</summary>
 internal sealed class LuckyBalloonBoxUse(ILuckyBalloonDomainService balloon, LuckyBalloonRuleService rules) : IStackableUseParticipant
 {
-    public IReadOnlyCollection<int> ItemIds => [rules.BoxItemId];
+    public IReadOnlyCollection<int> ItemIds => rules.BoxItemId is { } box ? [box] : [];
 
     public async ValueTask<ItemUseApplication> UseAsync(SelectedSessionIdentity session, BusinessSlot source, ItemReference item,
         IEffectFootprintRecorder footprint, CancellationToken ct) =>

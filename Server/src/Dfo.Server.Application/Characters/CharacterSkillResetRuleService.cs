@@ -1,6 +1,10 @@
 using Dfo.Server.Abstractions.Characters;
+
 namespace Dfo.Server.Application.Characters;
-internal sealed class CharacterSkillResetRuleService : ICharacterSkillResetRuleService
+
+internal sealed class CharacterSkillResetRuleService(IItemUseRuleService items) : ICharacterSkillResetRuleService
 {
-    public int ConsumableItemId => 3;
+    public async ValueTask<bool> SupportsAsync(int itemId, CancellationToken ct) =>
+        await items.RuleForAsync(itemId, ct).ConfigureAwait(false) is
+            { IsReadable: true, IsConsumedOnUse: true, ResetsSkills: true };
 }

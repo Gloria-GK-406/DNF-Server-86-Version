@@ -102,6 +102,8 @@ internal sealed class BossTowerDomainService(
             || members.Select(x => x.Slot).Distinct().Count() != members.Count) return Refuse("InvalidParty");
         if (!await gate.IsAvailableAsync(GatedContent.Dungeon(BossTowerRuleService.DungeonId), clock.GetUtcNow(), token).ConfigureAwait(false)) return Refuse("ActivityClosed", failure: DungeonEntryFailure.OutsideOpeningHours);
         var definition = await rules.DefinitionAsync(token).ConfigureAwait(false);
+        if (await rules.EntryTicketAsync(definition, token).ConfigureAwait(false) is not { } entryTicket)
+            return Refuse("InvalidTicket", failure: DungeonEntryFailure.ConfigurationInvalid);
         foreach (var candidate in members)
         {
             if (!ValidSession(candidate.Session)) return Refuse("NoSession", candidate.Slot);
@@ -114,7 +116,11 @@ internal sealed class BossTowerDomainService(
         var participants = members.Select(x => new DungeonRunParticipant(x.Session.AccountId, x.Session.CharacterId,
             x.Slot, x.Session == leader)).ToImmutableArray();
         var context = new DungeonEntryContext(definition.Admission.DungeonId, DungeonEntryFacts.None, 0, 0, participants);
-        var options = new DungeonAdmissionOptions { RequireMinimumLevel = true, ConsumesFatigue = false };
+        var options = new DungeonAdmissionOptions
+        {
+            RequireMinimumLevel = true, ConsumesFatigue = false,
+            RequiredItemsOverride = DungeonTicketRuleService.CarriedCost(entryTicket),
+        };
         var decision = await admission.PrepareAsync(context, options, token).ConfigureAwait(false);
         if (decision.Batch is null) return Refuse(decision.Refusal?.Failure.ToString() ?? "AdmissionRefused",
             decision.Refusal?.BlockedSlot, decision.Refusal?.Failure);
@@ -317,6 +323,7 @@ internal sealed class BossTowerDomainService(
         if (run?.Completion is not { Settled: true } || !run.Members.Any(x => x.Session == context.Session && x.IsLeader)) return false;
         if (!await gate.IsAvailableAsync(GatedContent.Dungeon(BossTowerRuleService.DungeonId), clock.GetUtcNow(), token).ConfigureAwait(false)) return false;
         var definition = await rules.DefinitionAsync(token).ConfigureAwait(false);
+        if (await rules.EntryTicketAsync(definition, token).ConfigureAwait(false) is not { } ticket) return false;
         foreach (var member in run.Members)
         {
             if (!ValidSession(member.Session)) return false;
@@ -328,8 +335,8 @@ internal sealed class BossTowerDomainService(
                 BusinessInventorySpace.Material, BusinessInventorySpace.Quest, BusinessInventorySpace.ExpertMaterial })
                 if (store.FindContainer(space, isDefault: true) is { } container)
                     foreach (var item in await container.GetAllAsync(token).ConfigureAwait(false))
-                        if (materialRules.IsConsumable(item, rules.TicketItemId)) held += item.Count;
-            if (held < 1) return false;
+                        if (materialRules.IsConsumable(item, ticket.ItemId)) held += item.Count;
+            if (held < ticket.Count) return false;
         }
         return true;
     }

@@ -15,7 +15,7 @@ namespace Dfo.Server.Application.Tests.Support;
 // ShopFixture exercises real business services, stores and protocol commands against declared
 // test content. Incidental current-view/quota reads must not acquire the developer's archive.
 // Archive integration fixtures opt back into the real sources with RegisterArchive.
-internal sealed class ShopFixtureContent : IGoldCarryLimitSource, IPremiumServiceDefinitionSource,
+internal sealed class ShopFixtureContent : IGoldCarryLimitSource, IPremiumServiceDefinitionSource, IGrowthEquipmentDefinitionSource,
     ITownDefinitionSource, IDespairTowerContentSource, IEpicBookDefinitionSource,
     ICollectionBoxDefinitionSource, IDungeonDefinitionSource, IAltarDungeonContentSource,
     ITournamentDungeonContentSource, IGoldSilverHornContentSource, IDimensionDungeonContentSource, ILuckyStarRentalContentSource,
@@ -40,6 +40,7 @@ internal sealed class ShopFixtureContent : IGoldCarryLimitSource, IPremiumServic
         services.AddSingleton<ICharacterStatDefinitionSource>(character);
         services.AddSingleton<ISkillRuleDefinitionSource>(character);
         services.AddSingleton<IGoldCarryLimitSource>(content);
+        services.AddSingleton<IGrowthEquipmentDefinitionSource>(content);
         services.AddSingleton<ICharacterManageContentSource>(new AdventureGroupTestContent());
         services.AddSingleton<IClearRewardRateSource>(rewards);
         services.AddSingleton<IGoldDropTableSource>(rewards);
@@ -69,6 +70,7 @@ internal sealed class ShopFixtureContent : IGoldCarryLimitSource, IPremiumServic
         services.AddSingleton<ICharacterStatDefinitionSource, PvfCharacterStatDefinitionSource>();
         services.AddSingleton<ISkillRuleDefinitionSource, PvfSkillPointDefinitionSource>();
         services.AddSingleton<IGoldCarryLimitSource, PvfGoldCarryLimitSource>();
+        services.AddSingleton<IGrowthEquipmentDefinitionSource, PvfGrowthEquipmentDefinitionSource>();
         services.AddSingleton<ICharacterManageContentSource, PvfCharacterManageContentSource>();
         services.AddSingleton<IClearRewardRateSource, PvfClearRewardRateSource>();
         services.AddSingleton<IGoldDropTableSource>(p => p.GetRequiredService<PvfDropRateTableSource>());
@@ -100,6 +102,7 @@ internal sealed class ShopFixtureContent : IGoldCarryLimitSource, IPremiumServic
     AntonRaidRules IAntonRaidContentSource.Load() => new(4, 20, default, default, default, 0, 0, 0, 0, []);
     AntonConquestCatalog IAntonConquestContentSource.Read() => new([]);
     GuildRedPacketRules? IGuildRedPacketRuleSource.Read() => null;
+    GrowthEquipmentDefinition? IGrowthEquipmentDefinitionSource.Read() => null;
 
     LuckyStarRentalCatalog ILuckyStarRentalContentSource.Load() => new(400, 100_000, 0, new HashSet<int>(), []);
     public ValueTask<int?> RentPointsAsync(int id, CancellationToken ct) => ValueTask.FromResult<int?>(null);

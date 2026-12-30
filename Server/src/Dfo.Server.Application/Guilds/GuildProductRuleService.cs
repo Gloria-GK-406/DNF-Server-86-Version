@@ -8,7 +8,8 @@ internal sealed class GuildProductRuleService(IGuildEconomySource content)
     public GuildContentDefinition? FindProduct(uint productId) =>
         content.ReadContentCatalog()?.Products.GetValueOrDefault(productId);
 
-    public static bool IsRenameVoucher(int itemId) => itemId == GuildGoldRenameOffer.VoucherItemId;
+    public bool IsRenameVoucher(int itemId) =>
+        content.ReadContentCatalog()?.GoldRename is { GoldCost: > 0, VoucherItemId: > 0 } offer && itemId == offer.VoucherItemId;
 
     public GuildGoldRenameOffer? GoldRenameOffer(uint productId) =>
         content.ReadContentCatalog()?.GoldRename is { GoldCost: > 0 } offer && offer.ProductId == productId ? offer : null;

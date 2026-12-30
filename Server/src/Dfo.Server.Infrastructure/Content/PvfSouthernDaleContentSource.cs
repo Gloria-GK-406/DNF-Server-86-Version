@@ -26,7 +26,7 @@ internal sealed class PvfSouthernDaleContentSource(PvfArchiveProvider provider, 
             || !Read("[prohibit practice]").SequenceEqual([1])
             || Read("[no giveup panalty]").Count != 0
             || !Read("[schedule]").SequenceEqual([expectedScheduleEventId])
-            || dungeon.RequiredItems.Count != 1 || dungeon.RequiredItems[0] != new DungeonRequiredItem(2680738, 1, true))
+            || dungeon.RequiredItems is not [{ ItemId: > 0, Count: > 0, Consume: true }] || dungeon.EventRequiredItems.Count != 0)
             throw new InvalidDataException("Unsupported Southern Dale admission declaration.");
         var rewards = Read("[clear reward item]");
         if (rewards.Count == 0 || rewards.Count % 2 != 0 || rewards.Any(x => x <= 0))

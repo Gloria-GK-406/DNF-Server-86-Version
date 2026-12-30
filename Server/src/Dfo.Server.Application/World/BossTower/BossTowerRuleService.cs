@@ -1,13 +1,22 @@
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.World.BossTower;
 using Dfo.Server.Abstractions.World.IllusionTower;
 
 namespace Dfo.Server.Application.World.BossTower;
 
-internal sealed class BossTowerRuleService(IBossTowerContentSource content) : IBossTowerRuleService
+internal sealed class BossTowerRuleService(IBossTowerContentSource content, DungeonTicketRuleService tickets) : IBossTowerRuleService
 {
     internal const int DungeonId = 3505;
     public bool Supports(int dungeonId) => dungeonId == DungeonId;
-    public int TicketItemId => 2749110;
+    public ValueTask<int> TicketItemIdAsync(CancellationToken ct) => tickets.ItemIdAsync(DungeonId, ct);
+
+    public async ValueTask<DungeonRequiredItem?> EntryTicketAsync(BossTowerDefinition definition, CancellationToken ct)
+    {
+        if (definition.Admission is not { DungeonId: DungeonId, EventRequiredItems.Count: 0, RequiredItems: [var declared] })
+            return null;
+        return declared == await tickets.ReadAsync(DungeonId, ct).ConfigureAwait(false) ? declared : null;
+    }
+
     public int PartyLimit => 4;
     public TimeSpan LoadingTimeout => TimeSpan.FromSeconds(120);
     public TimeSpan ResultTimeout => TimeSpan.FromSeconds(20);

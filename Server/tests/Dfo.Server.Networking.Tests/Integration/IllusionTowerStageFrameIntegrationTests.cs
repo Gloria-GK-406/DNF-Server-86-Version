@@ -249,7 +249,8 @@ public sealed class IllusionTowerStageFrameIntegrationTests
     private sealed class Placements : IItemPlacementDefinitionSource
     {
         public ValueTask<ItemPlacement?> GetAsync(int itemId, CancellationToken ct) =>
-            ValueTask.FromResult<ItemPlacement?>(new(2, 1000, new(BusinessInventorySpace.Consumable, 0, 55)));
+            ValueTask.FromResult<ItemPlacement?>(new(2, 1000, new(BusinessInventorySpace.Consumable, 0, 55))
+                { IsTowerPotion = itemId == 6521 });
     }
     private sealed class EmptyDefault(ContainerId id, InventoryContainerType type) : IItemContainer
     {

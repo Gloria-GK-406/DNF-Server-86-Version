@@ -48,7 +48,8 @@ internal sealed class DailyBossTowerRuleService(IDungeonDefinitionSource dungeon
     internal int LegacyClaimFlags(int legacyClears) => legacyClears >= LastTicketClear ? AllTicketClaimFlags
         : legacyClears >= FirstTicketClear ? FirstTicketClaimFlag : 0;
 
-    internal (int Flag, ItemDeliveryGrant Reward)? TicketClaim(uint tier, int clears, int claimedFlags)
+    internal async ValueTask<(int Flag, ItemDeliveryGrant Reward)?> TicketClaimAsync(
+        uint tier, int clears, int claimedFlags, CancellationToken ct)
     {
         var flag = tier switch
         {
@@ -56,7 +57,9 @@ internal sealed class DailyBossTowerRuleService(IDungeonDefinitionSource dungeon
             1 when clears >= LastTicketClear => LastTicketClaimFlag,
             _ => 0,
         };
-        return flag != 0 && (claimedFlags & flag) == 0 ? (flag, new(tower.TicketItemId, 1)) : null;
+        if (flag == 0 || (claimedFlags & flag) != 0) return null;
+        var ticket = await tower.TicketItemIdAsync(ct).ConfigureAwait(false);
+        return ticket > 0 ? (flag, new(ticket, 1)) : null;
     }
 
     internal async ValueTask<bool> IsRecommendedAsync(int dungeonId, int level, CancellationToken ct)

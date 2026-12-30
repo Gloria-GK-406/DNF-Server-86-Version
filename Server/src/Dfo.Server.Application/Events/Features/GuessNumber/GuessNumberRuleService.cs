@@ -11,7 +11,7 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Application.Events;
 
 public sealed class GuessNumberRuleService(IItemPlacementRuleService placement, IStackableActionDefinitionSource actions,
-    IDungeonDefinitionSource dungeons)
+    IDungeonDefinitionSource dungeons, IGuessNumberItemContentSource items)
 {
     internal bool CanPlay(int level) => level >= GuessNumberEvent.MinimumLevel;
 
@@ -49,9 +49,9 @@ public sealed class GuessNumberRuleService(IItemPlacementRuleService placement, 
     {
         try
         {
-            for (var digit = -1; digit <= 9; digit++)
+            if (items.Load() is not { } sources) return new("猜数活动需要唯一的随机礼盒和完整的 0 至 9 数字道具。");
+            foreach (var (itemId, digit) in sources.DigitsByItem)
             {
-                var itemId = GuessNumberEvent.DigitItem(digit);
                 if (DigitOperand(await actions.GetAsync(itemId, ct)) is not { } operand || operand != digit
                     || await placement.PlacementForAsync(itemId, ct) is not { WorldClass: ItemWorldClass.Interchangeable })
                     return new($"猜数道具 {itemId} 缺少可用的数字动作或物品定义。");
@@ -78,7 +78,8 @@ public sealed class GuessNumberRuleService(IItemPlacementRuleService placement, 
     internal async ValueTask<int> ReadDigitOperandAsync(int itemId, int level, DateTimeOffset at, CancellationToken ct)
     {
         var definition = await actions.GetAsync(itemId, ct).ConfigureAwait(false);
-        if (DigitOperand(definition) is not { } operand || itemId != GuessNumberEvent.DigitItem(operand))
+        if (DigitOperand(definition) is not { } operand || items.Load() is not { } sources
+            || !sources.DigitsByItem.TryGetValue(itemId, out var digit) || digit != operand)
             throw new OpeningRejectedException(OpeningRejection.WrongItem, "The source is not a guess-number digit item.");
         if (level < definition!.MinimumLevel || level > definition.MaximumLevel
             || definition.ExpiresAtUnixSeconds > 0 && at.ToUnixTimeSeconds() >= definition.ExpiresAtUnixSeconds)
@@ -154,7 +155,7 @@ public sealed class GuessNumberRuleService(IItemPlacementRuleService placement, 
         int level, CancellationToken ct)
     {
         var chance = GuessNumberSettings.Read(configuration).BoxDropPercent;
-        if (chance == 0 || !CanPlay(level)
+        if (chance == 0 || !CanPlay(level) || items.Load() is not { } sources
             || await dungeons.GetAsync(context.DungeonId, ct).ConfigureAwait(false) is not { } dungeon
             || !DungeonRecommendation.IsRecommended(dungeon, level))
             return [];
@@ -166,7 +167,7 @@ public sealed class GuessNumberRuleService(IItemPlacementRuleService placement, 
         {
             var random = new DropRandom(DropRandom.ForRound(seed, new(DropDrawEntry.World, round)));
             if (random.Next(100) <= chance)
-                drops.Add(new(GuessNumberEvent.DigitalBox, 1, DropRarity.Rare, DropItemKind.Stackable));
+                drops.Add(new(sources.Box, 1, DropRarity.Rare, DropItemKind.Stackable));
         }
         return drops;
     }

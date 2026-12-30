@@ -14,8 +14,6 @@ internal sealed record PhantomAnvilReinforcementDecision(PhantomAnvilOutcome Out
 internal sealed class PhantomAnvilRuleService(IConfigurationSection configuration, IPhantomAnvilContentSource content,
     ITownDefinitionSource towns)
 {
-    public const int DailyBoxItemId = 490000659;
-    public const int HammerItemId = 490000660;
     public const string RewardSource = "幻影强化铁砧";
     private const int OncePerTierFrom = 10;
     public const int RollScale = 100_000;
@@ -31,10 +29,10 @@ internal sealed class PhantomAnvilRuleService(IConfigurationSection configuratio
             && !(await towns.GetNpcIdsAsync(area.MapPath, ct).ConfigureAwait(false)).Contains(npc.Position.NpcId);
     }
 
-    public static CharacterPositionState? TeleportDestination(int itemId, int npcId, byte townId)
+    public static CharacterPositionState? TeleportDestination(int npcId, byte townId)
     {
         var npc = PhantomAnvilEvent.Entrance;
-        if (itemId != PhantomAnvilClient.TeleportItemId || npcId != npc.Position.NpcId || townId != npc.TownId)
+        if (npcId != npc.Position.NpcId || townId != npc.TownId)
             return null;
         // The NPC potion places the player below the minimap marker (A21 RVA 0x011328EB).
         return new(townId, npc.AreaId, checked((short)npc.Position.X), checked((short)(npc.Position.Y + 30)), 0);
@@ -45,6 +43,8 @@ internal sealed class PhantomAnvilRuleService(IConfigurationSection configuratio
 
     public bool IsPhantomWeapon(int itemId) => content.Load().Weapons.Values.Any(choices => choices.Contains(itemId));
 
+    public ItemDeliveryGrant? DailyReward => content.Load().DailyReward;
+
     public byte MaximumLevel => checked((byte)content.Load().Tiers.Count);
 
     public PhantomAnvilTier? Tier(byte currentLevel) => currentLevel < content.Load().Tiers.Count
@@ -53,7 +53,7 @@ internal sealed class PhantomAnvilRuleService(IConfigurationSection configuratio
     public static PhantomAnvilReinforcementDecision ResolveReinforcement(byte currentLevel, PhantomAnvilTier tier, int roll)
     {
         if (!EquipmentReinforcementRules.Succeeds(tier.FailureWeight, roll))
-            return new(PhantomAnvilOutcome.Failed, 0, tier.FailureRefund > 0 ? new(HammerItemId, tier.FailureRefund) : null);
+            return new(PhantomAnvilOutcome.Failed, 0, tier.FailureRefund > 0 ? new(PhantomAnvilClient.HammerItemId, tier.FailureRefund) : null);
 
         var level = checked((byte)(currentLevel + 1));
         return new(PhantomAnvilOutcome.Succeeded, level, tier.SuccessReward, level >= OncePerTierFrom);

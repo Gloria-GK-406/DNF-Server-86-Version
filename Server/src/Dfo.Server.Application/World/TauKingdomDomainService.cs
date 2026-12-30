@@ -34,7 +34,7 @@ internal sealed class TauKingdomDomainService(ITauKingdomRuleService rules,
         return await admission.ExecuteAsync(context, new()
         {
             RequireMinimumLevel = true, ConsumesFatigue = false,
-            RequiredItemsOverride = definition.Dungeon.RequiredItems,
+            RequiredItemsOverride = DungeonTicketRuleService.CarriedCost(definition.Dungeon.RequiredItems.Single()),
         }, async (receipt, token) =>
         {
             return await visits.ResolveAndEnterAsync(layouts, context.Participants, context.DungeonId, context.Facts, receipt,
@@ -47,8 +47,10 @@ internal sealed class TauKingdomDomainService(ITauKingdomRuleService rules,
         if (!sessions.IsInWorld(session))
             return false;
         var at = clock.GetUtcNow();
+        var ticket = await rules.TicketItemIdAsync(ct).ConfigureAwait(false);
+        if (ticket <= 0) return false;
         var configured = (await refills.EffectiveAsync(at, ct).ConfigureAwait(false))
-            .Where(x => x.ItemId == rules.TicketItemId).ToArray();
+            .Where(x => x.ItemId == ticket).ToArray();
         var result = await refill.ApplyIndependentRefillAsync(session.AccountId, session.CharacterId, configured, at, ct).ConfigureAwait(false);
         if (result.Grants.Count > 0)
             await events.EnqueueAsync(new TauKingdomTicketRefilled(session.CharacterId,

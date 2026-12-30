@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Accounts;
@@ -10,6 +11,8 @@ namespace Dfo.Server.Abstractions.Events;
 
 public interface IBingoNativeDefinitionSource
 {
+    /// <summary>The five box templates in native button order, or empty for an incomplete board.</summary>
+    ImmutableArray<int> BoxItemIds { get; }
     ValueTask<BingoNativeContent?> ReadAsync(CancellationToken ct);
 }
 
@@ -29,6 +32,7 @@ public sealed record BingoBoxOpened(BingoNativeResult Result) : ItemUseOutcome;
 
 public interface IBingoNativeDomainService
 {
+    bool IsBox(int itemId);
     ValueTask<BingoNativeView?> ViewAsync(SelectedSessionIdentity player, DateTimeOffset at, CancellationToken ct);
     ValueTask<BingoNativeResult> PlayAsync(SelectedSessionIdentity player, BingoNativeAction action, uint operand,
         IEffectFootprintRecorder footprint, CancellationToken ct);

@@ -428,8 +428,11 @@ public sealed partial class BossTowerDomainServiceTests
         public TimeSpan ResultTimeout => TimeSpan.FromSeconds(20);
         public bool CanTrade(int npcId, int shopId) => npcId == 1010 && shopId == 1118;
         public bool IsNextStageTarget(int currentStage, byte targetX, byte targetY) =>
-            new BossTowerRuleService(null!).IsNextStageTarget(currentStage, targetX, targetY);
-        public int TicketItemId => 2749110; public int PartyLimit => 4;
+            new BossTowerRuleService(null!, null!).IsNextStageTarget(currentStage, targetX, targetY);
+        public ValueTask<DungeonRequiredItem?> EntryTicketAsync(BossTowerDefinition definition, CancellationToken ct) =>
+            ValueTask.FromResult<DungeonRequiredItem?>(definition.Admission.RequiredItems.Single());
+        public ValueTask<int> TicketItemIdAsync(CancellationToken ct) => ValueTask.FromResult(2749110);
+        public int PartyLimit => 4;
         public bool Supports(int dgn) => dgn == 3505;
         public int[] Probabilities { get; set; } = [0, 0, 100];
         public bool HasNpc { get; set; } = true;

@@ -28,7 +28,8 @@ internal sealed partial class PvfEquipmentReinforcementDefinitionSource
     private EquipmentPortableUpgradeTool? ReadPortableTool(PvfArchive archive, int itemId)
     {
         StackablePathsIndex(archive);
-        if (!stackablePaths.TryGetValue(itemId, out var relativePath)) return null;
+        if (!stackablePaths.TryGetValue(itemId, out var relativePath) || ActivityItems(archive).ContainsKey(itemId))
+            return null;
         var path = "stackable/" + relativePath;
         var sections = PvfDocument.TryOpen(archive, path, PvfPreamble.Ignore)?.Sections;
         if (sections is null) return null;

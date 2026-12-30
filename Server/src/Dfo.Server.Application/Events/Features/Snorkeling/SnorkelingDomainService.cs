@@ -29,7 +29,7 @@ internal sealed class SnorkelingDomainService(IEventPersistence configuration, I
             || await configuration.ConfigurationAsync(SnorkelingEvent.Definition.EventId, ct).ConfigureAwait(false) is not { } season)
             return key;
 
-        return SnorkelingRuleService.ScopePurchaseCounter(key, season.SeasonId, SnorkelingEvent.Phase(season));
+        return rules.ScopePurchaseCounter(key, season.SeasonId, SnorkelingEvent.Phase(season));
     }
 
     public async ValueTask<SnorkelingState?> ReadAsync(AccountId account, DateTimeOffset now, CancellationToken ct)
@@ -49,8 +49,9 @@ internal sealed class SnorkelingDomainService(IEventPersistence configuration, I
         var current = await ReadDayAsync(session.AccountId, season.SeasonId, now, ct).ConfigureAwait(false);
         if (SnorkelingRuleService.AdvanceDive(current) is not { } next) return null;
 
-        var (caught, grants) = SnorkelingRuleService.DrawReward(SnorkelingEvent.Phase(season), current.EquipmentLevel,
-            next.TotalDives, Random.Shared.Next(SnorkelingRuleService.DrawRange));
+        if (rules.DrawReward(current.EquipmentLevel, next.TotalDives, Random.Shared.Next(SnorkelingContent.DrawRange))
+            is not { } result) return null;
+        var (caught, grants) = result;
         await progress.SaveAsync(session.AccountId, season.SeasonId, next, ct).ConfigureAwait(false);
         await delivery.GrantByMailAsync(session.AccountId, session.CharacterId, grants, season.Title, ct,
             new(null, $"snorkeling:{session.AccountId.Value}:{season.SeasonId}:{next.TotalDives}")
@@ -86,7 +87,7 @@ internal sealed class SnorkelingDomainService(IEventPersistence configuration, I
             ?? throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Snorkeling is closed.");
         var item = await inventory.SourceAsync(session, slot, now, ct).ConfigureAwait(false);
         var current = await ReadDayAsync(session.AccountId, season.SeasonId, now, ct).ConfigureAwait(false);
-        var (next, count) = SnorkelingRuleService.UseTicket(SnorkelingEvent.Phase(season), upgrade, item.ItemId, current);
+        var (next, count) = rules.UseTicket(SnorkelingEvent.Phase(season), upgrade, item.ItemId, current);
         await progress.SaveAsync(session.AccountId, season.SeasonId, next, ct).ConfigureAwait(false);
         return (await inventory.ApplyAsync(session, [new ConsumeFromContainerEffect(slot, item.ItemId, count)], now, footprint, ct)
             .ConfigureAwait(false)).Inventory;

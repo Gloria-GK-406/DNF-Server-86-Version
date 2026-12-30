@@ -112,7 +112,8 @@ public interface IDailyRefillRuleService
     string PeriodOf(DateTimeOffset preparedAt);
 
     /// <summary>Rules also refilled online at the reset, not only by the first-login refill batch.</summary>
-    bool UsesIndependentPeriod(DailyRefillRule rule) => false;
+    ValueTask<IReadOnlySet<int>> IndependentTicketIdsAsync(CancellationToken ct) =>
+        ValueTask.FromResult<IReadOnlySet<int>>(new HashSet<int>());
 
     /// <summary>Whether a rule is still owed, given the day already recorded against it.</summary>
     /// <param name="claimedPeriod">Null when nothing has ever been recorded for it.</param>

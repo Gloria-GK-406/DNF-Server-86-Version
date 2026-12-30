@@ -13,7 +13,10 @@ public sealed record EquipmentOutworldTable(
     IReadOnlyDictionary<int, EquipmentOutworldMaterialDefinition> InvestMaterials,
     IReadOnlyDictionary<int, EquipmentOutworldMaterialDefinition> TwistMaterials,
     IReadOnlyDictionary<int, IReadOnlyDictionary<byte, ushort>> InitialValues,
-    IReadOnlyList<EquipmentOutworldRollWeight> RollWeights);
+    IReadOnlyList<EquipmentOutworldRollWeight> RollWeights)
+{
+    public IReadOnlyDictionary<int, int> GoldPurifyMaterials { get; init; } = new Dictionary<int, int>();
+}
 
 public interface IEquipmentOutworldContentSource
 {

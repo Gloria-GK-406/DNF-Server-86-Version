@@ -28,7 +28,7 @@ internal sealed class FishingDomainService(FishingRuleService rules, IEventManag
         if (await SeasonAsync(now, ct).ConfigureAwait(false) is not { } season) return null;
         var day = reset.PeriodDay(now);
         var state = await days.GetAsync(session.AccountId, season.SeasonId, day, ct).ConfigureAwait(false);
-        var next = Sample(state, session, season.Revision, now);
+        var next = Sample(state, session, season, now);
         if (state.StarterGranted)
         {
             if (next != state) await days.SaveAsync(session.AccountId, season.SeasonId, day, next, ct).ConfigureAwait(false);
@@ -36,7 +36,7 @@ internal sealed class FishingDomainService(FishingRuleService rules, IEventManag
         }
 
         var reward = await delivery.GrantToInventoryAsync(session.AccountId, session.CharacterId,
-            FishingRuleService.StarterBait(), "每日钓鱼鱼饵", ct, mailOverflow: true,
+            FishingRuleService.StarterBait(season.Pond), "每日钓鱼鱼饵", ct, mailOverflow: true,
             new(MailDeliveryKey: $"fishing-starter:{season.SeasonId}:{session.AccountId.Value}:{day.DayNumber}")).ConfigureAwait(false);
         await days.SaveAsync(session.AccountId, season.SeasonId, day, next with { StarterGranted = true }, ct).ConfigureAwait(false);
         return reward;
@@ -60,7 +60,7 @@ internal sealed class FishingDomainService(FishingRuleService rules, IEventManag
             || !await MeetsLevelAsync(session, ct).ConfigureAwait(false))
             return null;
         var state = await days.GetAsync(session.AccountId, season.SeasonId, reset.PeriodDay(now), ct).ConfigureAwait(false);
-        return FishingRuleService.ProjectBait(Sample(state, session, season.Revision, now));
+        return FishingRuleService.ProjectBait(season.Pond, Sample(state, session, season, now));
     }
 
     public async ValueTask<bool> SampleOnlineAsync(SelectedSessionIdentity session, DateTimeOffset now, CancellationToken ct)
@@ -73,10 +73,11 @@ internal sealed class FishingDomainService(FishingRuleService rules, IEventManag
             return false;
         var day = reset.PeriodDay(now);
         var before = await days.GetAsync(session.AccountId, season.SeasonId, day, ct).ConfigureAwait(false);
-        var next = Sample(before, session, season.Revision, now);
+        var next = Sample(before, session, season, now);
         if (next == before) return false;
         await days.SaveAsync(session.AccountId, season.SeasonId, day, next, ct).ConfigureAwait(false);
-        return before.SampleSession is null || FishingRuleService.ProjectBait(next).Ready != FishingRuleService.ProjectBait(before).Ready;
+        return before.SampleSession is null || FishingRuleService.ProjectBait(season.Pond, next).Ready
+            != FishingRuleService.ProjectBait(season.Pond, before).Ready;
     }
 
     public async ValueTask<(FishingBaitView? View, ItemDeliveryReceipt? Reward)> ClaimBaitAsync(
@@ -91,12 +92,12 @@ internal sealed class FishingDomainService(FishingRuleService rules, IEventManag
 
         var day = reset.PeriodDay(now);
         var before = await days.GetAsync(session.AccountId, season.SeasonId, day, ct).ConfigureAwait(false);
-        var state = Sample(before, session, season.Revision, now);
-        if (FishingRuleService.PlanBaitClaim(state) is not { } claim)
-            return (FishingRuleService.ProjectBait(state), null);
+        var state = Sample(before, session, season, now);
+        if (FishingRuleService.PlanBaitClaim(season.Pond, state) is not { } claim)
+            return (FishingRuleService.ProjectBait(season.Pond, state), null);
         var reward = await Grant(session, claim.Reward.ItemId, claim.Reward.Count, ct).ConfigureAwait(false);
         await days.SaveAsync(session.AccountId, season.SeasonId, day, claim.Next, ct).ConfigureAwait(false);
-        return (FishingRuleService.ProjectBait(claim.Next), reward);
+        return (FishingRuleService.ProjectBait(season.Pond, claim.Next), reward);
     }
 
     public async ValueTask<FishingPondResult?> FishAsync(SelectedSessionIdentity session, BusinessSlot slot, bool automatic,
@@ -118,8 +119,7 @@ internal sealed class FishingDomainService(FishingRuleService rules, IEventManag
             .FindContainer(slot.Space);
         var bait = container is null ? null : await container.GetAsync(slot.Index, ct).ConfigureAwait(false);
         if (bait is null) return null;
-        var grants = await rules.PreparePondRewardsAsync(bait.Snapshot, now, RandomNumberGenerator.GetInt32(int.MaxValue), ct)
-            .ConfigureAwait(false);
+        var grants = rules.PreparePondRewards(season.Pond, bait.Snapshot, now, RandomNumberGenerator.GetInt32(int.MaxValue));
         if (grants.IsEmpty) return null;
         var debit = await materials.ConsumeAsync(session, [new(slot, bait.ItemId, 1)], ct).ConfigureAwait(false);
         if (!debit.Success) return null;
@@ -133,18 +133,24 @@ internal sealed class FishingDomainService(FishingRuleService rules, IEventManag
         return new(bait.ItemId, debit.Debits.Single(), reward, baitSlots);
     }
 
-    private async ValueTask<EventConfiguration?> SeasonAsync(DateTimeOffset at, CancellationToken ct) =>
-        await events.IsOpenAsync<FishingEvent>(at, ct).ConfigureAwait(false)
-            ? await configurations.ConfigurationAsync(FishingEvent.Definition.EventId, ct).ConfigureAwait(false)
-            : null;
+    private readonly record struct FishingSeason(string SeasonId, long Revision, FishingDefinition Pond);
+
+    private async ValueTask<FishingSeason?> SeasonAsync(DateTimeOffset at, CancellationToken ct)
+    {
+        if (!await events.IsOpenAsync<FishingEvent>(at, ct).ConfigureAwait(false)
+            || await rules.DefinitionAsync(ct).ConfigureAwait(false) is not { } pond
+            || await configurations.ConfigurationAsync(FishingEvent.Definition.EventId, ct).ConfigureAwait(false) is not { } season)
+            return null;
+        return new(season.SeasonId, season.Revision, pond);
+    }
 
     private async ValueTask<bool> MeetsLevelAsync(SelectedSessionIdentity session, CancellationToken ct) =>
         await characters.Get(session.CharacterId).ProgressAsync(ct).ConfigureAwait(false) is { } character
         && rules.MeetsLevel(character.Level);
 
-    private FishingDay Sample(FishingDay state, SelectedSessionIdentity session, long revision, DateTimeOffset now) =>
-        FishingRuleService.SampleOnline(state,
-            $"{instanceId:N}:{revision}:{session.ConnectionId.Value}:{session.ConnectionGeneration}", now);
+    private FishingDay Sample(FishingDay state, SelectedSessionIdentity session, FishingSeason season, DateTimeOffset now) =>
+        FishingRuleService.SampleOnline(season.Pond, state,
+            $"{instanceId:N}:{season.Revision}:{session.ConnectionId.Value}:{session.ConnectionGeneration}", now);
 
     private ValueTask<ItemDeliveryReceipt> Grant(SelectedSessionIdentity session, int item, int count, CancellationToken ct) =>
         delivery.GrantToInventoryAsync(session.AccountId, session.CharacterId, [new(item, count)], "钓鱼", ct,

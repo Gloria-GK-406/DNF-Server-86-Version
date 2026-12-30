@@ -47,7 +47,7 @@ updated: 2026-12-30
 
 | 类型 | 已接入的扩展 | 服务端与客户端验证范围 |
 |---|---|---|
-| [消耗品与功能券 `.stk`](../domains/inventory/consumable-flags.md) | 经验持久化、虚弱保护、客户端效果、技能点、强化加成、任务品级、指定任务策略、特殊地下城排除、宠物改名 | 服务端已实现，新增标签待 A21 实机验证 |
+| [消耗品与功能券 `.stk`](../domains/inventory/consumable-flags.md) | 药剂、复活币、退点、技能书、任务券、宠物、调级、蜜蜡、开孔、合成、扩容、礼包与[活动道具](../domains/activities/stackable-actions.md)。旧内容按[迁移工具](../../Tool/PvfStackableMigration/README.md)生成显式声明 | 服务端已实现，新增标签待 A21 实机验证 |
 
 ## 移除 ID 限定时怎样验收
 

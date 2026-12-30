@@ -307,7 +307,7 @@ public sealed class TeleportConsumableTests
 
         public int NpcId => Npc;
 
-        public ValueTask<CharacterPositionState?> DestinationAsync(int itemId, byte townId, DateTimeOffset at, CancellationToken ct) =>
+        public ValueTask<CharacterPositionState?> DestinationAsync(byte townId, DateTimeOffset at, CancellationToken ct) =>
             ValueTask.FromResult<CharacterPositionState?>(townId == Landing.TownId ? Landing : null);
     }
     private sealed class UseRules(bool persistent = false) : IItemUseRuleDefinitionSource

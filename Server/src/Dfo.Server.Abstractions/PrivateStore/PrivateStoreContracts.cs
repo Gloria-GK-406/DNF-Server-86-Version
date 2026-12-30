@@ -134,6 +134,12 @@ public interface IPrivateStoreQueryDomainService
     SelectedSessionIdentity? Visiting(SelectedSessionIdentity visitor);
 }
 
+/// <summary>The native zero-based shop doll tier of a stackable, when it specifies one.</summary>
+public interface IPrivateStoreDollDefinitionSource
+{
+    int? Tier(int itemId);
+}
+
 /// <summary>Private store terms. The one place its PVF and configuration facts are read.</summary>
 public interface IPrivateStoreRuleService
 {

@@ -8,7 +8,7 @@ public sealed class PvfVendingMachineTests
     {
         Skip.IfNot(ContentArchive.Available,ContentArchive.SkipReason);
         using var provider=ContentArchive.CreateProvider();
-        var source=new PvfVendingMachineDefinitionSource(provider);
+        var source=new PvfVendingMachineDefinitionSource(provider, new(provider));
         Assert.Equal(2,source.Initialize());
         var d=source.GetRequired(1,1); Assert.Equal(7454,d.MaterialId); Assert.Equal(1,d.MaterialCount);
         Assert.Equal(7463,d.Rewards[0].Reward.ItemId); Assert.Equal(4,d.Rewards[0].Reward.Count);

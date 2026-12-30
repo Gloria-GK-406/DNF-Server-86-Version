@@ -80,7 +80,7 @@ internal sealed class GameQuestClearCouponCommandHandler(
                 : await entryAllowances.TargetAsync(source.ItemId, ct).ConfigureAwait(false);
             // Heras and Lost Land share the character-entry action. The declaration selects the quota.
             owner = target == EntryTicketTarget.EpicRoad || target == EntryTicketTarget.Heras && message.Action == LostLandEntryCoupon.Add
-                ? null : actions.OwnerOf(message.Action, sourceItemId);
+                ? null : actions.OwnerOf(message.Action);
             branch = target == EntryTicketTarget.EpicRoad ? Branch.EpicRoad
                 : owner is not null ? Branch.Owned : message.Action switch
             {

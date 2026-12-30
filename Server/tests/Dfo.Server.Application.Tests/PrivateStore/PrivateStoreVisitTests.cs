@@ -79,7 +79,8 @@ public sealed partial class PrivateStoreVisitTests
             });
             var transactions = new Accessor(this);
             var activities = Activities = new CharacterActivityStore(transactions, sessions);
-            Stores = new PrivateStoreDomainService(new PrivateStoreRuleService(), null!, null!, premiums, sessions, towns,
+            var rules = new PrivateStoreRuleService(TestRequired.Absent<IPrivateStoreDollDefinitionSource>());
+            Stores = new PrivateStoreDomainService(rules, null!, null!, premiums, sessions, towns,
                 null!, null!, null!, items, owners, mailbox, null!, transactions, TimeProvider.System,
                 new CharacterActivityAdmission(new CharacterActivityReading(sessions, activities)),
                 activities);
@@ -252,7 +253,7 @@ public sealed partial class PrivateStoreVisitTests
     [InlineData(PremiumServiceType.AuctionCoupon, true)]
     [InlineData(PremiumServiceType.GrowthContract, false)]
     public void The_licence_or_the_auction_coupon_permits_a_stall(PremiumServiceType active, bool permitted) =>
-        Assert.Equal(permitted, new PrivateStoreRuleService().Permits([active]));
+        Assert.Equal(permitted, new PrivateStoreRuleService(TestRequired.Absent<IPrivateStoreDollDefinitionSource>()).Permits([active]));
 
     [Fact]
     public async Task Leaving_from_a_stale_session_keeps_the_current_visit()

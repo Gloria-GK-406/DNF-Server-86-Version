@@ -27,9 +27,9 @@ internal sealed class PhantomAnvilDomainService(PhantomAnvilRuleService rules, I
         uid is { } identity && await OpenSeasonAsync(clock.GetUtcNow(), ct).ConfigureAwait(false) is { } season
         && await progress.ReadAsync(account, season, WeaponKey, ct) == identity.Value;
 
-    public async ValueTask<CharacterPositionState?> TeleportDestinationAsync(int itemId, int npcId, byte townId,
+    public async ValueTask<CharacterPositionState?> TeleportDestinationAsync(int npcId, byte townId,
         DateTimeOffset at, CancellationToken ct) =>
-        PhantomAnvilRuleService.TeleportDestination(itemId, npcId, townId) is { } destination
+        PhantomAnvilRuleService.TeleportDestination(npcId, townId) is { } destination
         && await rules.CanPlaceNpcAsync(ct).ConfigureAwait(false)
         && await events.IsOpenAsync<PhantomAnvilEvent>(at, ct).ConfigureAwait(false) ? destination : null;
 
@@ -63,9 +63,9 @@ internal sealed class PhantomAnvilDomainService(PhantomAnvilRuleService rules, I
             return new(PhantomAnvilOutcome.NotInTown);
         if (action == PhantomAnvilAction.Daily)
         {
+            if (rules.DailyReward is not { } grant) return new(PhantomAnvilOutcome.Closed);
             if (!await progress.TryRecordAsync(session.AccountId, season, DailyKey(now), 1, ct))
                 return new(PhantomAnvilOutcome.AlreadyClaimed);
-            var grant = new ItemDeliveryGrant(PhantomAnvilRuleService.DailyBoxItemId, 1);
             await MailAsync(session, grant, ct);
             return new(PhantomAnvilOutcome.DailyGranted, Mailed: grant);
         }
@@ -89,7 +89,7 @@ internal sealed class PhantomAnvilDomainService(PhantomAnvilRuleService rules, I
         if (rules.Tier(level) is not { } tier)
             return new(PhantomAnvilOutcome.Maximum, Level: level);
 
-        var stacks = await inventory.FindCarriedItemsAsync(session.CharacterId, PhantomAnvilRuleService.HammerItemId, ct) ?? [];
+        var stacks = await inventory.FindCarriedItemsAsync(session.CharacterId, PhantomAnvilClient.HammerItemId, ct) ?? [];
         var hammers = stacks.Where(item => item.IsPile && item.Count > 0 && item.BusinessSlot is not null
             && item.Snapshot is { SortLockFlag: 0, EquipmentLockId: 0 } state && !state.Lifetime.IsExpired(now)).ToArray();
         if (requiredMaterial is { } source)

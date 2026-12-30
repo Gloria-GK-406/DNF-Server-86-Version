@@ -11,9 +11,11 @@ internal sealed class MarriageHousingRuleService(IMarriageHousingContentSource c
     {
         var rules = content.Load();
         var furniture = rules.Furniture.ContainsKey(itemId);
-        var ordinary = rules.Seeds.ContainsKey(itemId) || itemId is 10002765 or 10002609 or >= 10002611 and <= 10002615;
-        return furniture ? shopId == 1206 : shopId == 1207 && ordinary;
+        return furniture ? shopId == 1206 : shopId == 1207 && rules.Supplies.Contains(itemId);
     }
+
+    public int? RingTicket(int targetLevel) =>
+        content.Load().RingTicketsByLevel.TryGetValue(targetLevel, out var ticket) && ticket > 0 ? ticket : null;
 
     public ValueTask<NpcShopItemDefinition?> ShopItemAsync(int itemId, CancellationToken ct) => shops.GetItemAsync(itemId, ct);
 

@@ -2,11 +2,13 @@ using Dfo.Pvf.Schema;
 using Dfo.Pvf.Tokens;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Events;
+using Dfo.Server.Abstractions.Inventory;
 
 namespace Dfo.Server.Infrastructure.Content;
 
 internal sealed class PvfPhantomAnvilContentSource(PvfArchiveProvider provider) : IPhantomAnvilContentSource
 {
+    private static readonly PvfField<IReadOnlyList<PvfToken>> Daily = PvfField.Tokens("[daily reward]", optional: true);
     private readonly Lock gate = new();
     private PhantomAnvilCatalog? catalog;
 
@@ -58,7 +60,7 @@ internal sealed class PvfPhantomAnvilContentSource(PvfArchiveProvider provider) 
             var reward = index * 3;
             if (hammerCost <= 0 || failureWeight is < 0 or > 100_000
                 || success[reward] != index + 1 || success[reward + 1] <= 0 || success[reward + 2] <= 0
-                || failure[reward] != index + 1 || failure[reward + 1] != 490000660
+                || failure[reward] != index + 1 || failure[reward + 1] != PhantomAnvilClient.HammerItemId
                 || failure[reward + 2] < 0 || failure[reward + 2] >= hammerCost)
                 throw Invalid("upgrade tier");
             tiers[index] = new(hammerCost, failureWeight, new(success[reward + 1], success[reward + 2]),
@@ -66,7 +68,11 @@ internal sealed class PvfPhantomAnvilContentSource(PvfArchiveProvider provider) 
         }
         var hasNpc = PvfListFile.Paths(archive, "npc/npc.lst", prefix: "npc/").TryGetValue(367, out var npcPath)
             && archive.FindFile(npcPath) >= 0;
-        return new(weapons, Array.AsReadOnly(tiers), hasNpc);
+        // The daily claim has its own EVT row. The success and refund tables do not supply a default.
+        ItemDeliveryGrant? daily = rewards.AtRoot().TryRead(Daily, PvfRepeats.AsUndeclared, out var valuesForDay)
+            && valuesForDay is [{ Kind: PvfTokenKind.Int32, Value: > 0 } item, { Kind: PvfTokenKind.Int32, Value: > 0 } count]
+                ? new(item.Value, count.Value) : null;
+        return new(weapons, Array.AsReadOnly(tiers), hasNpc, daily);
     }
 
     private static int[] Integers(IReadOnlyList<PvfToken> tokens) => tokens.Select(Integer).ToArray();

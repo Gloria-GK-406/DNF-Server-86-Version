@@ -173,7 +173,7 @@ evidence:
   - eacd6d279731:Document/tasks/server-broadcast/implementation.md
   - Document/tasks/pvp-duel/PK系统总览.md
   - protocol/patterns/flow-marriage-proposal.md
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # 公会、结婚婚房与社交
@@ -211,6 +211,7 @@ updated: 2026-12-27
 ### 3.1 会籍、治理与核心不变量
 
 - **唯一会籍与不可复用会籍 ID**：以 `guild_members` 的角色级关系为唯一事实源（每角色至多所属一个公会；每会由条件唯一索引与创建/转让/解散入口共同保证恰有一名会长）。自 schema v40 起，每次入会分配**不可复用的会籍标识**，保证退会再入原会时，个人贡献榜、月度累计、领奖资格与普通/公会副本收益归属不会与历史会籍串账；全会历史流水则保留。
+- **公会改名券与红包**。`etc/(r)guild.etc` 的 `[additional guild contents list]` 须有唯一合法的种类 20 改名商品，价格和模板号为正，数量为 1。券号必须唯一映射至无冲突用途的 `[etc] 0`。改名按该商品的实际券号扣件。公会红包按 `[guild hongbao]` 识别，活动配置无法读取、商品号不符或售价不符时拒绝购买。换号不解除会长、支付和领取限制。见[消耗品手册](../inventory/consumable-flags.md)。
 - **名称操作会话互斥**：`GuildNameOperationSessionDomainService` 保证同一选角会话中「建会草稿」与「已核准改名」互斥；换角、取消、重新验名失败或迟到回调自动失效。
 - **创建与软删保护**：创建费取自 PVF `etc/(r)guild.etc [guild create cost]`（300,000 金币），扣金、写 `guilds` 与会长 `guild_members`、清待处理申请在同一 SQLite 事务内原子提交。角色软删前必须先退会（唯一会长需先转让或解散）；非成员待处理申请随删角清理。
 - **职级与权限单一口径**：`GuildRankRuleService` 统一解析职级默认值与自定义覆盖值（`guild_rank_settings`），供治理写校验与界面能力掩码共用。资料变更（改名、会标、公告、宣传）经 `GuildProfileProjection` 同步刷新本会与盟会面板及可见角色外观。

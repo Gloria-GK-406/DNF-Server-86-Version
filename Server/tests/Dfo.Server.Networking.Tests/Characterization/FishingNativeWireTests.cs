@@ -152,6 +152,32 @@ public sealed class FishingNativeWireTests
         await MoveAsync(2, again);
         Assert.Equal((byte)1, await BuyAsync());
         Assert.Equal(15, await CountAsync(plainBait));
+
+        // A fish caught with the basic bait may already be present. Only an exchange
+        // charges five fish. A fish slot cannot be submitted as a pond bait slot.
+        const int mackerel = 490003451, bream = 490003452;
+        var beforeExchange = await CountAsync(mackerel);
+        Assert.InRange(beforeExchange, 0, 2);
+        BinaryPrimitives.WriteInt32LittleEndian(purchase, bream);
+        Assert.Equal((byte)0, await BuyAsync());
+        var delivery = server.Services.GetRequiredService<IItemDeliveryDomainService>();
+        await TestGameplay.RunAsync(server.Services, () => TestUseCase.RunAsync(server.Services, async () =>
+            _ = await delivery.GrantToInventoryAsync(session.AccountId, session.CharacterId, [new(mackerel, 5)],
+                "fishing-exchange", ct, mailOverflow: false, options: ItemDeliveryOptions.FullInventory)));
+        var fishRow = Assert.Single(await server.QueryAsync(
+            $"SELECT slot_index FROM item_slots WHERE owner_scope='character' AND owner_id=1 AND id={mackerel};", ct));
+        var invalidCast = new byte[3];
+        BinaryPrimitives.WriteUInt16LittleEndian(invalidCast, checked((ushort)Convert.ToInt32(fishRow[0])));
+        await again.SendAsync(0x01B2, invalidCast, ct);
+        Assert.Equal((byte)0, (await again.ReadUntilAsync(f => f.Is(1, 0x01B2), ct)).Body[0]);
+        Assert.Equal(beforeExchange + 5, await CountAsync(mackerel));
+        Assert.Equal((byte)1, await BuyAsync());
+        Assert.Equal(beforeExchange, await CountAsync(mackerel));
+        Assert.Equal(1, await CountAsync(bream));
+        Assert.Equal((byte)0, await BuyAsync());
+        Assert.Equal(1, await CountAsync(bream));
+        Assert.Equal(15, await CountAsync(plainBait));
+        BinaryPrimitives.WriteInt32LittleEndian(purchase, plainBait);
         await ChangeAsync(new(eventId, revision, "disable"));
         Assert.Equal((byte)0, await BuyAsync());
         Assert.Equal(15, await CountAsync(plainBait));

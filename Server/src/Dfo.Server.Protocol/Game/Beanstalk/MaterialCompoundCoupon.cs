@@ -9,29 +9,25 @@ using Microsoft.Extensions.Logging;
 
 namespace Dfo.Server.Protocol.Game.Beanstalk;
 
-/// <summary>Stackable action 0x83 crafts with a Beanstalk material or feeds the stalk.</summary>
-internal sealed class BeanstalkCoupon(IBeanstalkDomainService beanstalk, ISelectedSessionDomainService sessions,
-    ICommandProjections projections, IGameCommandOutbox outbox, TimeProvider clock, ILogger<BeanstalkCoupon> logger)
+/// <summary>Action 0x83 settles a validated activity recipe or feeds the stalk.</summary>
+internal sealed class MaterialCompoundCoupon(IActivityCompoundDomainService compound, ISelectedSessionDomainService sessions,
+    ICommandProjections projections, IGameCommandOutbox outbox, TimeProvider clock, ILogger<MaterialCompoundCoupon> logger)
     : IQuestClearCouponAction
 {
-    internal const uint Action = 0x83;
-
     /// <summary>The refusal a missing material shows on this action; any other failure stays silent.</summary>
-    internal static byte MissingMaterialCode(Exception failure) =>
+    public byte RefusalCode(Exception failure) =>
         failure is OpeningRejectedException { Reason: OpeningRejection.MissingMaterial } ? (byte)0x16 : QuestClearCouponPayloadCodec.SilentFailure;
 
-    public string Name => "Beanstalk";
-    public IReadOnlyCollection<uint> Actions => [Action];
-
-    public byte RefusalCode(Exception failure) => MissingMaterialCode(failure);
+    public string Name => "MaterialCompound";
+    public IReadOnlyCollection<uint> Actions => [0x83];
 
     public async ValueTask<QuestClearCouponSettlement> UseAsync(QuestClearCouponLine line, IEffectFootprintRecorder footprint,
         CancellationToken ct) =>
-        await beanstalk.UseStackableAsync(line.Session, line.Source, clock.GetUtcNow(), footprint, ct).ConfigureAwait(false) switch
+        await compound.UseAsync(line.Session, line.Source, clock.GetUtcNow(), footprint, ct).ConfigureAwait(false) switch
         {
-            BeanstalkStackableResult.Crafted crafted => new QuestClearCouponReceipt(crafted.Inventory),
-            BeanstalkStackableResult.Cultivated cultivated => new Fed(cultivated.Feed),
-            _ => throw new InvalidOperationException("Unknown Beanstalk stackable result."),
+            ActivityCompoundResult.Crafted crafted => new QuestClearCouponReceipt(crafted.Inventory),
+            ActivityCompoundResult.Cultivated cultivated => new Fed(cultivated.Feed),
+            _ => throw new InvalidOperationException("Unknown activity compound result."),
         };
 
     public async ValueTask<bool> ProjectAsync(QuestClearCouponLine line, QuestClearCouponSettlement settled, CancellationToken ct)

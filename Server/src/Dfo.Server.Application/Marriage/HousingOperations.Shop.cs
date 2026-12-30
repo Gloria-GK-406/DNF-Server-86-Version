@@ -1,3 +1,4 @@
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.Marriage;
@@ -17,7 +18,7 @@ internal sealed partial class HousingOperations
         var furniture = Rules.Furniture.TryGetValue(itemId, out var rule);
         if (!housingRules.SoldAt(itemId, shopId)) return (NpcShopRejection.ItemNotSold, null);
         var definition = await housingRules.ShopItemAsync(itemId, ct).ConfigureAwait(false);
-        if (definition is not { IsReadable: true } || definition.Materials.Any(x => x.ItemId != 10002606)) return (NpcShopRejection.UnsupportedItem, null);
+        if (definition is not { IsReadable: true } || definition.Materials.Any(x => x.ItemId != MarriageHousingContent.LovePointCurrency)) return (NpcShopRejection.UnsupportedItem, null);
         var pointCost = definition.Materials.Sum(x => (long)x.Count) * count;
         var goldCost = Math.Max(0L, (long)(definition.GoldPrice ?? 0) + definition.AddPrice) * count;
         if (pointCost is < 0 or > 999 || goldCost > int.MaxValue) return (NpcShopRejection.InvalidCount, null);

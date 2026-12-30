@@ -453,8 +453,9 @@ public sealed class PvfCeraShopDefinitionSourceTests
             new("[booster info]", []), new("[etc]", [.. hammer]), new("[/etc]", []),
             new("[etc]", [.. box]), new("[/etc]", []), new("[/booster info]", []),
         ];
+        var pair = new PvfSection("[server purchase reward pair]", Numbers(10007367, 10007368));
         var valid = Bundle(Numbers(1, 10007367, 1000, 37), Numbers(1, 10007368, 1000, 37));
-        var result = PvfCeraShopDefinitionSource.ParseHammerBundle(valid, "synthetic");
+        var result = PvfCeraShopDefinitionSource.ParseHammerBundle(valid, "synthetic", pair);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(new[] { new CeraShopComponent(10007367, 37, 0), new CeraShopComponent(10007368, 37, 0) }, result.Components);
         foreach (var malformed in new PvfSection[][]
@@ -468,7 +469,7 @@ public sealed class PvfCeraShopDefinitionSourceTests
             Bundle([new(PvfTokenKind.QuotedString, 1), .. Numbers(10007367, 1000, 37)], Numbers(1, 10007368, 1000, 37)),
         })
         {
-            var rejected = PvfCeraShopDefinitionSource.ParseHammerBundle(malformed, "synthetic");
+            var rejected = PvfCeraShopDefinitionSource.ParseHammerBundle(malformed, "synthetic", pair);
             Assert.NotEmpty(rejected.Diagnostics);
             Assert.Empty(rejected.Components);
         }

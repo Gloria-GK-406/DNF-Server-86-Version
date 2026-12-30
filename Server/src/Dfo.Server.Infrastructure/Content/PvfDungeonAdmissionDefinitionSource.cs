@@ -7,7 +7,14 @@ namespace Dfo.Server.Infrastructure.Content;
 internal sealed class PvfDungeonAdmissionDefinitionSource(IDungeonDefinitionSource ordinary,
     PvfDungeonDefinitionSource pvf) : IDungeonAdmissionDefinitionSource
 {
-    public async ValueTask<DungeonAdmissionDefinition?> GetAdmissionAsync(int id, CancellationToken ct) => ReferenceEquals(ordinary, pvf)
-        ? await pvf.GetAdmissionAsync(id, ct).ConfigureAwait(false)
-        : await ordinary.GetAsync(id, ct).ConfigureAwait(false) is { } d ? DungeonAdmissionDefinition.From(d) : null;
+    public async ValueTask<DungeonAdmissionDefinition?> GetAdmissionAsync(int id, CancellationToken ct)
+    {
+        if (!ReferenceEquals(ordinary, pvf))
+            return await ordinary.GetAsync(id, ct).ConfigureAwait(false) is { } d ? DungeonAdmissionDefinition.From(d) : null;
+        try { return await pvf.GetAdmissionAsync(id, ct).ConfigureAwait(false); }
+        catch (Dfo.Pvf.Container.PvfFormatException error)
+        {
+            throw new InvalidDataException($"Cannot read dungeon {id} admission from the archive.", error);
+        }
+    }
 }

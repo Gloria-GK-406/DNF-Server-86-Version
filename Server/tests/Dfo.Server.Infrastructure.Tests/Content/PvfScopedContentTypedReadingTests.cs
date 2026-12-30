@@ -282,6 +282,7 @@ public sealed class PvfScopedContentTypedReadingTests
         Section[] sections = [new("[stackable type]", [new(PvfTokenKind.QuotedString, 1), I(0)]),
             new("[booster info]", []), new("[avatar]", [I(1), I(101600023), I(100000), I(1), I(row), I(ability)]),
             new("[/avatar]", []), new("[/booster info]", [])];
+        if (restriction != 0) sections = [.. sections, new("[server lock avatar rewards]", [I(1)])];
         var definition = PvfPackageOpeningDefinitionSource.Parse(box, sections, _ => "[booster]");
         Assert.Empty(definition.Diagnostics);
         var reward = Assert.Single(Assert.Single(definition.Pools).Choices).Reward;

@@ -18,18 +18,23 @@ public interface IBeanstalkDomainService
 {
     ValueTask<int?> ReadStageAsync(CharacterId character, DateTimeOffset at, CancellationToken ct);
     ValueTask<bool> CanAccessShopAsync(SelectedSessionIdentity session, int npcId, CancellationToken ct);
-    ValueTask<BeanstalkFeedResult?> FeedAsync(SelectedSessionIdentity session, BusinessSlot slot, CancellationToken ct);
-    ValueTask<BeanstalkStackableResult> UseStackableAsync(SelectedSessionIdentity session, BusinessSlot slot,
-        DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct);
+    ValueTask<BeanstalkFeedResult?> FeedAsync(SelectedSessionIdentity session, BusinessSlot slot,
+        IEffectFootprintRecorder footprint, CancellationToken ct);
     ValueTask AwardLeavesAsync(DungeonClearSettled clear, CancellationToken ct);
 }
 
 public sealed record BeanstalkFeedResult(int Stage, MaterialDebit Debit);
 
-public abstract record BeanstalkStackableResult
+public interface IActivityCompoundDomainService
 {
-    private BeanstalkStackableResult() { }
+    ValueTask<ActivityCompoundResult> UseAsync(SelectedSessionIdentity session, BusinessSlot slot,
+        DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct);
+}
 
-    public sealed record Crafted(OpeningInventoryReceipt Inventory) : BeanstalkStackableResult;
-    public sealed record Cultivated(BeanstalkFeedResult Feed) : BeanstalkStackableResult;
+public abstract record ActivityCompoundResult
+{
+    private ActivityCompoundResult() { }
+
+    public sealed record Crafted(OpeningInventoryReceipt Inventory) : ActivityCompoundResult;
+    public sealed record Cultivated(BeanstalkFeedResult Feed) : ActivityCompoundResult;
 }
