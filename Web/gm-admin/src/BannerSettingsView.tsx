@@ -38,7 +38,8 @@ export function BannerSettingsView({ onExpired, onDenied }: { onExpired: () => v
       const next = await api<Settings>('banner-settings', { revision: settings.revision, key, enabled });
       if (!alive.current) return;
       setSaved(next);
-      noti.success(name + (enabled ? '已开启' : '已关闭'));
+      const target = key === 'master' ? name : `${name}横幅`;
+      noti.success(target + (enabled ? '已开启' : '已关闭'));
     } catch (failure) {
       if (!alive.current) return;
       if (failure instanceof ApiError && failure.status === 401) onExpired();

@@ -18,18 +18,28 @@ beforeEach(() => {
     if (path !== 'banner-settings') return undefined;
     if (payload) {
       const { key, enabled } = payload as { key: string; enabled: boolean };
-      if (key !== 'master') throw new ApiError(409, '版本冲突');
-      settings.enabled = enabled;
+      if (key === 'master') settings.enabled = enabled;
+      else settings.items.find(item => item.key === key)!.enabled = enabled;
       settings.revision++;
     }
     return structuredClone(settings);
   });
 });
 
+it('单项通知明确说明开关只影响横幅', async () => {
+  renderApp('/banner-settings');
+  await screen.findByText('牛头怪乐园');
+  fireEvent.click(control('牛头怪乐园'));
+  await screen.findByText('牛头怪乐园横幅已开启');
+  fireEvent.click(control('霸王之契约'));
+  await screen.findByText('霸王之契约横幅已关闭');
+});
+
 it('关闭总开关保留单项，重新开启使用最新版本', async () => {
   renderApp('/banner-settings');
   await screen.findByText('牛头怪乐园');
   fireEvent.click(control('横幅总开关'));
+  await screen.findByText('横幅总开关已关闭');
   await waitFor(() => expect(control('横幅总开关').getAttribute('aria-checked')).toBe('false'));
   expect(control('霸王之契约').disabled).toBe(true);
   expect(control('霸王之契约').getAttribute('aria-checked')).toBe('true');
@@ -44,6 +54,7 @@ it('筛选显示类别，版本冲突保留原值并锁定至重新读取', asyn
   await screen.findByText('牛头怪乐园');
   fireEvent.click(screen.getAllByText('活动')[0]);
   expect(screen.queryByText('霸王之契约')).toBeNull();
+  mocked.mockRejectedValueOnce(new ApiError(409, '版本冲突'));
   fireEvent.click(control('牛头怪乐园'));
   await screen.findByText('请先重新读取生效横幅设置');
   expect(control('牛头怪乐园').disabled).toBe(true);
