@@ -21,6 +21,25 @@ namespace Dfo.Server.Application.Tests.Inventory;
 
 public sealed class HerasEntryCouponTests
 {
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Entry_route_follows_the_declared_scope_count_and_dungeon_even_for_a_new_id()
+    {
+        const int other = 888654;
+        var source = new Content();
+        var rules = new Dfo.Server.Application.Inventory.EntryAllowanceItemRuleService(source);
+        var use = ItemUseRules.Potion(0) with { Action = StackableActionDefinition.CharacterEntryAction };
+        Assert.Equal(EntryTicketTarget.Heras, await rules.TargetAsync(other, use, default));
+        source.Rule = source.Rule with { EntryDungeonId = 4000 };
+        Assert.Equal(EntryTicketTarget.None, await rules.TargetAsync(Coupon, use, default));
+        source.Rule = source.Rule with { EntryDungeonId = 6004, Action = StackableActionDefinition.AccountEntryAction };
+        Assert.Equal(EntryTicketTarget.None, await rules.TargetAsync(other, use, default));
+        use = use with { Action = StackableActionDefinition.AccountEntryAction };
+        Assert.Equal(EntryTicketTarget.EpicRoad, await rules.TargetAsync(other, use, default));
+        source.Rule = source.Rule with { EntryIncrease = 2 };
+        Assert.Equal(EntryTicketTarget.None, await rules.TargetAsync(other, use, default));
+    }
+
     private const int Coupon = 490002847;
     private static readonly BusinessSlot Source = new(BusinessInventorySpace.Consumable, 4);
     private sealed class Content : IStackableActionDefinitionSource

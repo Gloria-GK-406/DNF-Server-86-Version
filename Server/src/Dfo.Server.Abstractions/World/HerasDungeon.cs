@@ -54,6 +54,7 @@ public interface IEntryAllowanceItemDomainService
 }
 public interface IEntryAllowanceItemRuleService
 {
+    ValueTask<EntryTicketTarget> TargetAsync(int itemId, ItemUseRule? rule, CancellationToken ct);
     ValueTask<StackableActionDefinition?> DefinitionAsync(int itemId, CancellationToken ct);
     ValueTask<StackableActionDefinition?> EpicRoadDefinitionAsync(int itemId, CancellationToken ct);
     ValueTask<StackableActionDefinition?> DimensionDefinitionAsync(int itemId, CancellationToken ct);
