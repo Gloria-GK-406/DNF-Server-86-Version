@@ -18,7 +18,7 @@ evidence:
   - eacd6d279731:Docs/新功能接入规范.md
   - eacd6d279731:Docs/Refactor/DomainInstanceDesign.md
   - eacd6d279731:Docs/Refactor/TableOwnershipRuling.md
-updated: 2026-12-19
+updated: 2026-12-30
 ---
 
 # 服务端架构与工程规范总览
@@ -31,6 +31,7 @@ updated: 2026-12-19
 
 | 规范文档 | ID | 核心覆盖范围 |
 |---|---|---|
+| [服务端 PVF 扩展标签与内容 ID 使用规范](pvf-extension-flags.md) | `arch.pvf-extension-flags` | 追加位置、扩展 flag 登记、客户端固定 ID 的证据要求与换号验收 |
 | [分层架构、领域建模与新功能接入规范](layering-and-feature-guide.md) | `arch.layering-and-feature-guide` | 项目依赖图、四层调用链、接口后缀分类、DI 与架构守护、领域实例与表归属裁定、Schema 迁移、新功能开发与架构漂移审核 |
 | [宿主运行时、执行器、时钟与周期规范](runtime-and-clock.md) | `arch.runtime-and-clock` | 单进程 Host 组合、启动与频道目录、`GameplayExecutor` 与显式工作单元、领域事件与通知投影、游戏日切与独立账期、每日补给/初始化配置、登录会话生命周期 |
 | [执行器数据库路径、读缓存与持久性规范](executor-persistence.md) | `arch.executor-persistence` | 账本批事务与保存点、批提交与 WAL 同步、`RequireDurable()` 落盘屏障与持久性分级、属主版本读缓存接入条件与失效、常驻行与所有权戳、常驻连接、未采用的方向 |

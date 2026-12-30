@@ -30,7 +30,7 @@ evidence:
   - eacd6d279731:Docs/Refactor/TableOwnershipRuling.md
   - eacd6d279731:Docs/Agent/ArchitecturePhilosophy.md
   - eacd6d279731:Docs/Agent/RefactorPreferences.md
-updated: 2026-12-19
+updated: 2026-12-30
 ---
 
 # 分层架构、领域建模与新功能接入规范
@@ -74,6 +74,8 @@ updated: 2026-12-19
 ```
 
 ### 内容与世界边界（双向铁律）
+
+新增 PVF 机制或调整物品、任务、地下城的 ID 限制时，按[服务端 PVF 扩展标签与内容 ID 使用规范](pvf-extension-flags.md)核对原生字段、客户端证据和换号验收。
 
 1. **上层不得绕过规则服务读取规则输入**：PVF 内容源、游戏规则配置及归档语义常量只能由所属规则服务读取。`Application` 业务服务与 `Protocol` 类型严禁直接注入 `*DefinitionSource`/`*ContentSource`/`*Catalog`；`Protocol` 严禁直接或间接注入 `*RuleService`。
 2. **规则服务不得反查世界状态**：规则服务严禁注入 `*Repository`/`*Registry`/`*Directory`/`*Store`/`*DomainService`，且签名中不得出现 `CharacterId` 或 `AccountId` 等需要寻址的身份强类型；所需世界事实必须由调用方作为值参数喂入，随机性必须经显式种子传入。
