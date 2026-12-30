@@ -24,12 +24,14 @@ public sealed class CreatureNamingDomainServiceTests
         new AccountId(1), new CharacterId(2), new NetworkConnectionId("rename"), 1, 10011);
     private static readonly BusinessSlot CardSlot = new(BusinessInventorySpace.CreatureConsumable, 0);
 
-    [Fact]
-    public async Task Valid_card_renames_equipped_uid_and_consumes_one_card()
+    [Theory]
+    [InlineData(25)]
+    [InlineData(772501)]
+    public async Task Valid_card_renames_equipped_uid_and_consumes_one_card(int cardId)
     {
         await TestGameplay.RunAsync(async () =>
         {
-            var store = new FakeCreatureStore();
+            var store = new FakeCreatureStore(cardId);
             var (service, scope) = Service(store);
             await using var tx = scope.Begin();
             var receipt = await TestEffectFootprints.Run(Session, cap => service.RenameAsync(Session, CardSlot, [0x82, 0xA0], cap, default));
@@ -119,15 +121,22 @@ public sealed class CreatureNamingDomainServiceTests
         await TestGameplay.RunAsync(async () =>
         {
             var store=new FakeCreatureStore();var name=Enumerable.Repeat((byte)0x41,12).ToArray();
-            var plan=new SpecialConsumableEffectPlanRuleService(null!,null!,null!,null!,null!, clearance: TestRequired.Absent<Dfo.Server.Abstractions.Quests.IQuestClearancePlanRuleService>()).Rename(new(CardSlot,store.Card.Item,
+            var plan = await Plans().RenameAsync(new(CardSlot,store.Card.Item,
                 await store.GetContainer(BusinessInventorySpace.WornCreature).GetAsync(0,default),await store.CurrentAsync(default),
-                System.Collections.Immutable.ImmutableArray.CreateRange(name),DateTimeOffset.UtcNow));
+                System.Collections.Immutable.ImmutableArray.CreateRange(name),DateTimeOffset.UtcNow), default);
             name[0]=0;
             var effect=Assert.Single(plan.OfType<RenamePetEffect>());
             using var footprint = new Dfo.Server.Application.Tests.Support.TestEffectFootprints.Lease(Session);
             var result=await new RenamePetEffectHandler(new FakeCreatureDomain(store)).ApplyAsync(new(Session.AccountId,Session.CharacterId,DateTimeOffset.UtcNow,footprint,Session),effect,default);
             Assert.Equal(Enumerable.Repeat((byte)0x41,12),Assert.IsType<PetNameChange>(result).Creature.NameBytes);
         });
+    }
+
+    private static SpecialConsumableEffectPlanRuleService Plans()
+    {
+        var card = ItemUseRules.Potion(0) with { PetRenameCard = true };
+        var uses = new Dfo.Server.Application.Characters.ItemUseRuleService(new FakeItemUseRules((25, card), (772501, card)));
+        return new(null!, null!, null!, uses, null!, TestRequired.Absent<Dfo.Server.Abstractions.Quests.IQuestClearancePlanRuleService>());
     }
 
     private static (CreatureNamingDomainService Service, DomainTransactionScope Scope) Service(FakeCreatureStore store,TimeProvider? clock=null)
@@ -139,7 +148,7 @@ public sealed class CreatureNamingDomainServiceTests
         var executor = new ApplyEffectsDomainService([new ConsumeFromContainerEffectHandler(slots, store.Card.Lifecycle), new RenamePetEffectHandler(creatures)],
             scope, new EffectCharacterStore(new(Session.AccountId, Session.CharacterId)), sessions, ConsumptionEffectPreflight.For(slots));
         return (new CreatureNamingDomainService(creatures, sessions, clock ?? TimeProvider.System,
-            new SpecialConsumableEffectPlanRuleService(null!, null!, null!, null!, null!, clearance: TestRequired.Absent<Dfo.Server.Abstractions.Quests.IQuestClearancePlanRuleService>()), executor), scope);
+            Plans(), executor), scope);
     }
     private sealed class Slots(FakeCreatureStore store) : IBusinessInventorySlotDomainService
     {

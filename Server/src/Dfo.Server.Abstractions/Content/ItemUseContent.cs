@@ -107,6 +107,12 @@ public sealed record ItemUseRule(
     public OneMatchBuffDefinition? OneMatchBuff { get; init; }
     public ItemDisguiseDefinition? Disguise { get; init; }
     public IReadOnlyList<ItemDisguiseDefinition> DisguiseChoices { get; init; } = [];
+    public int PetFoodAmount { get; init; }
+    public bool PetRenameCard { get; init; }
+    public bool ClientOnlyEffect { get; init; }
+    public bool PersistExperience { get; init; }
+    public bool PreventsWeakness { get; init; }
+    public Inventory.SkillPointBookGrant? SkillPoints { get; init; }
     public bool PreventsStreetAssault { get; init; }
     public ReinforcementPotionDefinition? ReinforcementPotion { get; init; }
     public ItemCooldownMaintenance CooldownMaintenance { get; init; }

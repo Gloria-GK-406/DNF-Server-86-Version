@@ -3,6 +3,7 @@ using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.World;
+using Dfo.Server.Application.World;
 using Dfo.Server.Data.Inventory;
 using Dfo.Server.Data.World;
 
@@ -10,14 +11,26 @@ namespace Dfo.Server.Application.Inventory;
 
 internal sealed class EntryAllowanceItemRuleService(IStackableActionDefinitionSource actions) : IEntryAllowanceItemRuleService
 {
-    internal static bool IsEpicRoadTicket(int itemId) => itemId is 10157319 or 490002303 or 490003513;
+    public async ValueTask<EntryTicketTarget> TargetAsync(int itemId, ItemUseRule? rule, CancellationToken ct)
+    {
+        if (rule is not { IsReadable: true, IsConsumedOnUse: true }) return EntryTicketTarget.None;
+        return rule.Action switch
+        {
+            StackableActionDefinition.AccountEntryAction when
+                await EpicRoadDefinitionAsync(itemId, ct).ConfigureAwait(false) is not null => EntryTicketTarget.EpicRoad,
+            StackableActionDefinition.CharacterEntryAction when
+                await DefinitionAsync(itemId, ct).ConfigureAwait(false) is not null => EntryTicketTarget.Heras,
+            _ => EntryTicketTarget.None,
+        };
+    }
 
-    public bool Supports(int itemId) => itemId == 490002847;
-    public ValueTask<StackableActionDefinition?> DefinitionAsync(int itemId, CancellationToken ct) =>
-        Supports(itemId) ? actions.GetAsync(itemId, ct) : ValueTask.FromResult<StackableActionDefinition?>(null);
+    public async ValueTask<StackableActionDefinition?> DefinitionAsync(int itemId, CancellationToken ct) =>
+        await actions.GetAsync(itemId, ct).ConfigureAwait(false) is
+            { Action: StackableActionDefinition.CharacterEntryAction, IsReadable: true, EntryIncrease: 1,
+              EntryDungeonId: HerasRuleService.Dungeon } definition ? definition : null;
 
     public async ValueTask<StackableActionDefinition?> EpicRoadDefinitionAsync(int itemId, CancellationToken ct) =>
-        IsEpicRoadTicket(itemId) && await actions.GetAsync(itemId, ct).ConfigureAwait(false) is
+        await actions.GetAsync(itemId, ct).ConfigureAwait(false) is
             { Action: StackableActionDefinition.AccountEntryAction, IsReadable: true, EntryIncrease: 1,
                 EntryDungeonId: IEpicRoadDomainService.DungeonId } definition
             ? definition : null;
@@ -33,9 +46,9 @@ internal sealed class EntryAllowanceItemDomainService(IEntryAllowanceItemRuleSer
     IOpeningInventoryDomainService inventory, TimeProvider clock,
     IDimensionDungeonDomainService dimension, IEpicRoadAccessDomainService epicRoad) : IEntryAllowanceItemDomainService
 {
-    public bool Supports(int itemId) => definitions.Supports(itemId);
-
-    public bool IsEpicRoadTicket(int itemId) => EntryAllowanceItemRuleService.IsEpicRoadTicket(itemId);
+    public async ValueTask<EntryTicketTarget> TargetAsync(int itemId, CancellationToken ct) =>
+        await definitions.TargetAsync(itemId, await uses.RuleForAsync(itemId, ct).ConfigureAwait(false), ct)
+            .ConfigureAwait(false);
 
     public async ValueTask<OpeningInventoryReceipt> UseEpicRoadTicketAsync(SelectedSessionIdentity session, BusinessSlot source,
         DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct)
@@ -84,15 +97,14 @@ internal sealed class EntryAllowanceItemDomainService(IEntryAllowanceItemRuleSer
     public async ValueTask<ItemUseApplication?> TryUseAsync(SelectedSessionIdentity session, BusinessSlot source, ItemReference item, IEffectFootprintRecorder footprint, CancellationToken ct)
     {
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
-        if (!definitions.Supports(item.ItemId)) return null;
+        var rule = await uses.RuleForAsync(item.ItemId, ct).ConfigureAwait(false);
+        if (rule?.Action != StackableActionDefinition.CharacterEntryAction) return null;
         ItemUseApplication Refuse(ItemUsability status) => new(status, item.ItemId, item.Count);
         var definition = await definitions.DefinitionAsync(item.ItemId, ct).ConfigureAwait(false);
-        if (definition?.Action != "[add enter limit dungeonincount]") return Refuse(ItemUsability.NotAUsableItem);
-        if (!definition.IsReadable || !heras.Supports(definition.EntryDungeonId) || definition.EntryIncrease != 1)
+        if (definition is null || !rule.IsReadable || !rule.IsConsumedOnUse || !heras.Supports(definition.EntryDungeonId))
             return Refuse(ItemUsability.NotAUsableItem);
-        var rule = await uses.RuleForAsync(item.ItemId, ct).ConfigureAwait(false);
         var at = clock.GetUtcNow();
-        var facts = rule is null || !rule.IsReadable ? null : await itemUse.FactsAsync(session.CharacterId,
+        var facts = await itemUse.FactsAsync(session.CharacterId,
             uses.CooldownFor(item.ItemId, rule), at, ct).ConfigureAwait(false);
         var plan = uses.Build(rule, source, item, facts, null, at);
         if (plan.Status != ItemUsability.Allowed) return Refuse(plan.Status);
@@ -101,7 +113,8 @@ internal sealed class EntryAllowanceItemDomainService(IEntryAllowanceItemRuleSer
         var progress = await characters.Get(session.CharacterId).ProgressAsync(ct).ConfigureAwait(false);
         if (progress is null) return Refuse(ItemUsability.CharacterStateUnavailable);
         if (progress.Level < definition.MinimumLevel) return Refuse(ItemUsability.LevelTooLow);
-        if (progress.Level > definition.MaximumLevel || definition.ExpiresAtUnixSeconds > 0 && definition.ExpiresAtUnixSeconds <= at.ToUnixTimeSeconds())
+        if (progress.Level < definition.MinimumLevel || progress.Level > definition.MaximumLevel
+            || definition.ExpiresAtUnixSeconds > 0 && definition.ExpiresAtUnixSeconds <= at.ToUnixTimeSeconds())
             return Refuse(ItemUsability.NotAUsableItem);
         var quota = await herasQuotas.ReadQuotaAtAsync(session.CharacterId, at, ct).ConfigureAwait(false);
         if (quota.Remaining >= byte.MaxValue) return Refuse(ItemUsability.NotAUsableItem);

@@ -36,12 +36,12 @@ internal sealed class QuestClearCouponSettlementService(IOpeningInventoryDomainS
     {
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
         var item = await inventory.SourceAsync(session, slot, now, ct).ConfigureAwait(false);
-        if (kind == Ticket.Titles) await ValidateAsync(session, item.ItemId, "[achievement quest clear]", now, ct).ConfigureAwait(false);
         DirectQuestTarget target = kind switch
         {
             Ticket.Grade => new DirectQuestTarget.Grade(item.ItemId),
             Ticket.Listed => new DirectQuestTarget.Listed(item.ItemId),
-            Ticket.Titles => new DirectQuestTarget.Titles(item.ItemId is 10006106 or 10006417),
+            Ticket.Titles => new DirectQuestTarget.Titles((await ValidateAsync(session, item.ItemId,
+                "[achievement quest clear]", now, ct).ConfigureAwait(false)).ExcludeSpecialDungeons),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
         var result = await quests.CompleteDirectlyAsync(session, target, now, footprint, ct,

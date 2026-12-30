@@ -122,14 +122,14 @@ evidence:
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-disjoint-contextValue-client-investigation.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/JP86-消耗品CD全链路分析与重构方案-20261128.md
   - E:/Project/DNF/Document/tasks/expert-jobs/DomainDesign.md
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # 背包与物品总览
 
 本域是 86JP 服务端物品事实的唯一权威层，负责物品身份与世界表模型、容器与分区准入、四层槽位坐标转换、物品全生命周期（创建、移动、拆分、堆叠、修改、期限、销毁与托管）、核心养成/消耗操作及持久化事务一致性。
 
-> 子专题导航：[旧异界入场重置券](dimension-reset-tickets.md) · [仓库、分区与自动整理](storage-and-sorting.md) · [装备养成与分解](equipment-and-disjoint.md) · [副职业、制作与跨栏位存取](expert-jobs-and-crafting.md) · [装备合成、卡片升级与衍生道具玩法](synthesis-and-cards.md)
+> 子专题导航：[消耗品与功能券 PVF 手册](consumable-flags.md) · [旧异界入场重置券](dimension-reset-tickets.md) · [仓库、分区与自动整理](storage-and-sorting.md) · [装备养成与分解](equipment-and-disjoint.md) · [副职业、制作与跨栏位存取](expert-jobs-and-crafting.md) · [装备合成、卡片升级与衍生道具玩法](synthesis-and-cards.md)
 
 ## 边界与职责
 
@@ -205,7 +205,7 @@ updated: 2026-12-27
 
 **强化和增幅秘药**　使用后写入角色计时效果，选角时按剩余秒数恢复。普通 NPC 结算按升级种类筛选权益，同类秘药只取最高值。三种[增幅秘药](../../../protocol/game/client-to-server/0x002C.md#2026-12-13-增幅秘药)按 PVF 组共享跨图冷却，普通强化药剂仍按各自模板记录。
 
-**巨龙药剂**　同样由客户端处理使用场景、效果与短冷却。带 `[exclusive dungeon]` 的 `[waste]` 仅接受已实测的神灵的庇护（10002835，`[int data]`）、火焰秘药（10002836，`[stat change]` 与 `[my status]`）及霸体药水（10002837，`[buff]`）。有效新请求扣一件，重放不重复扣除。其他药剂不能凭该标签或 `[int data]` 进入普通扣件。
+**巨龙药剂**　同样由客户端处理使用场景、效果与短冷却。带 `[exclusive dungeon]` 的 `[waste]` 旧脚本中已登记的有神灵的庇护（10002835，`[int data]`）、火焰秘药（10002836，`[stat change]` 与 `[my status]`）及霸体药水（10002837，`[buff]`）。有效新请求扣一件，重放不重复扣除。其他药剂不能凭该标签或 `[int data]` 进入普通扣件。
 
 **神圣抗魔秘药与 Buff 药剂**　10003789 和 10004111 的自身属性效果已在旧服拒绝使用时观察到，服务端按 [0x002C](../../../protocol/game/client-to-server/0x002C.md) 普通扣件。神圣抗魔秘药声明 `party`，队友是否收到效果、是否通过 P2P 同步均待核实。未新增服务端属性结算、队伍广播或持久化冷却。
 
@@ -219,7 +219,7 @@ updated: 2026-12-27
 
 **随机硬币**　魔力硬币（1238）和强化的命运硬币（2600011）由客户端处理随机效果，服务端只走 [0x002C](../../../protocol/game/client-to-server/0x002C.md) 普通扣件。两者的 `[int data]` 不作为其他消耗品的放行依据。
 
-**蔷薇**　红、粉、白、蓝、金五种蔷薇（10008894–10008898）由客户端播放特效。可消耗的 `[waste]` 携带 `[passive object in stackable]` 且其余均为普通标签时，按 [0x002C](../../../protocol/game/client-to-server/0x002C.md) 扣一件。该规则限于这五个模板。
+**蔷薇**　红、粉、白、蓝、金五种蔷薇（10008894–10008898）由客户端播放特效。可消耗的 `[waste]` 携带 `[passive object in stackable]` 且其余均为普通标签时，按 [0x002C](../../../protocol/game/client-to-server/0x002C.md) 扣一件。这五个旧脚本已登记 `[server client effect]`。新增脚本须明确声明并验证客户端特效。
 
 **放置道具**　普通可消耗的 `[set]` 必须有 `[int data]`，可带 `[string data]` 和 `[exclusive dungeon]`。与投掷道具共用标签检查，保留库存、等级、期限及重放校验。客户端负责效果和短冷却。服务端不按专属地图拦截，收到有效新请求就扣一件，即使当前地图没有产生效果。
 

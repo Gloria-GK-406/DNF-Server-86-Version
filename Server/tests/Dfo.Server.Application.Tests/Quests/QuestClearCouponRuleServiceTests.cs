@@ -67,7 +67,7 @@ public sealed class QuestClearCouponRuleServiceTests
     [InlineData(80, 1800000000)]
     public async Task Coupon_ceiling_and_exact_expiration_boundary_refuse_before_loading_quests(byte level, long expiry)
     {
-        var service = new QuestClearCouponRuleService(new ItemSource(new("[quest clear]", 0, 84, expiry, true)), new NoQuests());
+        var service = new QuestClearCouponRuleService(new ItemSource(new("[quest clear]", 0, 84, expiry, true) { ClearGrade = QuestGrade.Epic }), new NoQuests());
         var error = await Assert.ThrowsAsync<OpeningRejectedException>(async () =>
             await service.SelectAsync(10006007, level, 0, 0, null, [], DateTimeOffset.FromUnixTimeSeconds(1800000000), default));
         Assert.Equal(OpeningRejection.ItemUnusable, error.Reason);
@@ -87,9 +87,9 @@ public sealed class QuestClearCouponRuleServiceTests
     [InlineData(1)]
     public async Task Side_coupon_rejects_a_missing_mode_or_hardcore_character(int? hardcoreMode)
     {
-        var service = new QuestClearCouponRuleService(new ItemSource(new("[quest clear]", 1, 99, 0, true)), new NoQuests());
+        var service = new QuestClearCouponRuleService(new ItemSource(new("[quest clear]", 1, 99, 0, true) { ClearGrade = QuestGrade.Side }), new NoQuests());
         var error = await Assert.ThrowsAsync<OpeningRejectedException>(async () =>
-            await service.SelectAsync(10157196, 86, 0, 0, hardcoreMode, [], DateTimeOffset.UtcNow, default));
+            await service.SelectAsync(87654321, 86, 0, 0, hardcoreMode, [], DateTimeOffset.UtcNow, default));
         Assert.Equal(OpeningRejection.ItemUnusable, error.Reason);
     }
 

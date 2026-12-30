@@ -3,6 +3,7 @@ using Dfo.Pvf;
 using Dfo.Pvf.Tokens;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Data.ExpertJobs;
+using Dfo.Server.Data.Guilds;
 
 namespace Dfo.Server.Infrastructure.Content;
 
@@ -320,7 +321,11 @@ internal sealed class PvfNpcShopDefinitionSource(PvfArchiveProvider provider) : 
             || sections.Any(section => (section.Name == Fields.CoinField.Name || section.Name == Fields.BuyCoinField.Name || section.Name == Fields.CeraField.Name || section.Name == Fields.SeraField.Name || section.Name == Fields.CashField.Name || section.Name == Fields.PriceTypeField.Name)))
             readable = false;
         return new(itemId, price, correction, materials, limit,
-            (ushort)Math.Clamp(durability, 0, ushort.MaxValue), sealedItem, readable);
+            (ushort)Math.Clamp(durability, 0, ushort.MaxValue), sealedItem, readable)
+        {
+            IsGuildExtension = sections.Any(section => section is { Name: "[action type]", Values: [var action, ..] }
+                && Text(archive, action) == GuildDungeonExtensionTicket.Action),
+        };
     }
 
     private static int? Integer(PvfArchive archive, IReadOnlyList<PvfSection> sections, PvfField<int> name, ref bool readable)

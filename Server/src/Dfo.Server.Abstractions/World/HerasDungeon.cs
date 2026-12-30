@@ -40,19 +40,21 @@ public interface IHerasQuotaDomainService
     ValueTask ValidateAllowanceAsync(EffectExecutionContext context, AddDungeonEntryAllowanceEffect effect, CancellationToken ct);
     ValueTask ApplyAllowanceAsync(EffectExecutionContext context, AddDungeonEntryAllowanceEffect effect, CancellationToken ct);
 }
+
+public enum EntryTicketTarget { None, Heras, EpicRoad }
+
 public interface IEntryAllowanceItemDomainService
 {
-    bool IsEpicRoadTicket(int itemId);
+    ValueTask<EntryTicketTarget> TargetAsync(int itemId, CancellationToken ct);
     ValueTask<OpeningInventoryReceipt> UseEpicRoadTicketAsync(SelectedSessionIdentity session, BusinessSlot source,
         DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct);
     ValueTask<OpeningInventoryReceipt> UseDimensionTicketAsync(SelectedSessionIdentity session, BusinessSlot source,
         DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct);
-    bool Supports(int itemId);
     ValueTask<ItemUseApplication?> TryUseAsync(SelectedSessionIdentity session, BusinessSlot source, ItemReference item, IEffectFootprintRecorder footprint, CancellationToken ct);
 }
 public interface IEntryAllowanceItemRuleService
 {
-    bool Supports(int itemId);
+    ValueTask<EntryTicketTarget> TargetAsync(int itemId, ItemUseRule? rule, CancellationToken ct);
     ValueTask<StackableActionDefinition?> DefinitionAsync(int itemId, CancellationToken ct);
     ValueTask<StackableActionDefinition?> EpicRoadDefinitionAsync(int itemId, CancellationToken ct);
     ValueTask<StackableActionDefinition?> DimensionDefinitionAsync(int itemId, CancellationToken ct);

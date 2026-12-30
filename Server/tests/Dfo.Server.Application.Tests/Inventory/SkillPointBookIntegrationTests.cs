@@ -106,7 +106,7 @@ public sealed class SkillPointBookIntegrationTests
         var fixture = new CeraShopFixture(configure: services =>
         {
             services.AddSingleton<IItemUseRuleDefinitionSource>(
-                new FakeItemUseRules((Sp20Book, ItemUseRules.Potion(cooldownMilliseconds: 0))));
+                new FakeItemUseRules((Sp20Book, ItemUseRules.Potion(0) with { SkillPoints = new(20, 0) })));
             UseBonusAwarePoints(services);
         });
         fixture.Content.Placements[Sp20Book] = new(2, 100,

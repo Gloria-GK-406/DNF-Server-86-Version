@@ -76,9 +76,12 @@ internal sealed class GameQuestClearCouponCommandHandler(
             var slot = OpeningWireSlots.FromMain(message.SourceSlot);
             var source = await slots.Get(session.CharacterId, slot).Container.GetAsync(slot.Index, ct).ConfigureAwait(false);
             sourceItemId = source?.ItemId;
-            owner = source is not null && entryAllowances.IsEpicRoadTicket(source.ItemId) ? null
-                : actions.OwnerOf(message.Action, source?.ItemId);
-            branch = source is not null && entryAllowances.IsEpicRoadTicket(source.ItemId) ? Branch.EpicRoad
+            var target = source is null ? EntryTicketTarget.None
+                : await entryAllowances.TargetAsync(source.ItemId, ct).ConfigureAwait(false);
+            // Heras and Lost Land share the character-entry action. The declaration selects the quota.
+            owner = target == EntryTicketTarget.EpicRoad || target == EntryTicketTarget.Heras && message.Action == LostLandEntryCoupon.Add
+                ? null : actions.OwnerOf(message.Action, sourceItemId);
+            branch = target == EntryTicketTarget.EpicRoad ? Branch.EpicRoad
                 : owner is not null ? Branch.Owned : message.Action switch
             {
                 QuestClearCouponRequest.StoryBookAction => Branch.StoryBook,
@@ -90,7 +93,7 @@ internal sealed class GameQuestClearCouponCommandHandler(
                 QuestClearCouponRequest.GuildDungeonExtensionAction => Branch.GuildDungeonExtension,
                 QuestClearCouponRequest.DimensionEntryAction => Branch.DimensionEntry,
                 _ => source is not null && message.Action is 99 or 101 && await lostLandItems.SupportsAsync(source.ItemId, ct).ConfigureAwait(false) ? Branch.LostLand
-                    : source is not null && entryAllowances.Supports(source.ItemId) ? Branch.Entry
+                    : target == EntryTicketTarget.Heras ? Branch.Entry
                     : message.IsFatiguePotion ? Branch.Fatigue : Branch.Coupon,
             };
         }

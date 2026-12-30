@@ -8,12 +8,6 @@ namespace Dfo.Server.Application.Quests;
 internal sealed class ListedQuestClearTicketRuleService(IStackableActionDefinitionSource items,
     IQuestContentRuleService quests, IQuestAvailabilityRuleService availability)
 {
-    private const int AbyssTicket = 10005122;
-    private const int KronosTicket = 10005434;
-
-    /// <summary>The two tickets whose quest lists carry extra checks of their own.</summary>
-    public static bool IsTicket(int itemId) => itemId is AbyssTicket or KronosTicket;
-
     /// <summary>Any item the archive declares as <c>[any quest clear]</c> with a readable quest list.</summary>
     public async ValueTask<bool> SupportsAsync(int itemId, CancellationToken ct) =>
         await items.GetAsync(itemId, ct).ConfigureAwait(false) is
@@ -33,17 +27,17 @@ internal sealed class ListedQuestClearTicketRuleService(IStackableActionDefiniti
         foreach (var id in questIds)
         {
             var quest = await quests.FindAsync(id, ct).ConfigureAwait(false);
-            if (quest is null || quest.IsStoryBookChapter || itemId == KronosTicket && quest.HasSpecialRewardStatus
-                || (itemId == AbyssTicket && (quest.Grade != QuestGrade.Achievement
+            if (quest is null || quest.IsStoryBookChapter || item.ListedPolicy == ListedQuestPolicy.SkipPrerequisites && quest.HasSpecialRewardStatus
+                || (item.ListedPolicy == ListedQuestPolicy.HellChallenge && (quest.Grade != QuestGrade.Achievement
                 || !quest.Rewards.Any(reward => reward.Kind == QuestRewardKind.HellChallenge))))
                 throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, $"Invalid quest-clear target {id}.");
             if (!subject.ClearedQuestFlags.ContainsKey(id)
-                && (itemId == KronosTicket || subject.CarriedQuestIds.Contains(id)
+                && (item.ListedPolicy == ListedQuestPolicy.SkipPrerequisites || subject.CarriedQuestIds.Contains(id)
                     || await availability.MeetsRequirementsAsync(quest, subject, ct).ConfigureAwait(false)))
                 selected.Add(id);
         }
-        // The two original tickets keep their settled behaviour; any other ticket must clear something.
-        if (selected.Count == 0 && !IsTicket(itemId))
+        // Only the two special policies allow a no-op settlement.
+        if (selected.Count == 0 && item.ListedPolicy == ListedQuestPolicy.Normal)
             throw new OpeningRejectedException(OpeningRejection.InvalidChoice, "No listed quest remains for this ticket.");
         return selected;
     }

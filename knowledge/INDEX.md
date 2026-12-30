@@ -4,11 +4,11 @@
 
 ## 状态概览
 
-- 文档总数：**44**（架构规范：10，业务领域文档：34，业务域数：14）
+- 文档总数：**46**（架构规范：11，业务领域文档：35，业务域数：14）
 
 | 状态 | 数量 |
 | --- | ---: |
-| `active` | 43 |
+| `active` | 45 |
 | `draft` | 1 |
 | `stub` | 0 |
 | `deprecated` | 0 |
@@ -25,15 +25,16 @@
 
 | ID | 标题 | 状态 | 代码入口 | 更新日期 |
 | --- | --- | --- | --- | --- |
-| `architecture.overview` | [服务端架构与工程规范总览](architecture/README.md) | `active` | `Server/src/`, `Tool/ProjectReferences`, `Tool/DbMigrate` | 2026-12-19 |
+| `architecture.overview` | [服务端架构与工程规范总览](architecture/README.md) | `active` | `Server/src/`, `Tool/ProjectReferences`, `Tool/DbMigrate` | 2026-12-30 |
 | `arch.client-reversing-and-vmp-guide` | [A21 客户端逆向、壳层与 VMP 流水线指南](architecture/client-reversing-and-vmp-guide.md) | `active` | `protocol/patterns/game-receive.md`, `protocol/patterns/data/probes/a21-census-anchors.md`, `protocol/game/server-to-client/NOTI-0x000D.md` 等 4 项 | 2026-12-14 |
 | `arch.executor-persistence` | [执行器数据库路径、读缓存与持久性规范](architecture/executor-persistence.md) | `active` | `Server/src/Dfo.Server.Persistence/Database/SqliteLedger.cs`, `Server/src/Dfo.Server.Persistence/Database/SqliteOwnerCache.cs`, `Server/src/Dfo.Server.Persistence/Database/SqliteResidentRows.cs` 等 8 项 | 2026-12-26 |
 | `arch.inventory-and-asset-core` | [新版背包底座、统一资产赋予与副职业架构](architecture/inventory-and-asset-core.md) | `active` | `Server/src/Dfo.Server.Application/Inventory`, `Server/src/Dfo.Server.Application/ExpertJobs`, `Server/src/Dfo.Server.Application/Sessions` 等 5 项 | 2026-12-13 |
-| `arch.layering-and-feature-guide` | [分层架构、领域建模与新功能接入规范](architecture/layering-and-feature-guide.md) | `active` | `Server/src/Dfo.Pvf`, `Server/src/Dfo.Server.Data`, `Server/src/Dfo.Server.Abstractions` 等 12 项 | 2026-12-19 |
+| `arch.layering-and-feature-guide` | [分层架构、领域建模与新功能接入规范](architecture/layering-and-feature-guide.md) | `active` | `Server/src/Dfo.Pvf`, `Server/src/Dfo.Server.Data`, `Server/src/Dfo.Server.Abstractions` 等 12 项 | 2026-12-30 |
 | `arch.networking-and-protocol-slices` | [传输帧、协议切片与失谐边界规范](architecture/networking-and-protocol-slices.md) | `active` | `Server/src/Dfo.Server.Networking`, `Server/src/Dfo.Server.Networking/Framing`, `Server/src/Dfo.Server.Networking/Runtime` 等 6 项 | 2026-12-19 |
 | `arch.ops-and-release-pointers` | [构建、测试、运维与工作区发布索引](architecture/ops-and-release-pointers.md) | `active` | `Server/src/Dfo.Server.Host`, `Server/src/Dfo.Server.HttpApi`, `Server/src/Dfo.Server.GmWeb` 等 6 项 | 2026-12-13 |
 | `arch.performance-measurement` | [性能测量规范与上游对照](architecture/performance-measurement.md) | `active` | `Tool/ThroughputLab` | 2026-12-17 |
 | `arch.pvf-and-gm-tooling` | [PVF 内容索引、定时任务与 GM/玩家工具链](architecture/pvf-and-gm-tooling.md) | `active` | `Server/src/Dfo.Pvf/PvfListIndex.cs`, `Server/src/Dfo.Server.Infrastructure/Content/PvfItemPathView.cs`, `Server/src/Dfo.Server.Infrastructure/Content/PvfEntryLifecycleContentSource.cs` 等 13 项 | 2026-12-25 |
+| `arch.pvf-extension-flags` | [服务端 PVF 扩展标签与内容 ID 使用规范](architecture/pvf-extension-flags.md) | `active` | `Server/src/Dfo.Pvf/Tokens/PvfTokens.cs`, `Server/src/Dfo.Server.Infrastructure/Content`, `Server/src/Dfo.Server.Application` | 2026-12-30 |
 | `arch.runtime-and-clock` | [宿主运行时、执行器、时钟与周期规范](architecture/runtime-and-clock.md) | `active` | `Server/src/Dfo.Server.Host`, `Server/src/Dfo.Server.GameServer`, `Server/src/Dfo.Server.Telemetry` 等 23 项 | 2026-12-25 |
 
 ## 业务领域
@@ -48,7 +49,7 @@
 | `drops` | [掉落、翻牌与开罐总览](domains/drops/README.md) | `active` | 3 | `NOTI-0x000E`, `0x0015`, `0x001B`, `CMD-0x001B`, `NOTI-0x001D` 等 22 条 |
 | `dungeon` | [地下城与副本域总览](domains/dungeon/README.md) | `active` | 4 | `NOTI-0x0005`, `0x0009`, `NOTI-0x000E`, `0x000F`, `0x0010` 等 110 条 |
 | `guild-social` | [公会、结婚婚房与社交](domains/guild-social/README.md) | `active` | 2 | `NOTI-0x000C`, `0x0011`, `NOTI-0x003D`, `NOTI-0x0040`, `NOTI-0x0041` 等 161 条 |
-| `inventory` | [背包与物品总览](domains/inventory/README.md) | `active` | 8 | `NOTI-0x0002`, `NOTI-0x000D`, `NOTI-0x000E`, `0x0012`, `0x0013` 等 104 条 |
+| `inventory` | [背包与物品总览](domains/inventory/README.md) | `active` | 9 | `NOTI-0x0002`, `NOTI-0x000D`, `NOTI-0x000E`, `0x0012`, `0x0013` 等 106 条 |
 | `mail` | [邮箱系统总览](domains/mail/README.md) | `active` | 1 | `NOTI-0x000E`, `0x001E`, `CMD-0x001E`, `0x005E`, `0x005F` 等 14 条 |
 | `party-p2p` | [组队、匹配与 P2P](domains/party-p2p/README.md) | `active` | 2 | `CMD-0x0001`, `NOTI-0x0001`, `0x0002`, `NOTI-0x0002`, `NOTI-0x0007` 等 47 条 |
 | `pvp` | [决斗场与 PVP 系统总览](domains/pvp/README.md) | `active` | 1 | `NOTI-0x0007`, `0x000A`, `0x000B`, `NOTI-0x000B`, `NOTI-0x000E` 等 57 条 |

@@ -9,22 +9,7 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Application.Inventory;
 
-internal sealed class SkillPointBookRuleService : ISkillPointBookRuleService
-{
-    // The PVF declares these books by name/explanation and [use wav] SP_UP_ITEM only; the
-    // amount is not a machine-readable field, so the family is identified by item id.
-    public SkillPointBookGrant? GrantFor(int itemId) => itemId switch
-    {
-        1031 or 80003 => new(5, 0),
-        1038 => new(20, 0),
-        1204 => new(0, 1),
-        1205 => new(0, 5),
-        _ => null,
-    };
-}
-
 internal sealed class SkillPointBookDomainService(
-    ISkillPointBookRuleService rules,
     IItemUseEffectRuleService uses,
     ICharacterItemUseDomainService itemUse,
     IApplyEffectsDomainService effects,
@@ -37,10 +22,10 @@ internal sealed class SkillPointBookDomainService(
         ItemReference item, IEffectFootprintRecorder footprint, CancellationToken ct)
     {
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
-        if (rules.GrantFor(item.ItemId) is not { } grant) return null;
         var rule = await uses.RuleForAsync(item.ItemId, ct).ConfigureAwait(false);
+        if (rule?.SkillPoints is not { } grant) return null;
         var at = clock.GetUtcNow();
-        var facts = rule is null || !rule.IsReadable ? null : await itemUse.FactsAsync(session.CharacterId,
+        var facts = !rule.IsReadable ? null : await itemUse.FactsAsync(session.CharacterId,
             uses.CooldownFor(item.ItemId, rule), at, ct).ConfigureAwait(false);
         var plan = uses.Build(rule, source, item, facts, currentPetUid: null, at);
         if (plan.Status != ItemUsability.Allowed)

@@ -738,8 +738,9 @@ public sealed class CommandRegistrationTests : IDisposable
             .ToDictionary(owner => owner.Name, owner => (Actions: owner.Actions.Order().ToArray(), Items: owner.SourceItemIds.ToArray()));
 
         Assert.Equal([59u, 103u], owners["LostLandEntry"].Actions);
-        Assert.Null(table.OwnerOf(59, 490003134));
-        Assert.Null(table.OwnerOf(103, 490002847));
+        Assert.Empty(owners["LostLandEntry"].Items);
+        Assert.Equal("LostLandEntry", table.OwnerOf(59)!.Name);
+        Assert.Equal("LostLandEntry", table.OwnerOf(103)!.Name);
         Assert.Equal([106u], owners["CreatureGrowth"].Actions);
         Assert.Equal([145u], owners["AccountCargoUpgrade"].Actions);
         Assert.Equal([124u, 137u], owners["DespairTowerCoupon"].Actions);

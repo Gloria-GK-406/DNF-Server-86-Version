@@ -20,9 +20,8 @@ internal sealed class LostLandEntryItemDomainService(StackableActionRuleService 
     {
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
         var item = await inventory.SourceAsync(session, slot, at, ct).ConfigureAwait(false);
-        var expected = restore ? "[init dimension dungeon count]" : "[add enter limit dungeonincount]";
-        if ((restore ? item.ItemId != 10092903 : item.ItemId is not (10093452 or 10147358))
-            || await actions.MatchAsync(item.ItemId, expected, ct).ConfigureAwait(false) is not
+        var expected = restore ? "[init dimension dungeon count]" : StackableActionDefinition.CharacterEntryAction;
+        if (await actions.MatchAsync(item.ItemId, expected, ct).ConfigureAwait(false) is not
                 { ActionOperands: [1, 4000] } definition
             || await uses.RuleForAsync(item.ItemId, ct).ConfigureAwait(false) is not
                 { IsReadable: true, IsConsumedOnUse: true } rule || rule.Action != expected)

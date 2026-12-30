@@ -257,7 +257,8 @@ internal sealed class NpcShopDomainService(
     private async ValueTask<(bool Allowed, int? ActiveVariant)> GuildAccessAsync(SelectedSessionIdentity session,
         int npcId, int? itemId, int? shopId, DateTimeOffset now, CancellationToken ct)
     {
-        if (NpcShopRuleService.AccessFor(npcId, itemId) is not { } access)
+        var extension = itemId is { } id && await rules.IsGuildExtensionAsync(id, ct).ConfigureAwait(false);
+        if (NpcShopRuleService.AccessFor(npcId, extension) is not { } access)
             return (false, null);
         var visit = access.RequiredArea is { } area
             ? await halls.VisitAsync(session, area, ct).ConfigureAwait(false) : null;

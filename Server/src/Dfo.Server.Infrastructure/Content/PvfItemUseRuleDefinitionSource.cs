@@ -192,32 +192,35 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
         if (expBonusRate > 0 && effectDuration <= 0)
             unreadable = true;
         ReinforcementPotionDefinition? reinforcementPotion = null;
-        if (stackableType is ReinforcementPotionType or AmplificationPotionType || stackableType == "[expert town potion]" && itemId is 2600025 or 2749959 or 10007343)
+        var extension = PvfStackableExtensions.Read(path, root.Sections);
+        var townBonus = stackableType == "[expert town potion]" && extension?.Name == "[server reinforcement bonus]";
+        if (stackableType is ReinforcementPotionType or AmplificationPotionType || townBonus)
         {
             var type = RootSectionValues(archive, ref reader, Fields.StackableTypeField, out _, out _);
             var maintenanceValues = root.TryRead(PvfField.Tokens("[effect maintenance]", optional: true), out var effectMaintenance)
                 && effectMaintenance.Count == 4 && effectMaintenance.All(value => value.Kind == PvfTokenKind.Int32);
             var name = root.TryRead(PvfField.String("[name]", optional: true), out var label)
                 && !string.IsNullOrWhiteSpace(label) ? label : $"item {itemId}";
-            var units = stackableType switch
+            var units = 0;
+            var crystal = false;
+            if (townBonus)
             {
-                ReinforcementPotionType or AmplificationPotionType when type is [_, { Kind: PvfTokenKind.Int32, Value: var weight }] => weight,
-                ReinforcementPotionType or AmplificationPotionType => 0,
-                _ when itemId == 10007343 => ReadCrystalChance(),
-                // ServerS4A21 gives the two legacy secret potions one percentage point.
-                _ => 1000,
-            };
+                if (action is null && expBonusRate == 0 && extension!.Values is
+                    [{ Kind: PvfTokenKind.Int32, Value: var bonus }, { Kind: PvfTokenKind.Int32, Value: 0 or 1 } special])
+                {
+                    units = bonus;
+                    crystal = special.Value == 1;
+                }
+            }
+            else if (type is [_, { Kind: PvfTokenKind.Int32, Value: var weight }]) units = weight;
             if (maintenanceValues && effectDuration > 0 && units is > 0 and <= 100_000)
-                reinforcementPotion = new(name, units, itemId == 10007343,
+                reinforcementPotion = new(name, units, crystal,
                     stackableType == AmplificationPotionType ? EquipmentUpgradeKind.Amplification : EquipmentUpgradeKind.Reinforcement);
             else unreadable = true;
         }
         var jobText = AllStrings(archive, ref reader, Fields.UsableJobField, ref unreadable);
         var placeText = AllStrings(archive, ref reader, Fields.ActionUsablePlaceField, ref unreadable);
-        if (action == "[repair coupon]"
-            && RootSectionValues(archive, ref reader, Fields.ActionTypeField, out _, out _) is { Count: not 1 })
-            unreadable = true;
-        if (action == "[open aura skin slot]")
+        if (action is "[repair coupon]" or "[repair equipment]" or "[open aura skin slot]")
         {
             var actionValues = RootSectionValues(archive, ref reader, Fields.ActionTypeField, out var duplicateAction, out _);
             if (duplicateAction || actionValues is not { Count: 1 })
@@ -228,7 +231,17 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
         var prohibitedDungeons = DungeonList(ref reader, Fields.LimitDungeonField);
 
         var consumeItems = ReadConsumeItems(root.Sections, ref unreadable);
-        return new ItemUseRule(
+        var food = 0;
+        if (stackableType == "[feed]")
+        {
+            var data = RootSectionValues(archive, ref reader, Fields.IntDataField, out var repeatedFood, out _);
+            if (!repeatedFood && action is null && expBonusRate == 0 && consumeItems.Count == 0 && !summonsApc
+                && data is [{ Kind: PvfTokenKind.Int32 }, { Kind: PvfTokenKind.Int32 },
+                    { Kind: PvfTokenKind.Int32, Value: > 0 and <= 100 } amount])
+                food = amount.Value;
+            else unreadable = true;
+        }
+        var rule = new ItemUseRule(
             IsConsumedOnUse: stackableType is null
                 || !stackableType.StartsWith(UnlimitedTypePrefix, StringComparison.OrdinalIgnoreCase),
             CooldownMilliseconds: Math.Max(0, cooldown),
@@ -249,6 +262,7 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             SummonsApc = summonsApc,
             ConsumeItems = consumeItems,
             StackableType = stackableType,
+            PetFoodAmount = food,
             RootTags = root.Sections.Select(section => section.Name).Distinct().ToArray(),
             Disguise = stackableType == "[disguise]" ? ReadDisguises(archive, ref reader, random: false).SingleOrDefault() : null,
             DisguiseChoices = action == "[celebrate big transition]" ? ReadMonsterDisguises(archive, ref reader)
@@ -270,6 +284,10 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             SharedEffectSelector = sharedAnimation || (shared == 1 && stackableType is "[only effect]" or "[random reward item]")
                 ? (byte)0 : null,
         };
+        if (townBonus)
+            return rule.CountedPotion is null && rule.PotionBuff is null && !rule.PreventsStreetAssault
+                && rule.ConsumeItems.Count == 0 && !rule.SummonsApc ? rule : rule with { HasUnreadableDeclaration = true };
+        return PvfStackableExtensions.Apply(rule, extension);
 
         IReadOnlyList<int> DungeonList(ref PvfTokenReader reader, PvfField<IReadOnlyList<int>> field)
         {
@@ -284,13 +302,6 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
                 return ids;
             }
             catch (InvalidDataException) { unreadable = true; return []; }
-        }
-
-        int ReadCrystalChance()
-        {
-            if (!root.TryRead(PvfField.String("[explain]", optional: true), out var explain)) return 0;
-            var match = System.Text.RegularExpressions.Regex.Match(explain, @"强化成功率增加\s*(\d{1,3})\s*%");
-            return match.Success && int.TryParse(match.Groups[1].Value, out var percent) ? percent * 1000 : 0;
         }
     }
 

@@ -1062,18 +1062,21 @@ public sealed partial class StackableActionOpeningTests
     }
 
     [PvfTheory]
-    [InlineData(0)]
-    [InlineData(160)]
-    public async Task Captured_aura_action_leaves_exchange_material_untouched_and_opens_only_once(int materials)
+    [InlineData(AuraTicket, 0)]
+    [InlineData(AuraTicket, 160)]
+    [InlineData(10157830, 0)]
+    [InlineData(10157992, 0)]
+    [InlineData(490003364, 0)]
+    public async Task Captured_aura_action_leaves_exchange_material_untouched_and_opens_only_once(int ticket, int materials)
     {
         using var shop = CreateQuestFixture();
         var host = shop.Host;
-        await host.Seed(4, AuraTicket, 2);
+        await host.Seed(4, ticket, 2);
         if (materials > 0) await host.Seed(121, AuraMaterial, materials);
 
         await Send(host, 1, AuraTicketRequest);
         AssertAck(host, 4, 123, succeeded: true);
-        Assert.Equal(1, host.Count(AuraTicket));
+        Assert.Equal(1, host.Count(ticket));
         Assert.Equal(materials, host.Count(AuraMaterial));
         Assert.Equal(1, host.Scalar("SELECT aura_skin_slot FROM characters WHERE character_id=1"));
         Assert.Contains(host.Sender.Messages, message => message is InventoryDeltaMessage);
@@ -1088,7 +1091,7 @@ public sealed partial class StackableActionOpeningTests
 
         await Send(host, 2, AuraTicketRequest);
         AssertAck(host, 4, 123, succeeded: false);
-        Assert.Equal(1, host.Count(AuraTicket));
+        Assert.Equal(1, host.Count(ticket));
         Assert.Equal(materials, host.Count(AuraMaterial));
     }
 

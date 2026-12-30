@@ -15,6 +15,21 @@ namespace Dfo.Server.Application.Tests.Inventory;
 
 public sealed class EquipmentRepairTests
 {
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Repair_potion_follows_action_and_rejects_mixed_or_unlimited_items()
+    {
+        var potion = ItemUseRules.Potion() with { Action = "[repair equipment]", RootTags = ["[action type]"] };
+        var uses = new Dfo.Server.Application.Characters.ItemUseRuleService(new FakeItemUseRules(
+            (RepairPotion, potion with { Action = "[repair coupon]" }), (981, potion),
+            (982, potion with { IsConsumedOnUse = false }), (983, potion with { ExpBonusRate = 1 })));
+        var rules = new EquipmentRepairRuleService(new Prices(), uses);
+        Assert.Null(await rules.PreparePotionAsync(RepairPotion, default));
+        Assert.NotNull(await rules.PreparePotionAsync(981, default));
+        Assert.Null(await rules.PreparePotionAsync(982, default));
+        Assert.Null(await rules.PreparePotionAsync(983, default));
+    }
+
     private const int RepairPotion = 10015551;
     private const int UnrepairableCharm = 400360005;
 

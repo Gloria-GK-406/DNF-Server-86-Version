@@ -9,28 +9,18 @@ namespace Dfo.Server.Application.Quests;
 internal sealed class QuestClearCouponRuleService(
     IStackableActionDefinitionSource items, IQuestContentRuleService quests) : IQuestClearCouponRuleService
 {
-    private const int StoryCoupon = 10_006_007;
-    internal const int SideCouponItemId = 10_157_196;
-
-    /// <summary>Side coupons whose declaration matches <see cref="SideCouponItemId"/> apart from the attach type.</summary>
-    internal static bool IsSideCoupon(int itemId) => itemId is SideCouponItemId or 490_003_166 or 490_003_186;
-
-    public bool IsCoupon(int itemId) => itemId == StoryCoupon || IsSideCoupon(itemId);
-
     public async ValueTask<IReadOnlyList<int>> SelectAsync(int itemId, byte level, byte job,
         byte growType, int? hardcoreMode, IReadOnlyList<ClearedQuest> cleared, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (IsSideCoupon(itemId) && hardcoreMode is not 0)
-            throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Side quest coupon requires a non-hardcore character.");
-
-        // Other archives use the same action for different grades and reward policies.
         var item = await items.GetAsync(itemId, cancellationToken).ConfigureAwait(false);
-        if (!IsCoupon(itemId) || item is not { IsReadable: true, Action: "[quest clear]" })
+        if (item is not { IsReadable: true, Action: "[quest clear]", ClearGrade: QuestGrade.Epic or QuestGrade.Side })
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Unsupported quest-clear action or coupon.");
+        var grade = item.ClearGrade.Value;
+        if (grade == QuestGrade.Side && hardcoreMode is not 0)
+            throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Side quest coupon requires a non-hardcore character.");
         if (level < Math.Max(1, item.MinimumLevel) || level > item.MaximumLevel
             || item.ExpiresAtUnixSeconds != 0 && now.ToUnixTimeSeconds() >= item.ExpiresAtUnixSeconds)
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Coupon level or expiration limit.");
-        var grade = IsSideCoupon(itemId) ? QuestGrade.Side : QuestGrade.Epic;
         return Select(await quests.AllAsync(cancellationToken).ConfigureAwait(false), level, job, growType, cleared, grade);
     }
 

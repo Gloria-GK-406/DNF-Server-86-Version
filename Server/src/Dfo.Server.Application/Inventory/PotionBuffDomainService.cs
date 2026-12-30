@@ -88,7 +88,7 @@ internal sealed class PotionBuffDomainService(IPotionBuffTable table, IDomainTra
         foreach (var row in active)
         {
             if (await rules.RuleForAsync(row.ItemId, ct).ConfigureAwait(false) is not { } rule
-                || !ItemUseEffectRuleService.IsPersistentExperiencePotion(row.ItemId, rule)) continue;
+                || !ItemUseEffectRuleService.IsPersistentExperiencePotion(rule)) continue;
             online.BenefitsOf(session)?.Grant(PotionBenefits.ExperienceUntil(rule.ExpBonusRate, row.ExpiresAt));
             return;
         }

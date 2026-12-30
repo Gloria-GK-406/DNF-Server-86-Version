@@ -4,6 +4,7 @@ namespace Dfo.Server.Abstractions.Content;
 public sealed record StackableActionDefinition(
     string Action, int MinimumLevel, int MaximumLevel, long ExpiresAtUnixSeconds, bool IsReadable)
 {
+    public const string CharacterEntryAction = "[add enter limit dungeonincount]";
     public const string AccountEntryAction = "[add account enter limit dungeonincount]";
     public const string DimensionEntryAction = "[add dimension dungeon enter count]";
     public const string PartnerTeleportAction = "[teleport to partner]";
@@ -11,6 +12,9 @@ public sealed record StackableActionDefinition(
 
     public IReadOnlyList<int>? ExcludedEpicQuests { get; init; }
     public int? StoryBookChapter { get; init; }
+    public bool ExcludeSpecialDungeons { get; init; }
+    public ListedQuestPolicy ListedPolicy { get; init; }
+    public QuestGrade? ClearGrade { get; init; }
 
     /// <summary>The integer operands after the action name, empty when any operand is not an integer.</summary>
     /// <remarks>Actions the trunk does not interpret are read by their owner, which decides what shape it accepts.</remarks>
@@ -41,3 +45,5 @@ public interface IStackableActionDefinitionSource
 {
     ValueTask<StackableActionDefinition?> GetAsync(int itemId, CancellationToken cancellationToken);
 }
+
+public enum ListedQuestPolicy { Normal, HellChallenge, SkipPrerequisites }

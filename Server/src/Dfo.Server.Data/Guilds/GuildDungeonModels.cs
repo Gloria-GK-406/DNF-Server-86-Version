@@ -24,7 +24,6 @@ public sealed record GuildDungeonCatalog(int StyleId, IReadOnlyDictionary<int, G
 
 public static class GuildDungeonExtensionTicket
 {
-    public const int ItemId = 10155510;
     public const string Action = "[guild dungeon time ticket]";
 }
 
