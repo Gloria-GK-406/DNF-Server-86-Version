@@ -117,6 +117,8 @@ public sealed class BeanstalkTests
         Assert.Null(server.BeanstalkRun());
         Assert.Equal(3, await server.BeanstalkStageAsync());
         await server.BackFromBeanstalkSelectionAsync();
+        // Dungeon 104 can publish its ordinary card layout on the same connection before departure.
+        var priorLayouts = server.CardLayouts.Count();
         await server.EnterBeanstalkAsync();
         var run = server.BeanstalkRun();
         Assert.True(run is not null, server.BeanstalkDiagnostics());
@@ -132,7 +134,7 @@ public sealed class BeanstalkTests
         Assert.True(server.BeanstalkRun()!.IsCleared);
         var eggs = Assert.Single(await server.BeanstalkMailAsync(490001023));
         Assert.Equal(2, Assert.IsType<MailAsset.Stackable>(eggs.Asset).Count);
-        await server.ReturnFromBeanstalkAsync();
+        await server.ReturnFromBeanstalkAsync(priorLayouts);
         Assert.Null(server.BeanstalkRun());
         Assert.Equal(0, server.SelectedMessages.OfType<BeanstalkStageMessage>().Last().Stage);
         await server.ClaimBeanstalkMailAsync(eggs, 490001023);
@@ -217,13 +219,16 @@ internal sealed partial class ManagedEventBaselineHost
             death with { Metadata = BeanstalkMetadata(0x0027) }));
     }
 
-    internal async Task ReturnFromBeanstalkAsync()
+    internal IEnumerable<CardSelectRightStateResponse> CardLayouts =>
+        outbound.MessagesFor(Connection.ConnectionId).OfType<CardSelectRightStateResponse>();
+
+    internal async Task ReturnFromBeanstalkAsync(int priorLayouts)
     {
         await RepeatBeanstalkClearResultAsync();
         var bus = Get<ICommandBus>();
         Assert.True(await bus.SendAsync(new GameScoreScrollStateCommand(new(Connection), new(BeanstalkMetadata(0x0045)))));
         Assert.True(await bus.SendAsync(new GameCardSelectRightStateCommand(new(Connection), new(BeanstalkMetadata(0x0046)))));
-        var reply = Assert.Single(outbound.MessagesFor(Connection.ConnectionId).OfType<CardSelectRightStateResponse>());
+        var reply = Assert.Single(CardLayouts.Skip(priorLayouts));
         var frame = Assert.Single(new CardSelectRightStateResponseEncoder().Encode(reply));
         Assert.Equal(Convert.FromHexString("01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"), frame[15..]);
         var run = BeanstalkRun()!;
