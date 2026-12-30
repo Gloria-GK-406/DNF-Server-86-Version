@@ -46,22 +46,34 @@ internal sealed class CharacterEntryPreparationRuleService(
     {
         var definitions = await SkillPointsAsync(job, packedGrowType, characterLevel, [], cancellationToken)
             .ConfigureAwait(false);
+        var skills = MissingDuelGrants(definitions, job, characterLevel, []);
+        return [new CharacterSkillPageState(0, skills), new CharacterSkillPageState(1, skills)];
+    }
+
+    internal static IReadOnlyList<CharacterSkillState> MissingDuelGrants(
+        SkillPointDefinitionSet definitions, byte job, byte characterLevel, IReadOnlyList<CharacterSkillState> existing)
+    {
+        var learned = existing.Select(skill => (int)skill.SkillId).ToHashSet();
         var grants = definitions.FreeGrants.GroupBy(grant => grant.SkillId)
             .Select(group => group.OrderByDescending(grant => grant.Level).First())
             .OrderByDescending(grant => grant.IsInitial);
-        var occupied = new HashSet<int>();
+        var occupied = existing.Select(skill => (int)skill.Slot).ToHashSet();
         var skills = new List<CharacterSkillState>();
         foreach (var grant in grants)
         {
+            if (learned.Contains(grant.SkillId)) continue;
             definitions.Skills.TryGetValue(grant.SkillId, out var definition);
             var level = definition is null ? grant.Level : checked((byte)Math.Clamp(
                 SkillPointLedgerRules.FreeLevel(definition, grant.Level, characterLevel), 0, byte.MaxValue));
-            var slot = CharacterSkillRule.FindDuelSeedSlot(occupied, job, definition, grant.IsInitial)
-                ?? throw new InvalidDataException("PvP initial skill profile has no free slot.");
+            if (CharacterSkillRule.FindDuelSeedSlot(occupied, job, definition, grant.IsInitial) is not { } slot)
+            {
+                if (existing.Count != 0) break; // A full player build must still be able to enter.
+                throw new InvalidDataException("PvP initial skill profile has no free slot.");
+            }
             occupied.Add(slot);
             skills.Add(new CharacterSkillState(slot, checked((ushort)grant.SkillId), level, []));
         }
-        return [new CharacterSkillPageState(0, skills), new CharacterSkillPageState(1, skills)];
+        return skills;
     }
 
     public IReadOnlySet<int> OverSkillPremiumTypes() => expertContracts.GetOverSkillPremiumTypes();
