@@ -145,6 +145,7 @@ public static class Migrator
                 PlayerDropUpgrade.Apply(connection);
                 CharacterDatabaseSchema.DeclareItemMakingProgress(connection, null);
             },
+            [115] = connection => CharacterDatabaseSchema.DeclareBannerSettings(connection, null),
         };
 
     private static void UpgradeCharacterPurchaseRestrictions(SqliteConnection connection)

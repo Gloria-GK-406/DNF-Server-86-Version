@@ -44,7 +44,7 @@ public sealed record GmAuditFilter(string? Action = null, string? Outcome = null
 {
     public const string Attention = "attention";
     public static GmAuditFilter All { get; } = new();
-    public static IReadOnlySet<string> Actions { get; } = new HashSet<string>(StringComparer.Ordinal) { "ChangeDailyRefill", "ChangeEvent", "ChangeJoustParameters", "EditMailTemplate",
+    public static IReadOnlySet<string> Actions { get; } = new HashSet<string>(StringComparer.Ordinal) { "ChangeBannerSettings", "ChangeDailyRefill", "ChangeEvent", "ChangeJoustParameters", "EditMailTemplate",
         "GrantCera", "Login", "Logout", "SaveInitialization", "SaveMailDraft", "SendOfficialMail", "SetJoustChampion",
         "PlayerLogin", "PlayerLogout", "PlayerGrantCera", "PlayerSendMail", "ChangePlayerPortal", "KickPlayerSessions" };
     public static IReadOnlySet<string> Outcomes { get; } = new HashSet<string>(StringComparer.Ordinal) { Attention, "Succeeded", "Rejected", "RolledBack", "Unknown" };

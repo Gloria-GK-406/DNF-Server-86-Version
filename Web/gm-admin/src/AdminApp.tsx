@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Drawer, Input, Popover, Segmented, Tooltip, type InputRef } from 'antd';
-import { AuditOutlined, BgColorsOutlined, CalendarOutlined, DashboardOutlined, ExclamationCircleOutlined, GiftOutlined, LogoutOutlined, MenuOutlined, SearchOutlined, SendOutlined, SettingOutlined, TeamOutlined, UserSwitchOutlined } from '@ant-design/icons';
+import { NotificationOutlined, AuditOutlined, BgColorsOutlined, CalendarOutlined, DashboardOutlined, ExclamationCircleOutlined, GiftOutlined, LogoutOutlined, MenuOutlined, SearchOutlined, SendOutlined, SettingOutlined, TeamOutlined, UserSwitchOutlined } from '@ant-design/icons';
 import { api, ApiError, type Identity, type Overview, type Permission, type ServerInfo } from './api';
 import { greeting } from './format';
 import { quietApi } from './quietApi';
@@ -17,6 +17,7 @@ import { GrantsView } from './GrantsView';
 import { MailComposer, type MailSeed } from './MailComposer';
 import { CeraComposer, type CeraSeed } from './CeraComposer';
 import { InitializationView } from './InitializationView';
+import { BannerSettingsView } from './BannerSettingsView';
 import { DailyRefillView } from './DailyRefillView';
 import { EventsView } from './EventsView';
 import { AuditView } from './AuditView';
@@ -31,6 +32,7 @@ const pages: Page[] = [
   { key: '/initialization', label: '初始化配置', group: '游戏配置', icon: <SettingOutlined />, need: 'All' },
   { key: '/daily-refill', label: '每日补给', group: '游戏配置', icon: <GiftOutlined />, need: 'All' },
   { key: '/events', label: '活动管理', group: '游戏配置', icon: <CalendarOutlined />, need: 'All' },
+  { key: '/banner-settings', label: '横幅设置', group: '游戏配置', icon: <NotificationOutlined />, need: 'All' },
   { key: '/player-portal', label: '玩家后台', group: '游戏配置', icon: <UserSwitchOutlined />, need: 'All' },
   { key: '/operations', label: '操作记录', group: '审计', icon: <AuditOutlined />, need: 'ViewAudit' },
 ];
@@ -142,6 +144,7 @@ export function AdminApp({ player }: { player?: PlayerLoginOption } = {}) {
   else if (location.pathname === '/initialization') content = <InitializationView key={key} {...access} onDenied={configDenied} />;
   else if (location.pathname === '/daily-refill') content = <DailyRefillView key={key} {...access} onDenied={configDenied} />;
   else if (location.pathname === '/events') content = <EventsView key={key} {...access} onDenied={configDenied} />;
+  else if (location.pathname === '/banner-settings') content = <BannerSettingsView key={key} {...access} onDenied={configDenied} />;
   else if (location.pathname === '/player-portal') content = <PlayerPortalAdminView key={key} {...access} onDenied={configDenied} />;
   else content = <AuditView key={key} {...access} onDenied={deny('ViewAudit')} />;
   const nav: Nav = {

@@ -33,6 +33,8 @@ public static class GmAdministrationCommandRegistration
         services.AddInternalCommandHandler<SearchGmInitializationItemsCommand, HttpRouteReply, GmInitializationCommandHandler>();
         services.AddInternalCommandHandler<ReadGmInitializationItemCommand, HttpRouteReply, GmInitializationCommandHandler>();
 
+        services.AddInternalCommandHandler<QueryGmBannersCommand, HttpRouteReply, GmBannersCommandHandler>();
+        services.AddInternalCommandHandler<ChangeGmBannersCommand, HttpRouteReply, GmBannersCommandHandler>();
         services.AddInternalCommandHandler<QueryGmDailyRefillCommand, HttpRouteReply, GmDailyRefillCommandHandler>();
         services.AddInternalCommandHandler<ChangeGmDailyRefillCommand, HttpRouteReply, GmDailyRefillCommandHandler>();
         services.AddInternalCommandHandler<SearchGmDailyRefillItemsCommand, HttpRouteReply, GmDailyRefillCommandHandler>();

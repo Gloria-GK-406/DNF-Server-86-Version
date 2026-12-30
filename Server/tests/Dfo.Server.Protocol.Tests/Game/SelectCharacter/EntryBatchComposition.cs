@@ -49,7 +49,8 @@ internal static class EntryBatchComposition
     public static IReadOnlyList<IGameServerMessage> Entry(SelectCharacterResult result, FriendListRefresh relations,
         PvpRecordView? record, PvpTotalMatchTeamView? team) =>
         JoinValidated(Compose(result), slot =>
-            slot == SessionEntrySlots.BatchAfterUserState ? GuildMemberInfoEntryParticipant.Frames(result)
+            slot == SessionEntrySlots.BannerSettings ? [] // No GM overrides in the baseline fixture.
+            : slot == SessionEntrySlots.BatchAfterUserState ? GuildMemberInfoEntryParticipant.Frames(result)
             : slot == SessionEntrySlots.BatchAfterGuildMember ? CareerChangeEntryParticipant.Frames(result)
             : slot == SessionEntrySlots.BatchAfterHotkeys ? record is null ? [] : PvpRecordEntryParticipant.Frames(record, team)
             : slot == SessionEntrySlots.BatchAfterTownReady ? NpcFavorEntryParticipant.Frames(result)

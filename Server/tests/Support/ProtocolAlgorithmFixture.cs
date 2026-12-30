@@ -325,6 +325,10 @@ internal static class ProtocolAlgorithmFixture
         if (type == typeof(Dfo.Server.Protocol.Game.ManagedEvents.ManagedEventClientProjection))
             return new Dfo.Server.Protocol.Game.ManagedEvents.ManagedEventClientProjection([],
                 Default<Dfo.Server.Application.Transactions.IParticipantTransactionFence>());
+        if (type == typeof(Dfo.Server.Abstractions.Banners.IBannerSettingsDomainService))
+            return TestRequired.Absent<Dfo.Server.Abstractions.Banners.IBannerSettingsDomainService>((method, _) =>
+                method.Name == "CurrentAsync" ? ValueTask.FromResult(new Dfo.Server.Data.Banners.BannerSettings(
+                    0, true, Dfo.Server.Data.Banners.BannerSettings.All)) : null);
         if (type == typeof(IPotionBuffDomainService))
             return TestRequired.Absent<IPotionBuffDomainService>((method, _) => method.Name switch
             {

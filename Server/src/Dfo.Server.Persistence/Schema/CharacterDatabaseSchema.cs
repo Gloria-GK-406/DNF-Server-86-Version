@@ -19,7 +19,7 @@ namespace Dfo.Server.Persistence.Schema;
 internal static class CharacterDatabaseSchema
 {
     /// <summary>The shape this server reads and writes, as stamped in <c>user_version</c>.</summary>
-    public const int Version = 115;
+    public const int Version = 116;
 
     internal const string PcRoomTimePointDeclaration = """
         CREATE TABLE IF NOT EXISTS event_pcroom_timepoint (
@@ -230,6 +230,7 @@ internal static class CharacterDatabaseSchema
         DeclareCharacterPurchaseRestrictions(connection, transaction);
         DeclareLetheSkillSnapshots(connection, transaction);
         DeclareAccountCeraPurchaseGroups(connection, transaction);
+        DeclareBannerSettings(connection, transaction);
         DeclarePotionBuffs(connection, transaction);
         DeclareItemMakingProgress(connection, transaction);
         DeclareMainHudSettings(connection, transaction);
@@ -530,6 +531,17 @@ internal static class CharacterDatabaseSchema
                 category INTEGER NOT NULL CHECK(typeof(category) = 'integer' AND category BETWEEN 0 AND 10),
                 points INTEGER NOT NULL CHECK(typeof(points) = 'integer' AND points BETWEEN 0 AND 65535),
                 PRIMARY KEY(character_id, category));
+            """]);
+
+    internal static void DeclareBannerSettings(SqliteConnection connection, SqliteTransaction? transaction) =>
+        Apply(connection, transaction,
+            ["""
+            CREATE TABLE IF NOT EXISTS banner_settings (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                revision INTEGER NOT NULL CHECK(revision>0),
+                enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+                allowed_mask INTEGER NOT NULL CHECK(allowed_mask>=0)
+            );
             """]);
 
     internal static void DeclarePotionBuffs(SqliteConnection connection, SqliteTransaction? transaction) =>
