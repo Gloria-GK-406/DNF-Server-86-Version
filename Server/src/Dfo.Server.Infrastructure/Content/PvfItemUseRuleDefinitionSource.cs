@@ -24,6 +24,8 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
 {
     private readonly Lazy<PvfPotionBuffs.Catalog> potionBuffs =
         new(() => PvfPotionBuffs.Load(provider.Archive));
+    private readonly Lazy<IReadOnlySet<int>> stamina = new(() => PvfNativePotions.Stamina(provider.Archive));
+    private readonly Lazy<IReadOnlyDictionary<int, int>> reinforcement = new(() => PvfNativePotions.Reinforcement(provider.Archive));
 
     private static class Fields
     {
@@ -93,7 +95,8 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             var archive = provider.Archive;
             StackablesIndex(archive);
             var buffs = potionBuffs.Value;
-            return ValueTask.FromResult(stackables.Count + buffs.Fixed.Count + buffs.Timed.Count + buffs.Counted.Count);
+            return ValueTask.FromResult(stackables.Count + buffs.Fixed.Count + buffs.Timed.Count + buffs.Counted.Count
+                + stamina.Value.Count + reinforcement.Value.Count);
         }
     }
 
@@ -192,8 +195,16 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
         if (expBonusRate > 0 && effectDuration <= 0)
             unreadable = true;
         ReinforcementPotionDefinition? reinforcementPotion = null;
-        var extension = PvfStackableExtensions.Read(path, root.Sections);
-        var townBonus = stackableType == "[expert town potion]" && extension?.Name == "[server reinforcement bonus]";
+        var extension = PvfStackableExtensions.Read(archive, path, root.Sections, out var defaultBuffs);
+        // Older custom archives may include the former rename marker. It never creates a client entry.
+        if (itemId == A21StackableActions.PetRename && PvfStackableExtensions.Enabled(extension, "[server pet rename]"))
+            extension = null;
+        var timedPotion = extension?.Name == "[server timed potion]";
+        if (A21CeraShopServices.IsBound(itemId)
+            && PvfStackableShopServices.Decode(archive, itemId, root.Sections, extension).Invalid)
+            unreadable = true;
+        var nativeBonus = A21StackableActions.IsReinforcementPotion(itemId);
+        var townBonus = stackableType == "[expert town potion]" && (nativeBonus || extension?.Name == "[server reinforcement bonus]");
         if (stackableType is ReinforcementPotionType or AmplificationPotionType || townBonus)
         {
             var type = RootSectionValues(archive, ref reader, Fields.StackableTypeField, out _, out _);
@@ -203,7 +214,16 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
                 && !string.IsNullOrWhiteSpace(label) ? label : $"item {itemId}";
             var units = 0;
             var crystal = false;
-            if (townBonus)
+            if (townBonus && nativeBonus)
+            {
+                if (extension is null && action is null && expBonusRate == 0
+                    && PvfStackableExtensions.HasType(archive, root.Sections, "[expert town potion]"))
+                {
+                    units = reinforcement.Value.GetValueOrDefault(itemId);
+                    crystal = itemId == A21StackableActions.ReinforcementCrystal;
+                }
+            }
+            else if (townBonus)
             {
                 if (action is null && expBonusRate == 0 && extension!.Values is
                     [{ Kind: PvfTokenKind.Int32, Value: var bonus }, { Kind: PvfTokenKind.Int32, Value: 0 or 1 } special])
@@ -263,7 +283,10 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             ConsumeItems = consumeItems,
             StackableType = stackableType,
             PetFoodAmount = food,
-            RootTags = root.Sections.Select(section => section.Name).Distinct().ToArray(),
+            PetRenameCard = itemId == A21StackableActions.PetRename && extension is null
+                && PvfStackableExtensions.PlainConsumable(archive, root.Sections, "[creature]", subtype: 1),
+            RootTags = root.Sections.Select(section => section.Name)
+                .Where(name => name != PvfStackableExtensions.NoDefaults).Distinct().ToArray(),
             Disguise = stackableType == "[disguise]" ? ReadDisguises(archive, ref reader, random: false).SingleOrDefault() : null,
             DisguiseChoices = action == "[celebrate big transition]" ? ReadMonsterDisguises(archive, ref reader)
                 : stackableType == "[random disguise]" ? ReadDisguises(archive, ref reader, random: true) : [],
@@ -275,18 +298,58 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             ReinforcementPotion = reinforcementPotion,
             CountedPotion = stackableType == "[expert town potion]" && action is null
                 ? potionBuffs.Value.Counted.GetValueOrDefault(itemId) : null,
-            PotionBuff = stackableType == "[expert town potion]" && root.Sections.Any(section =>
-                section.Name == "[usable event]" && section.Values is [{ Kind: PvfTokenKind.Int32, Value: 2284 }])
-                    ? potionBuffs.Value.Timed.GetValueOrDefault(itemId) : null,
+            PotionBuff = timedPotion && PvfPotionBuffs.MatchesTimedPotion(archive, root.Sections, extension!)
+                ? potionBuffs.Value.TimedFor(itemId, defaultBuffs) : null,
             OneMatchBuff = action == "[celebrate big transition]" || (stackableType == "[waste]" && action is null)
                 ? potionBuffs.Value.Fixed.GetValueOrDefault(itemId) : null,
             CooldownMaintenance = maintenance,
             SharedEffectSelector = sharedAnimation || (shared == 1 && stackableType is "[only effect]" or "[random reward item]")
                 ? (byte)0 : null,
         };
+        if (stackableType == "[waste]" && (A21StackableActions.IsStaminaPotion(itemId) || stamina.Value.Contains(itemId)))
+        {
+            if (extension is not null and not { Name: "[server prevent weakness]" }
+                || !PvfStackableExtensions.HasType(archive, root.Sections, "[waste]")
+                || !PvfNativePotions.HasSelfDuration(archive, root.Sections))
+                return rule with { HasUnreadableDeclaration = true };
+            return PvfStackableExtensions.Apply(rule, extension ?? PvfStackableExtensions.WeaknessProtection);
+        }
+        if (stackableType == "[waste]" && (A21StackableActions.IsRecovery(itemId)
+            || A21StackableActions.IsFateCoin(itemId) || itemId == A21StackableActions.RoyalProtection))
+        {
+            if (extension is not null and not { Name: "[server client effect]" }
+                || !PvfStackableExtensions.PlainConsumable(archive, root.Sections, "[waste]"))
+                return rule with { HasUnreadableDeclaration = true };
+            var data = root.Sections.Where(s => s.Name == "[int data]").ToArray();
+            var valid = itemId switch
+            {
+                A21StackableActions.RoyalProtection => data is [{ Values: [{ Kind: PvfTokenKind.Int32, Value: > 0 }] }]
+                    && rule.RootTags.Contains("[exclusive dungeon]"),
+                _ when A21StackableActions.IsFateCoin(itemId) =>
+                    data is [{ Values.Count: 5 }] && data[0].Values.All(v => v.Kind == PvfTokenKind.Int32),
+                _ => data.Length == 0,
+            };
+            return valid ? PvfStackableExtensions.Apply(rule, extension ?? PvfStackableExtensions.ClientEffect)
+                : rule with { HasUnreadableDeclaration = true };
+        }
+        if (timedPotion)
+            return rule is { PotionBuff: not null, CountedPotion: null, Action: null, ExpBonusRate: 0,
+                EffectDurationMilliseconds: > 0, ConsumeItems.Count: 0, SummonsApc: false, PreventsStreetAssault: false }
+                ? rule : rule with { HasUnreadableDeclaration = true };
         if (townBonus)
-            return rule.CountedPotion is null && rule.PotionBuff is null && !rule.PreventsStreetAssault
+            return PvfNativePotions.HasSelfDuration(archive, root.Sections)
+                && PvfStackableExtensions.HasType(archive, root.Sections, "[expert town potion]")
+                && rule.CountedPotion is null && rule.PotionBuff is null && !rule.PreventsStreetAssault
                 && rule.ConsumeItems.Count == 0 && !rule.SummonsApc ? rule : rule with { HasUnreadableDeclaration = true };
+        if (extension?.Name == "[server expansion]")
+            return PvfStackableShopServices.Decode(archive, itemId, root.Sections, extension).Expansion is not null
+                ? rule : rule with { HasUnreadableDeclaration = true };
+        if (extension?.Name == "[server prevent weakness]" && !PvfNativePotions.HasSelfDuration(archive, root.Sections))
+            return rule with { HasUnreadableDeclaration = true };
+        if (extension?.Name is "[server revive coin]" or "[server skill reset]"
+            && !PvfStackableExtensions.PlainConsumable(archive, root.Sections,
+                extension.Name == "[server revive coin]" ? "[waste]" : "[etc]"))
+            return rule with { HasUnreadableDeclaration = true };
         return PvfStackableExtensions.Apply(rule, extension);
 
         IReadOnlyList<int> DungeonList(ref PvfTokenReader reader, PvfField<IReadOnlyList<int>> field)

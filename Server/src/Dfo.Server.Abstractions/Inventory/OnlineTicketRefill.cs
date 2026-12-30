@@ -10,7 +10,8 @@ namespace Dfo.Server.Abstractions.Inventory;
 /// </remarks>
 public interface IOnlineRefilledTicketRule
 {
-    int TicketItemId { get; }
+    /// <summary>Returns zero if this content package does not define a usable ticket.</summary>
+    ValueTask<int> TicketItemIdAsync(CancellationToken ct);
 }
 
 /// <summary>Grants a mode's ticket to one character still in the world when the game day turns.</summary>

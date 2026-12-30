@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Dfo.Pvf.Schema;
 using Dfo.Pvf;
 using Dfo.Pvf.Tokens;
@@ -15,6 +16,7 @@ internal sealed partial class PvfEquipmentReinforcementDefinitionSource(PvfArchi
 
     internal static class Fields
     {
+        internal static readonly PvfField<IReadOnlyList<int>> TicketTargets = PvfField.Int32List("[stackable action limit index]", optional: true);
         internal static readonly PvfField<EquipmentUpgradeTicketDefinition> ReinforcementTicket =
             PvfField.Custom("[equipment reinforcement ticket]", (archive, values, path) =>
                 DecodeTicket(archive, values, path, "[equipment reinforcement ticket]", EquipmentUpgradeKind.Reinforcement), optional: true);
@@ -57,8 +59,7 @@ internal sealed partial class PvfEquipmentReinforcementDefinitionSource(PvfArchi
     };
 
     private readonly Lock gate = new();
-    private readonly IReadOnlyDictionary<int, IPvfUpgradeTicketReader> ownedTicketReaders =
-        (ownedTickets ?? []).ToDictionary(reader => reader.ItemId);
+    private Dictionary<int, IPvfUpgradeTicketReader?>? ownedTicketReaders;
     private EquipmentReinforcementTable? table;
     private bool tableRead;
     private EquipmentReinforcementTable? amplificationTable;
@@ -88,6 +89,21 @@ internal sealed partial class PvfEquipmentReinforcementDefinitionSource(PvfArchi
         stackablePaths ??= ReadPaths(archive, "stackable/stackable.lst");
     }
 
+    private IReadOnlyDictionary<int, IPvfUpgradeTicketReader?> ActivityItems(PvfArchive archive)
+    {
+        // Called under gate, after the archive has been opened on demand.
+        if (ownedTicketReaders is null)
+        {
+            var readers = new Dictionary<int, IPvfUpgradeTicketReader?>();
+            foreach (var reader in ownedTickets ?? [])
+                foreach (var (id, useReader) in reader.Bindings(archive))
+                    if (!readers.TryAdd(id, useReader ? reader : null))
+                        throw new InvalidDataException($"Multiple activities declare upgrade ticket {id}.");
+            ownedTicketReaders = readers;
+        }
+        return ownedTicketReaders;
+    }
+
     public ValueTask<EquipmentUpgradeTicketDefinition?> GetTicketAsync(int itemId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -103,10 +119,16 @@ internal sealed partial class PvfEquipmentReinforcementDefinitionSource(PvfArchi
             var root = document.AtRoot();
             var normal = root.TryRead(Fields.ReinforcementTicket, out var reinforcement);
             var amplify = root.TryRead(Fields.AmplificationTicket, out var amplification);
-            var random = ownedTicketReaders.TryGetValue(itemId, out var owned)
-                ? owned.Read(archive, scriptPath, document.Sections) : ReadRandomTicket(archive, scriptPath);
-            if ((normal ? 1 : 0) + (amplify ? 1 : 0) + (random is null ? 0 : 1) > 1)
+            var owned = ActivityItems(archive).GetValueOrDefault(itemId);
+            var random = owned is not null ? owned.Read(archive, scriptPath, document) : ReadRandomTicket(archive, scriptPath);
+            if ((normal ? 1 : 0) + (amplify ? 1 : 0) + (owned is not null || random is not null ? 1 : 0) > 1)
                 throw new InvalidDataException($"PVF 'stackable/{path}': multiple upgrade ticket kinds are declared.");
+            if (normal && root.TryRead(Fields.TicketTargets, out var targets))
+            {
+                if (targets.Count == 0 || targets.Any(id => id <= 0))
+                    throw new InvalidDataException($"PVF '{scriptPath}': expected positive equipment IDs in [stackable action limit index].");
+                reinforcement = reinforcement with { AllowedTargetItemIds = targets.ToFrozenSet() };
+            }
             return ValueTask.FromResult(ticketCache[itemId] = normal ? reinforcement : amplify ? amplification : random);
         }
     }

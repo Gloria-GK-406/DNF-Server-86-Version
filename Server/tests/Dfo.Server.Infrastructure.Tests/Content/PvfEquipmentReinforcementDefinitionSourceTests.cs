@@ -7,6 +7,123 @@ namespace Dfo.Server.Infrastructure.Tests.Content;
 
 public sealed class PvfEquipmentReinforcementDefinitionSourceTests
 {
+    [Theory]
+    [InlineData("moved")]
+    [InlineData("wrong-role")]
+    [InlineData("not-listed")]
+    [InlineData("extra-reward")]
+    [InlineData("duplicate-reward")]
+    [InlineData("duplicate-tool")]
+    [InlineData("wrong-type")]
+    [InlineData("nested-action")]
+    [InlineData("conflicting-effect")]
+    [InlineData("missing-reward")]
+    [InlineData("missing-event")]
+    [InlineData("wrong-action")]
+    [InlineData("broken-range")]
+    [InlineData("partial-pair")]
+    public async Task Phoenix_ownership_requires_the_event_reward_and_the_tools_own_shape(string variant)
+    {
+        var builder = new PvfArchiveBuilder();
+        builder.AddScript("stackable", "stackable.lst")
+            .Int(9200).Quoted("tool.stk").Int(10005169).Quoted("retired.stk").Int(9300).Quoted("fixed.stk").End();
+        builder.AddScript("stackable", "fixed.stk").Tag("[equipment reinforcement ticket]")
+            .Int(7).Int(100).Quoted("fixed").Int(-1).End();
+        foreach (var script in new[] { "tool.stk", "retired.stk" })
+        {
+            var item = builder.AddScript("stackable", script).Tag("[stackable type]")
+                .Quoted(variant == "wrong-type" ? "[etc]" : "[town and dungeon]").Int(0);
+            if (variant == "nested-action") item.Tag("[nested]");
+            item.Tag("[action type]")
+                .Quoted(variant == "wrong-action" ? "[portable amplify]" : "[portable upgrade]")
+                .Int(3).Int(variant == "broken-range" ? 2 : 7).Tag("[/action type]")
+                .Tag("[check usable itemlevel]").Int(9).Int(69);
+            if (variant == "nested-action") item.Tag("[/nested]");
+            if (variant == "conflicting-effect") item.Tag("[server skill points]").Int(1).Int(0);
+            item.End();
+        }
+        if (variant != "missing-event")
+        {
+            var activity = builder.AddScript("event/chn_event", "chn_phoenixweapon.evt");
+            if (variant != "missing-reward") activity.Tag("[reward item index]").Int(9100).Int(9200);
+            if (variant == "duplicate-reward") activity.Tag("[reward item index]").Int(9100).Int(9200);
+            if (variant == "extra-reward") activity.Int(9300);
+            activity.Tag("[change period item index]").Int(variant == "wrong-role" ? 9200 : 9100)
+                .Tag("[phoenix weapon upgrade item]").Int(9300);
+            if (variant != "not-listed") activity.Int(9200);
+            if (variant == "duplicate-tool") activity.Int(9200);
+            activity.Tag("[/phoenix weapon upgrade item]").Tag("[phoenix weapon list]").Int(5001);
+            if (variant != "partial-pair") activity.Int(6049);
+            activity.Tag("[/phoenix weapon list]").End();
+        }
+        using var archive = new EquipmentContentArchive(builder);
+        var source = new PvfEquipmentReinforcementDefinitionSource(archive.Provider, [new PvfPhoenixWeaponUpgradeTicketReader()]);
+
+        Assert.Null(await source.GetTicketAsync(10005169, default));
+        Assert.Equal("fixed", (await source.GetTicketAsync(9300, default))?.ApplyMode);
+        var result = await source.GetTicketAsync(9200, default);
+        if (variant == "moved")
+        {
+            Assert.NotNull(result);
+            Assert.Equal(((int, int)?)(3, 7), result.AllowedCurrentUpgradeLevels);
+            Assert.Equal(((int, int)?)(9, 69), result.AllowedEquipmentLevels);
+            Assert.Equal([4, 5, 6, 7, 8], result.RandomLevels.Select(row => (int)row.Level));
+            Assert.NotNull(result.AllowedTargetItemIds);
+            Assert.True(result.AllowedTargetItemIds.SetEquals([5001, 6049]));
+        }
+        else Assert.Null(result);
+        if (variant == "missing-event") Assert.NotNull(await source.GetPortableToolAsync(9200, default));
+        else Assert.Null(await source.GetPortableToolAsync(9200, default));
+        if (variant == "moved") Assert.NotNull(await source.GetPortableToolAsync(10005169, default));
+    }
+
+    [Theory]
+    [InlineData("changed")]
+    [InlineData("wrong-kind")]
+    [InlineData("negative")]
+    [InlineData("empty")]
+    [InlineData("duplicate-section")]
+    public async Task Fixed_ticket_target_restrictions_are_positive_sets_and_never_fall_back_to_unrestricted(string variant)
+    {
+        var builder = new PvfArchiveBuilder();
+        builder.AddScript("stackable", "stackable.lst").Int(9100).Quoted("ticket.stk").End();
+        var script = builder.AddScript("stackable", "ticket.stk").Tag("[equipment reinforcement ticket]")
+            .Int(11).Int(100).Quoted("fixed").Int(-1).Tag("[stackable action limit index]");
+        if (variant != "empty") script.Int(1234).Int(variant == "negative" ? -1 : 4950).Int(1234);
+        if (variant == "wrong-kind") script.Quoted("1234");
+        script.Tag("[/stackable action limit index]");
+        if (variant == "duplicate-section") script.Tag("[stackable action limit index]").Int(6225).Tag("[/stackable action limit index]");
+        script.End();
+        using var archive = new EquipmentContentArchive(builder);
+        var source = new PvfEquipmentReinforcementDefinitionSource(archive.Provider);
+
+        if (variant == "changed")
+        {
+            var ticket = await source.GetTicketAsync(9100, default);
+            Assert.NotNull(ticket?.AllowedTargetItemIds);
+            Assert.True(ticket.AllowedTargetItemIds.SetEquals([1234, 4950]));
+        }
+        else await Assert.ThrowsAsync<InvalidDataException>(() => source.GetTicketAsync(9100, default).AsTask());
+    }
+
+    [SkippableFact]
+    public async Task Stock_fixed_event_tickets_preserve_their_distinct_equipment_lists()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var source = new PvfEquipmentReinforcementDefinitionSource(provider, [new PvfPhoenixWeaponUpgradeTicketReader()]);
+        foreach (var (id, count) in new[]
+        {
+            (10002508, 28), (10003175, 28), (10003176, 28), (490002175, 32), (490002176, 32), (10005282, 60),
+            (490003057, 62), (10005160, 58), (10005161, 58), (10005162, 58), (10005163, 58), (10005164, 58), (10005165, 58),
+        })
+        {
+            var ticket = await source.GetTicketAsync(id, default);
+            Assert.NotNull(ticket?.AllowedTargetItemIds);
+            Assert.Equal(count, ticket.AllowedTargetItemIds.Count);
+        }
+    }
+
     [SkippableFact]
     public async Task Phoenix_tool_reads_the_activity_weapon_list_and_replacement_range()
     {
@@ -81,7 +198,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
         if (defect != "early-close") script.Tag("[/er_enchant]");
         if (defect != "missing-close") script.Tag("[/enchant random]");
         script.End();
-        using var archive = new BuiltArchive(builder);
+        using var archive = new EquipmentContentArchive(builder);
         var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
             new PvfEquipmentReinforcementDefinitionSource(archive.Provider).GetTicketAsync(9000, default).AsTask());
         Assert.Contains("ticket.stk", error.Message);
@@ -120,7 +237,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
             script.Tag(defect == "both" ? "[equipment amplify reinforcement ticket]" : "[equipment reinforcement ticket]")
                 .Int(12).Int(100).Quoted("fixed").Int(-1);
         script.End();
-        using var archive = new BuiltArchive(builder);
+        using var archive = new EquipmentContentArchive(builder);
         var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
             new PvfEquipmentReinforcementDefinitionSource(archive.Provider).GetTicketAsync(9000, default).AsTask());
         Assert.Contains("ticket.stk", error.Message);
@@ -133,7 +250,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
         builder.AddScript("stackable", "stackable.lst").Int(9000).Quoted("ticket.stk").End();
         builder.AddScript("stackable", "ticket.stk").Tag("[equipment reinforcement ticket]")
             .Int(12).Int(0).Quoted("random").Int(5).End();
-        using var archive = new BuiltArchive(builder);
+        using var archive = new EquipmentContentArchive(builder);
         Assert.Equal(new EquipmentUpgradeTicketDefinition(EquipmentUpgradeKind.Reinforcement, 12, 0, "random", 5),
             await new PvfEquipmentReinforcementDefinitionSource(archive.Provider).GetTicketAsync(9000, default));
     }
@@ -166,7 +283,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
     [Fact]
     public async Task Missing_amplification_table_throws_with_archive_path_instead_of_using_normal_rules()
     {
-        using var archive = new BuiltArchive(BuildArchive());
+        using var archive = new EquipmentContentArchive(BuildArchive());
         var source = new PvfEquipmentReinforcementDefinitionSource(archive.Provider);
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => source.GetAmplificationTableAsync(default).AsTask());
         Assert.Contains("etc/amplifyupgrade.etc", error.Message);
@@ -230,7 +347,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
     [InlineData("missing-disjoint")]
     public async Task Malformed_or_missing_normal_table_fails_closed(string defect)
     {
-        using var archive = new BuiltArchive(BuildArchive(defect));
+        using var archive = new EquipmentContentArchive(BuildArchive(defect));
         var source = new PvfEquipmentReinforcementDefinitionSource(archive.Provider);
         var table = await source.GetNormalTableAsync(default);
         Assert.Null(table);
@@ -239,7 +356,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
     [Fact]
     public async Task Valid_synthetic_table_preserves_all_nineteen_columns_and_sparse_rarity_maps()
     {
-        using var archive = new BuiltArchive(BuildArchive());
+        using var archive = new EquipmentContentArchive(BuildArchive());
         var source = new PvfEquipmentReinforcementDefinitionSource(archive.Provider);
         var table = await source.GetNormalTableAsync(default);
         Assert.NotNull(table);
@@ -253,7 +370,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
     [Fact]
     public async Task Malformed_equipment_throws_and_protection_actions_remain_unusable()
     {
-        using var archive = new BuiltArchive(BuildArchive());
+        using var archive = new EquipmentContentArchive(BuildArchive());
         var source = new PvfEquipmentReinforcementDefinitionSource(archive.Provider);
         var equipment = new PvfEquipmentDefinitionSource(archive.Provider);
         await Assert.ThrowsAsync<InvalidDataException>(async () =>
@@ -270,7 +387,7 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
         builder.AddScript("etc", "unrelated.etc").Tag("[other]").Int(1).End();
         builder.AddScript("equipment", "equipment.lst").End();
         builder.AddScript("stackable", "stackable.lst").End();
-        using var archive = new BuiltArchive(builder);
+        using var archive = new EquipmentContentArchive(builder);
         var source = new PvfEquipmentReinforcementDefinitionSource(archive.Provider);
         Assert.Null(await source.GetNormalTableAsync(default));
         Assert.Null(await source.GetProtectionAsync(9002, default));
@@ -350,25 +467,5 @@ public sealed class PvfEquipmentReinforcementDefinitionSourceTests
             .Tag("[action type]").Quoted("[some other action]")
             .Tag("[/action type]").End();
         return builder;
-    }
-
-    private sealed class BuiltArchive : IDisposable
-    {
-        private readonly string path = Path.Combine(Path.GetTempPath(),
-            $"dfo-upgrade-{Guid.NewGuid():N}.pvf");
-
-        public PvfArchiveProvider Provider { get; }
-
-        public BuiltArchive(PvfArchiveBuilder builder)
-        {
-            File.WriteAllBytes(path, builder.Build());
-            Provider = new(new PvfContentOptions { ArchivePath = path });
-        }
-
-        public void Dispose()
-        {
-            Provider.Dispose();
-            File.Delete(path);
-        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
+using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.DomainEvents;
 using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Abstractions.Inventory;
@@ -35,11 +36,20 @@ public sealed class LuckyBalloonNpcWireTests
         await ChangeAsync(new(eventId, revision, "configure", Title: "Lucky Balloon", ShortName: "Balloon",
             Description: "", StartNotice: "", EndNotice: "", StartsAt: CharacterizationHost.Now.AddDays(-1),
             EndsAt: CharacterizationHost.Now.AddDays(1), Parameters: JsonSerializer.SerializeToElement(new { dailyBoxLimit = 3 })));
+        // Some archives already place one or both NPCs on the shared room map. The calendar
+        // controls their visibility there and the server must not dynamically add a second NPC.
+        var towns = server.Services.GetRequiredService<ITownDefinitionSource>();
+        var room = (await towns.GetAsync(townId, ct))?.AreaAt(areaId);
+        Assert.NotNull(room);
+        var npcs = await towns.GetNpcIdsAsync(room.MapPath, ct);
+        var nativeEntrance = npcs.Contains(20175);
+        var nativeShop = npcs.Contains(20176);
         var experience = server.Services.GetRequiredService<IExperienceRuleService>().CharacterScale().ExperienceForLevel(86);
         using var player = await server.EnterWorldAsync("lucky-balloon", "balloon-wire", "BalloonTest", ct,
             () => server.ExecuteSqlAsync($"UPDATE characters SET level=86, exp={experience}, tutorial_completed=1, last_inn_town_id={townId}", ct));
         await player.FenceAsync(ct);
-        Assert.Equal(new byte[] { 2 }, Operations(player.Frames));
+        Assert.Equal(nativeEntrance ? [] : new byte[] { 2 }, Operations(player.Frames));
+        Assert.Equal(nativeShop ? [] : new byte[] { 2 }, ShopOperations(player.Frames));
         Assert.DoesNotContain(player.Frames, frame => frame.Is(0, 0x049D));
         var purchase = new byte[16];
         BinaryPrimitives.WriteInt32LittleEndian(purchase.AsSpan(0), 490002133);
@@ -163,15 +173,29 @@ public sealed class LuckyBalloonNpcWireTests
         {
             var before = player.Frames.Count();
             await ChangeAsync(new(eventId, revision, action));
-            await player.ReadUntilAsync(frame => IsPlacement(frame) && frame.Body[0] == expected[^1], ct);
+            await player.ReadUntilAsync(frame => nativeEntrance ? frame.Is(0, 0x006C)
+                : IsPlacement(frame) && frame.Body[0] == expected[^1], ct);
             await player.FenceAsync(ct);
             var refresh = player.Frames.Skip(before).ToArray();
-            Assert.Equal(expected, Operations(refresh));
-            Assert.Equal(expected, refresh.Where(frame => frame.Is(0, 0x027F) && frame.Body.Length >= 5
-                && Encoding.ASCII.GetString(frame.Body[5..]) == $"[map]{townId} {areaId}[/map][npc]20176 `right` 365 290 0[/npc]")
-                .Select(frame => frame.Body[0]));
-            Assert.Equal(action == "enable", refresh.Any(frame => frame.Is(0, 0x049D)));
+            Assert.Equal(nativeEntrance ? [] : expected, Operations(refresh));
+            Assert.Equal(nativeShop ? [] : expected, ShopOperations(refresh));
+            var enabled = action == "enable";
+            var calendar = Assert.Single(refresh, frame => frame.Is(0, 0x006C));
+            var settings = new byte[2 + 4 * 4];
+            BinaryPrimitives.WriteUInt16LittleEndian(settings, eventId);
+            for (var color = 0; color < 4; color++)
+                BinaryPrimitives.WriteInt32LittleEndian(settings.AsSpan(2 + 4 * color), 490002058 + color);
+            Assert.Equal(enabled, calendar.Body.IndexOf(settings) >= 0);
+            var shopIdentity = new byte[15];
+            BinaryPrimitives.WriteUInt16LittleEndian(shopIdentity, 10002);
+            Assert.Equal(enabled, calendar.Body.IndexOf(shopIdentity) >= 0);
+            Assert.Equal(enabled, refresh.Any(frame => frame.Is(0, 0x049D)));
         }
+
+        byte[] ShopOperations(IEnumerable<WireFrame> frames) =>
+            [.. frames.Where(frame => frame.Is(0, 0x027F) && frame.Body.Length >= 5
+                && Encoding.ASCII.GetString(frame.Body[5..]) == $"[map]{townId} {areaId}[/map][npc]20176 `right` 365 290 0[/npc]")
+                .Select(frame => frame.Body[0])];
 
         bool IsPlacement(WireFrame frame) => frame.Is(0, 0x027F) && frame.Body.Length >= 5
             && Encoding.ASCII.GetString(frame.Body[5..]) == $"[map]{townId} {areaId}[/map][npc]20175 `left` 710 300 0[/npc]";

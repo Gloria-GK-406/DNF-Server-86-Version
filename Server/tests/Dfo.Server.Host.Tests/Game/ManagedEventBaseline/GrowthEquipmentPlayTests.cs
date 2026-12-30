@@ -136,7 +136,7 @@ public sealed class GrowthEquipmentPlayTests
             Assert.Single(durationClaim, frame => IsFrame(frame, 0, 0x03E3)).AsSpan(23)));
         Assert.DoesNotContain(durationClaim, frame => IsFrame(frame, 0, 0x000E));
         AssertAction(await server.DispatchGrowthEquipmentAsync(2), false, 3, 0, 5);
-        var durationCoupon = await server.ReceiveGrowthRewardAsync(GrowthEquipmentRuleService.PermanentCoupon, ends, sequence: 42);
+        var durationCoupon = await server.ReceiveGrowthRewardAsync(10002509, ends, sequence: 42);
 
         await server.MoveGrowthWeaponAsync(wear: false);
         var (weaponSlot, unchanged) = await server.CarriedGrowthWeaponAsync();
@@ -162,7 +162,7 @@ public sealed class GrowthEquipmentPlayTests
             Assert.Single(reinforcementClaim, frame => IsFrame(frame, 0, 0x03E3)).AsSpan(19)));
         Assert.DoesNotContain(reinforcementClaim, frame => IsFrame(frame, 0, 0x000E));
         AssertAction(await server.DispatchGrowthEquipmentAsync(1), false, 3, 35, 1);
-        var reinforcementCoupon = await server.ReceiveGrowthRewardAsync(GrowthEquipmentRuleService.ReinforcementCoupon, ends, sequence: 43);
+        var reinforcementCoupon = await server.ReceiveGrowthRewardAsync(10002508, ends, sequence: 43);
         await server.MoveGrowthWeaponAsync(wear: false);
         var (permanentSlot, _) = await server.CarriedGrowthWeaponAsync();
         Assert.Equal(0, Assert.Single(await server.UseGrowthCouponAsync(reinforcementCoupon, (short)(permanentSlot + 1), permanent: false),
@@ -232,7 +232,14 @@ public sealed class GrowthEquipmentArchiveTests
     public async Task Active_A21_archive_resolves_the_selection_box_and_its_weapon_pairs()
     {
         using var host = ProductionComposition.Build();
-        Assert.True(await host.Provider.GetRequiredService<GrowthEquipmentRuleService>().HasRewardContentAsync(default));
+        var rewards = await host.Provider.GetRequiredService<GrowthEquipmentRuleService>().RewardsAsync(default);
+        Assert.NotNull(rewards);
+        Assert.Equal(10002510, rewards.WeaponBox);
+        Assert.Equal(10002508, rewards.Coupons.Reinforcement);
+        Assert.Equal(10002509, rewards.Coupons.Permanent);
+        Assert.Equal(28, rewards.WeaponPairs.Count);
+        Assert.Equal(100330539, rewards.WeaponPairs[100330503]);
+        Assert.True(rewards.PermanentWeapons.SetEquals(rewards.WeaponPairs.Values));
     }
 
     [PvfFact]
@@ -243,7 +250,7 @@ public sealed class GrowthEquipmentArchiveTests
         Assert.Equal(404000022, await rules.PairTicketTargetAsync(490001838, 404000025, default));
         Assert.Null(await rules.PairTicketTargetAsync(490001838, 404000022, default));
         Assert.Null(await rules.PairTicketTargetAsync(490001838, 100330503, default));
-        Assert.Null(await rules.PairTicketTargetAsync(GrowthEquipmentRuleService.PermanentCoupon, 100330503, default));
+        Assert.Null(await rules.PairTicketTargetAsync(10002509, 100330503, default));
         Assert.Null(await rules.PairTicketTargetAsync(2683260, 404000025, default));
     }
 
@@ -449,7 +456,7 @@ internal sealed partial class ManagedEventBaselineHost
         Assert.Equal(endsAt, mail.ExpiresAt);
         var attachment = Assert.Single(mail.Attachments);
         var gift = Assert.IsType<MailAsset.Stackable>(attachment.Asset);
-        Assert.Equal(GrowthEquipmentRuleService.WeaponBox, gift.ItemId);
+        Assert.Equal(10002510, gift.ItemId);
         Assert.Equal(1, gift.Count);
         var assets = await ClaimMailboxAttachmentAsync(attachment.Id, sequence: 2);
         var box = Assert.Single(assets.Updates);

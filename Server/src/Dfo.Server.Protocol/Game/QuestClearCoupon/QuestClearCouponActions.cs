@@ -42,9 +42,8 @@ internal sealed record QuestClearCouponReceipt(OpeningInventoryReceipt Inventory
 
 /// <summary>A feature that owns what one or more stackable action codes do.</summary>
 /// <remarks>
-/// The action code names the owner. A feature that shares a code with its owner claims its own source items on
-/// that code instead, and the item claim wins. The trunk's own action codes stay in the command; a registered code
-/// that collides with one is unreachable, which the registration test refuses.
+/// The action code names the owner. The domain resolves the selected item's declaration inside
+/// the write unit. The registration test rejects code collisions with the command's own branches.
 /// </remarks>
 internal interface IQuestClearCouponAction
 {
@@ -52,9 +51,6 @@ internal interface IQuestClearCouponAction
     string Name { get; }
 
     IReadOnlyCollection<uint> Actions { get; }
-
-    /// <summary>The source items this owner claims on <see cref="Actions"/> ahead of each code's owner; empty to own the codes outright.</summary>
-    IReadOnlyCollection<int> SourceItemIds => [];
 
     bool RefreshItemUsage => false;
 
@@ -75,39 +71,21 @@ internal interface IQuestClearCouponAction
 internal sealed class QuestClearCouponActions
 {
     private readonly FrozenDictionary<uint, IQuestClearCouponAction> byAction;
-    private readonly FrozenDictionary<(uint Action, int ItemId), IQuestClearCouponAction> byItem;
 
     public QuestClearCouponActions(IEnumerable<IQuestClearCouponAction> owners)
     {
         var actions = new Dictionary<uint, IQuestClearCouponAction>();
-        var items = new Dictionary<(uint, int), IQuestClearCouponAction>();
         foreach (var owner in owners)
             foreach (var action in owner.Actions)
-            {
-                if (owner.SourceItemIds.Count == 0)
-                {
-                    if (!actions.TryAdd(action, owner))
-                        throw new InvalidOperationException(
-                            $"Stackable action {action} is owned by both {actions[action].Name} and {owner.Name}.");
-                    continue;
-                }
-                foreach (var itemId in owner.SourceItemIds)
-                    if (!items.TryAdd((action, itemId), owner))
-                        throw new InvalidOperationException(
-                            $"Item {itemId} on stackable action {action} is claimed by both {items[(action, itemId)].Name} and {owner.Name}.");
-            }
+                if (!actions.TryAdd(action, owner))
+                    throw new InvalidOperationException(
+                        $"Stackable action {action} is owned by both {actions[action].Name} and {owner.Name}.");
         byAction = actions.ToFrozenDictionary();
-        byItem = items.ToFrozenDictionary();
     }
 
-    /// <summary>The owner of a code outright, for checks made before the source item is read.</summary>
     public IQuestClearCouponAction? OwnerOf(uint action) => byAction.GetValueOrDefault(action);
 
-    /// <summary>The owner of a code for one source item: an item claim first, then the code's owner.</summary>
-    public IQuestClearCouponAction? OwnerOf(uint action, int? sourceItemId) =>
-        sourceItemId is { } itemId && byItem.TryGetValue((action, itemId), out var claimed) ? claimed : OwnerOf(action);
-
-    public IEnumerable<uint> RegisteredActions => byAction.Keys.Concat(byItem.Keys.Select(key => key.Action)).Distinct();
+    public IEnumerable<uint> RegisteredActions => byAction.Keys;
 }
 
 internal static class QuestClearCouponActionRegistration

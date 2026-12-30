@@ -13,9 +13,6 @@ public sealed class PhoenixWeaponEvent(PhoenixWeaponRuleService rules,
     IPhoenixWeaponPersistence progress) : IManagedEventDeclaration,
     IManagedEventParameters, IManagedEventActivationCheck, IManagedEventConfigurationConstraint
 {
-    internal const int ShortSword = 401000003;
-    internal const int Katana = 401010003;
-    internal const int RequiemBox = 10005172;
     /// <summary>The progress signal sent when a reinforcement made the upgrade reward claimable.</summary>
     public const string UpgradeRewardKind = "upgrade-reward";
 

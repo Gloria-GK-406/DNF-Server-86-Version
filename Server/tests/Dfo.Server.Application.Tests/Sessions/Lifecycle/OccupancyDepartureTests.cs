@@ -5,6 +5,7 @@ using Dfo.Server.Abstractions.Guilds;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Notifications;
 using Dfo.Server.Abstractions.Parties;
+using Dfo.Server.Abstractions.PrivateStore;
 using Dfo.Server.Abstractions.Pvp;
 using Dfo.Server.Abstractions.Relations;
 using Dfo.Server.Abstractions.Sessions.Lifecycle;
@@ -421,7 +422,8 @@ public sealed partial class OccupancyDepartureTests
             method.Name == nameof(IAccountPremiumServices.ReadAsync) ? ValueTask.FromResult(licence) : null);
         var premiums = TestRequired.Absent<IPremiumServiceDomainService>((method, _) =>
             method.Name == nameof(IPremiumServiceDomainService.For) ? premium : null);
-        return new PrivateStoreDomainService(new PrivateStoreRuleService(), null!, null!, premiums, world.Sessions, world.Locations,
+        var rules = new PrivateStoreRuleService(TestRequired.Absent<IPrivateStoreDollDefinitionSource>());
+        return new PrivateStoreDomainService(rules, null!, null!, premiums, world.Sessions, world.Locations,
             null!, null!, null!, TestRequired.Absent<IItemDomainStore>(), null!, null!, null!, world.Scope, TimeProvider.System,
             new CharacterActivityAdmission(new CharacterActivityReading(world.Sessions, world.Activities)), world.Activities);
     }

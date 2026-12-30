@@ -6,9 +6,8 @@ using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Application.Events;
 
-public sealed class SeriaDecorationRuleService(IItemPlacementDefinitionSource definitions)
+public sealed class SeriaDecorationRuleService(IItemPlacementDefinitionSource definitions, ISeriaDecorationMaterialSource materials)
 {
-    private const int MaterialId = 10000075;
     private const int MaxStage = 9;
     private const int MaterialCount = 1;
 
@@ -32,11 +31,16 @@ public sealed class SeriaDecorationRuleService(IItemPlacementDefinitionSource de
 
     internal async ValueTask<string?> CheckAvailabilityAsync(DateTimeOffset? endsAt, bool prepareState, CancellationToken ct)
     {
-        var item = await definitions.GetAsync(MaterialId, ct).ConfigureAwait(false);
-        if (item is not { WorldClass: ItemWorldClass.Interchangeable }
-            || item.Destination.Space is not (BusinessInventorySpace.Consumable or BusinessInventorySpace.Material)
-            || item.Lifetime.IsLimited)
-            return "当前 PVF 缺少可入包的周年装饰材料。";
+        if (materials.Load() is not { Count: MaxStage } stages)
+            return "当前 PVF 缺少完整的九阶段装饰材料表。";
+        foreach (var id in stages.Distinct())
+        {
+            var item = await definitions.GetAsync(id, ct).ConfigureAwait(false);
+            if (item is not { WorldClass: ItemWorldClass.Interchangeable }
+                || item.Destination.Space is not (BusinessInventorySpace.Consumable or BusinessInventorySpace.Material)
+                || item.Lifetime.IsLimited)
+                return $"当前 PVF 缺少可入包的周年装饰材料 {id}。";
+        }
         if (endsAt is { } end && end.ToUnixTimeSeconds() > int.MaxValue)
             return "活动结束时间超出材料期限可表达范围。";
         if (!prepareState) return null;
@@ -49,23 +53,27 @@ public sealed class SeriaDecorationRuleService(IItemPlacementDefinitionSource de
         return null;
     }
 
-    internal SeriaDecorationDailyGrant? PlanDailyGrant(SeriaDecorationProgress progress, long day) =>
-        progress.LastGrantDay >= day ? null : new(new(MaterialId, MaterialCount),
-            progress with { Issued = Math.Min(MaxStage, progress.Issued + 1), LastGrantDay = day });
+    internal SeriaDecorationDailyGrant? PlanDailyGrant(SeriaDecorationProgress progress, long day)
+    {
+        if (progress.LastGrantDay >= day || materials.Load() is not { Count: MaxStage } stages) return null;
+        var issued = Math.Min(MaxStage, progress.Issued + 1);
+        return new(new(stages[issued - 1], MaterialCount), progress with { Issued = issued, LastGrantDay = day });
+    }
 
     internal (SeriaDecorationStep? Step, SeriaDecorationResult? Refusal) PlanStep(SeriaDecorationProgress progress)
     {
         if (progress.Stage == MaxStage) return (null, new(SeriaDecorationOutcome.Complete, progress.Stage));
-        if (progress.Stage >= progress.Issued) return (null, new(SeriaDecorationOutcome.MissingMaterial, progress.Stage));
+        if (progress.Stage >= progress.Issued || materials.Load() is not { Count: MaxStage } stages)
+            return (null, new(SeriaDecorationOutcome.MissingMaterial, progress.Stage));
         var nextStage = progress.Stage + 1;
-        return (new(nextStage, nextStage == MaxStage), null);
+        return (new(nextStage, nextStage == MaxStage, stages[progress.Stage]), null);
     }
 
-    internal bool IsMaterial(ItemReference item, long deadline) =>
-        item is { ItemId: MaterialId, IsPile: true, Count: >= MaterialCount } && !item.Snapshot.IsMirror
+    internal bool IsMaterial(SeriaDecorationStep step, ItemReference item, long deadline) =>
+        item.ItemId == step.Material && item is { IsPile: true, Count: >= MaterialCount } && !item.Snapshot.IsMirror
         && item.Snapshot.Lifetime.Deadline == deadline && item.Snapshot.EquipmentLockId == 0;
 
-    internal MaterialCost MaterialCost(BusinessSlot slot) => new(slot, MaterialId, MaterialCount);
+    internal MaterialCost MaterialCost(SeriaDecorationStep step, BusinessSlot slot) => new(slot, step.Material, MaterialCount);
 
     internal SeriaDecorationRewardMail? PlanReward(byte? job, DateTimeOffset now) =>
         job is { } value && Rewards.TryGetValue(CharacterJobFamilies.Resolve(value), out var reward)
@@ -74,5 +82,5 @@ public sealed class SeriaDecorationRuleService(IItemPlacementDefinitionSource de
 }
 
 internal sealed record SeriaDecorationDailyGrant(ItemDeliveryGrant Item, SeriaDecorationProgress Progress);
-internal sealed record SeriaDecorationStep(int Stage, bool Completes);
+internal sealed record SeriaDecorationStep(int Stage, bool Completes, int Material);
 internal sealed record SeriaDecorationRewardMail(IReadOnlyList<ItemDeliveryGrant> Items, DateTimeOffset ExpiresAt);

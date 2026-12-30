@@ -9,6 +9,6 @@ internal sealed class PhantomAnvilTeleportDestination(IPhantomAnvilDomainService
 {
     public int NpcId => PhantomAnvilEvent.Entrance.Position.NpcId;
 
-    public ValueTask<CharacterPositionState?> DestinationAsync(int itemId, byte townId, DateTimeOffset at, CancellationToken ct) =>
-        anvil.TeleportDestinationAsync(itemId, NpcId, townId, at, ct);
+    public ValueTask<CharacterPositionState?> DestinationAsync(byte townId, DateTimeOffset at, CancellationToken ct) =>
+        anvil.TeleportDestinationAsync(NpcId, townId, at, ct);
 }

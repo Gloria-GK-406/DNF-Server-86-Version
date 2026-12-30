@@ -25,7 +25,7 @@ internal sealed class TowerInventoryDomainService(ICharacterContainerDomainServi
     public async ValueTask<TowerInventoryUpdate?> AddAsync(SelectedSessionIdentity session, int itemId, CancellationToken ct)
     {
         var placement = await placements.PlacementForAsync(itemId, ct).ConfigureAwait(false);
-        if (placement is null || !ItemContainerAdmission.For(BusinessInventorySpace.TowerQuickSlot).Matches(placement.Traits))
+        if (placement is null || !ItemContainerAdmission.For(BusinessInventorySpace.TowerQuickSlot).Matches(placement.AdmissionTraits))
             throw new InvalidDataException($"Tower drop {itemId} is not admitted to the tower quick slots.");
         var grant = await grants.GrantAsync(session.CharacterId, containers, itemId, 1, ct).ConfigureAwait(false);
         var slot = grant.Placement switch

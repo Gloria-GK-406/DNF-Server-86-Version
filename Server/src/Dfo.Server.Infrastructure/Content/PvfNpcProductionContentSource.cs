@@ -29,7 +29,12 @@ internal sealed class PvfNpcProductionContentSource(PvfArchiveProvider provider,
     internal static HashSet<int> ReservedDrawings(PvfArchiveProvider provider)
     {
         var archive = provider.Archive;
-        if (archive.FindFile("npc/npc.lst") < 0 || archive.FindFile("itemshop/itemshop.lst") < 0) return [];
+        // Some minimal archives omit these optional lists or supply an empty script.
+        // A non-empty malformed list still goes through the normal parser.
+        var npcs = archive.FindFile("npc/npc.lst");
+        var shops = archive.FindFile("itemshop/itemshop.lst");
+        if (npcs < 0 || shops < 0 || archive.GetEntry(npcs).DataSize == 0 || archive.GetEntry(shops).DataSize == 0)
+            return [];
         var menu = new PvfNpcShopDefinitionSource(provider).GetShopVariant(Roger, Menu);
         return menu?.Pages.SelectMany(page => page.ItemIds).ToHashSet() ?? [];
     }

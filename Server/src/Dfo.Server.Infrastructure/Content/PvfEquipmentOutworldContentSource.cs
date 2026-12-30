@@ -16,6 +16,7 @@ internal sealed class PvfEquipmentOutworldContentSource(PvfArchiveProvider provi
         internal static readonly PvfField<int> EquipLevelConstField = PvfField.Int32("[equip level const]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> PurifyMaterialField = PvfField.Int32List("[purify material]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> PurifyOnlyMaterialField = PvfField.Int32List("[purify only material]", optional: true);
+        internal static readonly PvfField<IReadOnlyList<int>> GoldPurifyMaterialField = PvfField.Int32List("[gold purify material]", optional: true);
         internal static readonly PvfField<IReadOnlyList<PvfToken>> InvestOptionField = PvfField.Tokens("[invest option]", optional: true);
         internal static readonly PvfField<IReadOnlyList<PvfToken>> ReinvestOptionField = PvfField.Tokens("[reinvest option]", optional: true);
         internal static readonly PvfField<IReadOnlyList<PvfToken>> OptionDataField = PvfField.Tokens("[option data]", optional: true);
@@ -62,14 +63,15 @@ internal sealed class PvfEquipmentOutworldContentSource(PvfArchiveProvider provi
 
     private static EquipmentOutworldTable? Read(PvfArchive archive)
     {
-        var sections = (PvfDocument.TryOpen(archive, "etc/amplifyitem.etc", PvfPreamble.Ignore)?.Sections ?? []);
+        var sections = PvfDocument.TryOpen(archive, "etc/amplifyitem.etc", PvfPreamble.Ignore)?.AtRoot().Sections ?? [];
         if (sections.Count == 0) return null;
         var level = PvfSections.Single(sections, Fields.EquipLevelConstField, PvfRepeats.AsUndeclared, "equipment");
         if (level?.Values is not { Count: 1 } || Int(level.Values[0]) is not int minimum
             || minimum <= 0) return null;
         var purify = ReadItemCounts(sections, Fields.PurifyMaterialField);
         var clear = ReadItemCounts(sections, Fields.PurifyOnlyMaterialField);
-        if (purify is null || clear is null) return null;
+        var gold = ReadItemCounts(sections, Fields.GoldPurifyMaterialField);
+        if (purify is null || clear is null || gold is null) return null;
         foreach (var name in new[] { Fields.PurifyOnlyCeraMaterialField })
         {
             var extra = ReadItemCounts(sections, name);
@@ -81,7 +83,9 @@ internal sealed class PvfEquipmentOutworldContentSource(PvfArchiveProvider provi
         var weights = ReadRollWeights(archive, PvfSections.Single(sections, Fields.OptionDataField, PvfRepeats.AsUndeclared, "equipment"), out var bases);
         var rarityWeights = ReadRarityWeights(archive, PvfSections.Single(sections, Fields.RarityWeightField, PvfRepeats.AsUndeclared, "equipment"));
         if (invest is null || twist is null || weights is null || rarityWeights is null
-            || purify.Count == 0 || clear.Count == 0) return null;
+            || purify.Count == 0 || clear.Count == 0
+            || gold.Keys.Any(id => purify.ContainsKey(id) || clear.ContainsKey(id) || invest.ContainsKey(id) || twist.ContainsKey(id)))
+            return null;
         var initial = new Dictionary<int, IReadOnlyDictionary<byte, ushort>>();
         for (var rarity = 2; rarity < RarityNames.Length; rarity++)
         {
@@ -96,7 +100,7 @@ internal sealed class PvfEquipmentOutworldContentSource(PvfArchiveProvider provi
             }
             initial[rarity] = values;
         }
-        return new(minimum, purify, clear, invest, twist, initial, weights);
+        return new(minimum, purify, clear, invest, twist, initial, weights) { GoldPurifyMaterials = gold };
     }
 
     private static Dictionary<int, int>? ReadItemCounts(

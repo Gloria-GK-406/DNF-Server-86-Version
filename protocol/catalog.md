@@ -1,5 +1,13 @@
 # 协议清单
 
+## 消耗品、活动券与商城材料（2026-12-30）
+
+**ClientStatic / ContentStatic / CurrentImplementation**。本轮补充[恢复与药剂](game/client-to-server/0x002C.md)、[调级与封装](game/client-to-server/0x0051.md)、[装备开孔](game/client-to-server/0x037A.md)、[宠物换名](game/client-to-server/0x0064.md)、[宠物封印](game/client-to-server/0x03DC.md)、[合成器窗口](game/client-to-server/0x019E.md)、[单开](game/client-to-server/0x00D0.md)和[批量开盒](game/client-to-server/0x0450.md)的内置分派依据。[退点支付](game/client-to-server/0x00D2.md)和[公会改名凭证](game/client-to-server/0x00B3.md)区分场景入口与实际消耗。证据均记录于各页人工区。
+
+[购买费用](game/client-to-server/0x0015.md)记录了 A21 对心意点的两处直接比较。[婚戒升级](game/client-to-server/0x03F4.md)、[黄金净化](game/client-to-server/0x00CC.md)、[售货机](game/client-to-server/0x00D7.md)和[活动道具](game/client-to-server/0x034F.md)分别记录物品引用与客户端入口的边界。服务端按实际槽位、原生表和[扩展声明](../knowledge/domains/inventory/consumable-flags.md)校验，未更改报文布局。新声明换号已有服务端自动化证据，待 A21 实机验收。
+
+[宾果开箱](game/client-to-server/0x034F.md)、[魔豆藤培养](game/client-to-server/0x04C5.md)与[背包动作](game/client-to-server/0x0204.md)分别核对菜单与物品的条件。[宝石争夺战入场](game/client-to-server/0x04F2.md)按配置数量跨堆扣票并同步所有变更槽。[不死鸟兑换](game/client-to-server/0x0425.md)和[浮潜奖励](game/client-to-server/0x04DF.md)在开放前分别检查永久武器和当期奖励。以上为 **CurrentImplementation**，未新增实机结论。
+
 ## 角色关系与邀请（#69，2026-12-27）
 
 [普通组队、交易、决斗邀请](game/client-to-server/0x000A.md)与[接受](game/client-to-server/0x000B.md)按双方黑名单检查。[玩家发信](game/client-to-server/0x005E.md)和[多附件发信](game/client-to-server/0x013B.md)按收件人单向检查。普通组队和面交被拉黑时回失败并发[系统聊天行](game/server-to-client/NOTI-0x01F7.md)，发信被拦截时回失败并弹窗。三项提示均经 A21 实机确认。[删角](game/client-to-server/0x0006.md)后在线拉黑方也刷新[黑名单](game/client-to-server/0x0078.md)，[最近伙伴](game/client-to-server/0x02A3.md)下次查询重建。[原有实测与本轮验收](../Document/tasks/issue-69/user-test.md)。

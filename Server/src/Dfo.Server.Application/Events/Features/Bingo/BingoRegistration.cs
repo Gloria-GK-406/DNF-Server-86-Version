@@ -3,6 +3,7 @@ using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Inventory;
 using Dfo.Server.Application.World;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Dfo.Server.Application.Events;
 
@@ -14,6 +15,7 @@ internal static class BingoRegistration
         services.AddSingleton<BingoNativeDomainService>();
         services.AddSingleton<IBingoNativeDomainService>(sp => sp.GetRequiredService<BingoNativeDomainService>());
         services.AddStackableUseParticipant<BingoBoxUse>();
+        services.TryAddSingleton<ActivityItemUse>();
         services.AddManagedEvent<BingoEvent>();
         services.AddManagedEventClearProgress<BingoEvent, BingoClearSubscriber>();
         services.AddSingleton<BingoRuleService>();

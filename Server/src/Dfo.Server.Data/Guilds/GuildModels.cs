@@ -95,10 +95,7 @@ public sealed record GuildPurchasedContent(
 public sealed record GuildAttributeBonus(int BuffId, int PhysicalAttack, int PhysicalDefense, int MagicalAttack, int MagicalDefense);
 public sealed record GuildExpiredContent(GuildId Guild, GuildContentKind Kind, int Value,
     IReadOnlyList<CharacterId>? Volunteers = null);
-public sealed record GuildGoldRenameOffer(uint ProductId, int GoldCost)
-{
-    public const int VoucherItemId = 490001375;
-}
+public sealed record GuildGoldRenameOffer(uint ProductId, int GoldCost, int VoucherItemId);
 
 public sealed record GuildContentCatalog(
     IReadOnlyDictionary<uint, GuildContentDefinition> Products, GuildAttributeBonus? Attributes,

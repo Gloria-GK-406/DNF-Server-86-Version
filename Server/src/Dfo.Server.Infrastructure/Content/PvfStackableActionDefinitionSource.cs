@@ -82,6 +82,11 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
         var actionName = archive.ResolveString(action.Value);
         var script = PvfDocument.Open(archive, path);
         var document = script.AtRoot();
+        var declaration = PvfStackableExtensions.Read(archive, path, document.Sections);
+        // A fixed target is validated exclusively by the expansion reader. Even invalid or
+        // conflicting declarations must not fall back to the native incremental action.
+        if (declaration?.Name == "[server expansion]" || document.Sections.Any(s => s.Name == "[server expansion]"))
+            return null;
         if (actionName == "[add fatigue]")
         {
             var operands = document.Read(Fields.ActionTypeField);
@@ -128,10 +133,10 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
         if ((actionName is "[upgrade cargo]" or "[upgrade inventory]" or "[upgrade account cargo]") && actionTokens.Count != 1) unreadable = true;
         int[] actionOperands = actionTokens.Skip(1).All(token => token.Kind == PvfTokenKind.Int32)
             ? actionTokens.Skip(1).Select(token => token.Value).ToArray() : [];
-        var declaration = PvfStackableExtensions.Read(path, document.Sections);
         var clearGrade = PvfStackableExtensions.Grade(declaration);
-        if (actionName == "[quest clear]" && actionTokens.Count != 1
-            || declaration is not null && !PvfStackableExtensions.MatchesAction(actionName, declaration))
+        if ((actionName is "[quest clear]" or "[equipment purify]") && actionTokens.Count != 1
+            || declaration is not null && (!PvfStackableExtensions.MatchesAction(actionName, declaration)
+                || PvfStackableExtensions.HasOtherUse(document.Sections, "[action type]")))
             unreadable = true;
         var pvpExperience = 0;
         if (actionName == "[add mileage]")

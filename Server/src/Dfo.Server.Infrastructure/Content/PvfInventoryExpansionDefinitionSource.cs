@@ -10,7 +10,8 @@ internal sealed class PvfInventoryExpansionDefinitionSource(PvfArchiveProvider p
     private static readonly PvfField<IReadOnlyList<int>> UpgradeInfo = PvfField.Int32List("[upgrade info]");
     private readonly Lock gate = new();
     private AccountCargoDefinition? account;
-    private Dictionary<int, InventoryExpansionGrant>? items;
+    private IReadOnlyDictionary<int, string>? paths;
+    private readonly Dictionary<int, PvfStackableShopServices.Binding> items = [];
     public string Name => "inventory-expansion";
 
     public ValueTask<int> WarmAsync(CancellationToken cancellationToken)
@@ -19,7 +20,7 @@ internal sealed class PvfInventoryExpansionDefinitionSource(PvfArchiveProvider p
         lock (gate)
         {
             Load();
-            return ValueTask.FromResult(items!.Count);
+            return ValueTask.FromResult(paths!.Count);
         }
     }
 
@@ -31,7 +32,7 @@ internal sealed class PvfInventoryExpansionDefinitionSource(PvfArchiveProvider p
     public ValueTask<InventoryExpansionGrant?> ItemAsync(int itemId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        lock (gate) { Load(); return ValueTask.FromResult(items!.GetValueOrDefault(itemId)); }
+        lock (gate) { Load(); return ValueTask.FromResult(Item(itemId).Expansion); }
     }
     public ValueTask<InventoryExpansionGrant?> ProductAsync(int productId, int itemId, CancellationToken ct)
     {
@@ -40,7 +41,10 @@ internal sealed class PvfInventoryExpansionDefinitionSource(PvfArchiveProvider p
         {
             Load();
             var tier = account!.Tiers.SingleOrDefault(t => t.ProductId > 0 && t.ProductId == productId);
-            return ValueTask.FromResult(tier is null ? items!.GetValueOrDefault(itemId)
+            var item = Item(itemId);
+            if (tier is null) return ValueTask.FromResult(item.DirectPurchase);
+            // A product cannot be both an account tier and a second, item-defined service.
+            return ValueTask.FromResult(item.IsService ? null
                 : new InventoryExpansionGrant(InventoryExpansionKind.AccountCargo, tier.Capacity, productId));
         }
     }
@@ -62,23 +66,16 @@ internal sealed class PvfInventoryExpansionDefinitionSource(PvfArchiveProvider p
                 throw new InvalidDataException("Unsupported account cargo tier.");
             tiers.Add(tier);
         }
-        // Explicit A21 content identities. Do not infer effects from localized display text.
-        var paths = new Dictionary<string, InventoryExpansionGrant>(StringComparer.OrdinalIgnoreCase);
-        for (var stage = 1; stage <= 12; stage++)
-            paths.Add("cash/safe_upgradekit" + (stage == 1 ? "" : stage.ToString(System.Globalization.CultureInfo.InvariantCulture)) + ".stk",
-                new(InventoryExpansionKind.PersonalCargo, 8 + stage * 16));
-        // Silver and gold kits raise the cargo straight to the stage-2 and stage-4 capacities (70 IsSpecialItem
-        // declares 110 -> (1,40) and 68 -> (1,72); the A21 descriptions name the same 40 and 72).
-        paths.Add("cash/safe_upgradekitsilver.stk", new(InventoryExpansionKind.PersonalCargo, 40));
-        paths.Add("cash/safe_upgradekitgold.stk", new(InventoryExpansionKind.PersonalCargo, 72));
-        for (var stage = 1; stage <= 2; stage++)
-            paths.Add($"cash/inven_upgradekit{stage}.stk", new(InventoryExpansionKind.Main, stage * 8));
-        paths.Add("cash/chn_20140617_new_sales_item/chn_inventory_3rd_expansion_2683675.stk", new(InventoryExpansionKind.Main, 24));
-        for (var stage = 1; stage <= 15; stage++)
-            paths.Add($"cash/chn_20140819_avatar_inven/avatar_inven_{2683900 + stage}.stk", new(InventoryExpansionKind.Avatar, stage * 7));
-        items = PvfListFile.Read(archive, "stackable/stackable.lst")
-            .Where(e => paths.ContainsKey(e.RelativePath.Replace('\\', '/')))
-            .ToDictionary(e => e.Id, e => paths[e.RelativePath.Replace('\\', '/')]);
+        paths = PvfListFile.Paths(archive, "stackable/stackable.lst", prefix: "stackable/");
         account = new(level, tiers);
+    }
+
+    private PvfStackableShopServices.Binding Item(int itemId)
+    {
+        if (!paths!.TryGetValue(itemId, out var path)) return default;
+        if (items.TryGetValue(itemId, out var cached)) return cached;
+        var archive = provider.Archive;
+        var root = PvfDocument.Open(archive, path).AtRoot().Sections;
+        return items[itemId] = PvfStackableShopServices.Decode(archive, itemId, root, PvfStackableExtensions.Read(archive, path, root));
     }
 }

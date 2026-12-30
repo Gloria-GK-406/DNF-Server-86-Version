@@ -25,6 +25,17 @@ code_roots:
   - Server/src/Dfo.Server.Abstractions/Inventory/LegacyInventoryStorageCoordinates.cs
   - Server/src/Dfo.Server.Abstractions/Inventory/IBusinessInventorySlotDomainService.cs
   - Server/src/Dfo.Server.Abstractions/Inventory/ICargoTransferDomainService.cs
+  - Server/src/Dfo.Server.Abstractions/Content/A21CeraShopServices.cs
+  - Server/src/Dfo.Server.Abstractions/Content/ItemPlacementContent.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfEntryLifecycleContentSource.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfItemPlacementDefinitionSource.cs
+  - Server/src/Dfo.Server.Application/Inventory/ItemPlacementRuleService.cs
+  - Server/src/Dfo.Server.Application/Inventory/ItemSlotRuleService.cs
+  - Server/src/Dfo.Server.Application/Inventory/ItemGrantDomainService.cs
+  - Server/src/Dfo.Server.Application/World/IllusionTower/TowerInventoryDomainService.cs
+  - Server/src/Dfo.Server.Application/Inventory/InventoryExpansionRuleService.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfInventoryExpansionDefinitionSource.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfStackableShopServices.cs
   - Server/src/Dfo.Server.Application/Inventory/AccountMaterialRuleService.cs
   - Server/src/Dfo.Server.Application/Inventory/BusinessInventorySlotDomainService.cs
   - Server/src/Dfo.Server.Application/Inventory/CargoTransferDomainService.cs
@@ -47,7 +58,7 @@ evidence:
   - eacd6d279731:Document/宠物装备入包分区错误-20260922.md
   - eacd6d279731:Document/cargo-stack-repair-20261113/repair_split_piles.py
   - eacd6d279731:Docs/InventoryCoordinateDissonances.md
-updated: 2026-12-26
+updated: 2026-12-30
 ---
 
 # 仓库、容器分区与自动整理
@@ -100,6 +111,16 @@ updated: 2026-12-26
 
 > 历史错放 `Main` 的宠物装备（如 2026-09-22 实测拾取/翻牌落入 `Main`）**不自动归位**；旧 `Equipment/24` 仅在入场事务中按模板与 kind 安全归位并先检查全量碰撞。
 
+#### 死亡塔临时栏的准入
+
+**ClientStatic / Confirmed**。A21 在技能材料查找前按条件将普通无色小晶块 `3037` 换成塔无色 `6515`，因此仅保留该材料的固定映射。快捷栏选择器看塔标志和槽号。已核实的路径中未找到塔药连续编号门槛，详见 [CMD 0x0012](../../../protocol/game/client-to-server/0x0012.md#2026-12-30-塔无色与塔药)。
+
+**PVF / Confirmed**。对 `content:0.4.4` 的 `stackable.lst` 逐条读取，共 43,037 份脚本。17 件声明 `[stackable type] [waste instant item] 1` 的物品中，10 件塔药（`6516..6525`）含恢复或附加效果，另 7 件地产大亨道具（`10148309..10148314`、`490001782`）另有 `[action type] [real estate item]` 等声明。不能仅凭瞬时类型给这 17 件物品分配塔栏。
+
+**CurrentImplementation / Confirmed**。塔药从原生字段识别，无须附加服务端标志。物品须有唯一的上述瞬时类型，在 `[hp recovery]`、`[mp recovery]`、`[appendage group]` 中只声明一项。前两种取 `%`、正整数恢复量、非负整数延迟、`myself`，后一种取一个整数。与装备索引、动作、地产点数、动作包、礼包、消费声明、专属地下城、召唤、属性变化或服务端效果冲突时不授予塔药资格。
+
+`ItemPlacement.AdmissionTraits` 只在容器准入时追加 `Tower`。塔内拾取、移位和重放使用六格内存容器，仓库和直接持久发放拒绝临时栏物品。`ItemPlacement.Traits` 和物品快照仍是普通消耗品类型，两套存储继续严格校验快照。原六格功能已有[实机记录](../../../protocol/patterns/tower-quickslots.md)，换号只做了自动化验证。
+
 ### 2. 四类容器扩容模型（禁止统一公式）
 
 | 容器 | 归属 | 阶段与容量 | 协议参数 (`list_param16` / `selection_key`) | 升级规则要点 |
@@ -109,8 +130,23 @@ updated: 2026-12-26
 | **装扮栏** | 角色 | `105` 起，15 档×7 格，最大 `210` | **新增格数**（`0, 7, …, 105`） | A21 客户端将参数 `+ 105` 得容量、`/ 7` 得阶段（上限 15）。仅支持商城逐档扩展。 |
 | **随身背包** | 角色 | 各分页 `32 → 40 → 48 → 56` | **新增格数**（`0, 8, 16, 24`） | A21 客户端右移 3 位得阶段（`32 + 8 × 阶段`）。快捷栏不扩展；支持商城三阶段商品（`101098` / `102046` / `102531`）及 `0x01AF` 升级票。 |
 
-- **使用扩容道具**。先解析固定目标（如 50 指向个人金库 24 格），再按可读、无操作数、覆盖 1–86 级且无绝对到期日的 PVF 动作认逐档券。`[upgrade cargo]` 加 16 格，`[upgrade inventory]` 加 8 格，`[upgrade account cargo]` 通过 [动作 145](../../../protocol/game/client-to-server/0x0204.md#账号金库升级工具动作-145) 推进已开通账号金库下一档。入口和类别必须相符，满级、同档、降档、实例过期或锁定不扣券。490001778 的说明与当前档位不符，保留拒绝。商城购买仍使用独立商品规则。
+- **逐档券**按原生动作解析。可读、无操作数、覆盖 1–86 级且无绝对到期日的 `[upgrade cargo]` 加 16 格，`[upgrade inventory]` 加 8 格，`[upgrade account cargo]` 通过 [动作 145](../../../protocol/game/client-to-server/0x0204.md#账号金库升级工具动作-145) 推进已开通账号金库下一档。满级、同档、降档、实例过期、锁定或入口不符时不扣券。
+- **固定目标**先检查[商城客户端模板](../shop/README.md#a21-service-templates)。30 个在售固定扩容模板按 A21 档位表解释，保留背包判定中已有的固定目标。类型、原生动作或服务端扩展相冲突时拒绝，不能回退成逐档券。客户端在商城识别模板，不足以证明右键会发升级请求，详见 [50 的入口分析](../../../protocol/game/client-to-server/0x0198.md#a21-个人金库升级入口41)。
 - **容量真源与超容保护**：容器开放范围在事务内实时读取持久化参数（不缓存登录时 `ContainerShape`）。历史已落在未开放格的物品保留可读/可取出，不删除也不赠送扩容，但禁止向未开放格新增或整理覆盖。
+
+#### 背包固定目标券的 PVF 声明
+
+**CurrentImplementation / Confirmed**。将 `[server expansion]` 和两个整数放在 `.stk` 顶层末尾，避开 `[booster info]` 等嵌套块。实例等级、持有状态和原生客户端入口仍须满足对应协议。见[消耗品扩展约定](consumable-flags.md)。
+
+| 声明 | 目标参数 | 可用入口 |
+|---|---|---|
+| `[server expansion] 1 40` | 个人金库开放至 40 格，可填 24 至 200、步长 16 | [0198](../../../protocol/game/client-to-server/0x0198.md)，须比当前档高 |
+| `[server expansion] 2 16` | 主背包累计新增 16 格，可填 8、16、24 | [01AF](../../../protocol/game/client-to-server/0x01AF.md)，须为下一档 |
+| `[server expansion] 0 0` | 禁止扩容。即使附带原生升级动作也不推进 | 不生成固定目标，不走逐档动作 |
+
+正向声明要求唯一的 `[stackable type] [etc] 0`。新券需要客户端右键入口时，个人金库可配一条无参 `[upgrade cargo]`，背包可配一条无参 `[upgrade inventory]`。如声明 `[action usable place]`，应同时列出 `[village]` 和 `[seria room]`。扩容时只结算固定目标一次。错误动作、额外操作数、重复声明、附带消耗或其他增益都会拒绝，不能退回按档增长。无动作的旧券仍可作为礼包组件投放，单独加服务端标记不会创建客户端右键入口。背包固定目标不产生商城直购扩容资格。账号金库走 `accountcargo.etc`，装扮栏仅有固定商城入口。
+
+**ContentStatic / High**。0.4.4 中银质工具 110、黄金工具 68 的说明分别给出 40、72 格，与 [70 参照记录](../../../Document/tasks/package-opening-328/README.md) 一致。旧脚本兼容声明分别为 `1 40`、`1 72`。未投售且无有效目标档位的 10000659–10000668 及说明仍沿用 16 格目标、152 格上限的 490001778 使用 `0 0`。这些默认值要求原始脚本路径与内容指纹同时吻合。单独换模板号仍继承旧声明。原路径改脚本后须声明新的目标、停用规则或显式写 `[server no defaults]` 选择原生行为。换路径时一并迁移声明。未完成新扩展的 A21 实机验收。
 
 ### 3. 账号共享材料容器（`SharedMaterial = 240`）
 

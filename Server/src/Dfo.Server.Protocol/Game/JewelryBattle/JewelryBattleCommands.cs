@@ -39,7 +39,7 @@ internal sealed class JewelryBattleCommands(ISelectedSessionDomainService sessio
             : new JewelryBattleAdmission(JewelryBattleStartStatus.Unavailable);
 
         var frames = new List<IGameServerMessage> { new JewelryBattleStartResponse(result.Status) };
-        if (result.Debit is { } debit) frames.Add(TicketUpdate(debit, now));
+        foreach (var debit in result.Debits ?? []) frames.Add(TicketUpdate(debit, now));
         if (result.View is { } view) frames.Add(new JewelryBattleProgressMessage(view));
         await outbox.RegisterSessionExplicitAsync(session, new(frames, []), ct).ConfigureAwait(false);
         return result.Status == JewelryBattleStartStatus.Started;

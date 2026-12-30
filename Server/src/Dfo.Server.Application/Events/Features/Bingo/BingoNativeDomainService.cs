@@ -15,9 +15,12 @@ namespace Dfo.Server.Application.Events;
 internal sealed class BingoNativeDomainService(BingoNativeRuleService rules,
     IBingoNativePersistence persistence, IEventPersistence events, IEventPeriodRuleService periods,
     IDailyResetRuleService days, ICharacterBusinessInventoryDomainService inventory, IOpeningInventoryDomainService opening,
-    IItemDeliveryDomainService delivery, ITownAreaDomainService town, ICharacterActivityAdmission admission, TimeProvider clock)
+    ActivityItemUse use, IItemDeliveryDomainService delivery, ITownAreaDomainService town,
+    ICharacterActivityAdmission admission, TimeProvider clock)
     : IBingoNativeDomainService
 {
+    public bool IsBox(int itemId) => rules.IsBox(itemId);
+
     public async ValueTask<BingoNativeView?> ViewAsync(SelectedSessionIdentity player, DateTimeOffset at, CancellationToken ct)
     {
         if (await ActiveAsync(at, ct).ConfigureAwait(false) is not { } configuration) return null;
@@ -43,7 +46,7 @@ internal sealed class BingoNativeDomainService(BingoNativeRuleService rules,
             var item = (await inventory.FindCarriedItemsAsync(player.CharacterId, itemId, ct).ConfigureAwait(false))
                 ?.FirstOrDefault(item => IsUsableBox(item, at));
             return item?.BusinessSlot is { } slot
-                ? await OpenAsync(player, config, round, slot, item, at, footprint, ct).ConfigureAwait(false)
+                ? (await OpenAsync(player, config, round, slot, item, at, footprint, ct).ConfigureAwait(false)).Result
                 : new(BingoNativeStatus.NoBox);
         }
 
@@ -83,9 +86,9 @@ internal sealed class BingoNativeDomainService(BingoNativeRuleService rules,
             || await rules.ReadRoundAsync(ct).ConfigureAwait(false) is not { } round)
             return new(ItemUsability.PlaceNotAllowed, item.ItemId, item.Count);
 
-        var opened = await OpenAsync(player, config, round, slot, item, at, footprint, ct).ConfigureAwait(false);
-        if (opened.Status != BingoNativeStatus.Ok)
-            return new(ItemUsability.PlaceNotAllowed, item.ItemId, item.Count);
+        var (opened, status) = await OpenAsync(player, config, round, slot, item, at, footprint, ct).ConfigureAwait(false);
+        if (status != ItemUsability.Allowed)
+            return new(status, item.ItemId, item.Count);
         return new(ItemUsability.Allowed, item.ItemId, item.Count - 1) { Outcome = new BingoBoxOpened(opened) };
     }
 
@@ -99,30 +102,35 @@ internal sealed class BingoNativeDomainService(BingoNativeRuleService rules,
             await persistence.SaveAsync(account, config.SeasonId, rules.WeekOf(day), progressed, ct).ConfigureAwait(false);
     }
 
-    private async ValueTask<BingoNativeResult> OpenAsync(SelectedSessionIdentity player, EventConfiguration config,
+    private async ValueTask<(BingoNativeResult Result, ItemUsability Status)> OpenAsync(
+        SelectedSessionIdentity player, EventConfiguration config,
         BingoNativeRoundRules round, BusinessSlot slot, ItemReference item, DateTimeOffset at,
         IEffectFootprintRecorder footprint, CancellationToken ct)
     {
+        var plan = await use.PlanAsync(player, slot, item, at, ct).ConfigureAwait(false);
+        if (plan.Status != ItemUsability.Allowed)
+            return (new(BingoNativeStatus.Unavailable), plan.Status);
         // The item and account board are settled in the caller's one write work unit.
         var day = days.PeriodDay(at);
         var before = await LoadAsync(player.AccountId, config.SeasonId, day, ct).ConfigureAwait(false);
         // The native board freezes at eight lines. Late clicks must not spend boxes or reset the
         // client's completion animation with a new snapshot.
         if (round.OpenBox(before, item.ItemId, Random.Shared.Next) is not { } opened)
-            return new(BingoNativeStatus.AlreadyDone);
-        var debit = await opening.ApplyAsync(player, [new ConsumeFromContainerEffect(slot, item.ItemId, 1)], at, footprint, ct)
+            return (new(BingoNativeStatus.AlreadyDone), ItemUsability.PlaceNotAllowed);
+        var debit = await opening.ApplyAsync(player, plan.Effects, at, footprint, ct)
             .ConfigureAwait(false);
         await persistence.SaveAsync(player.AccountId, config.SeasonId, rules.WeekOf(day), opened.Progress, ct)
             .ConfigureAwait(false);
         var view = await BuildViewAsync(player.CharacterId, opened.Progress, at, ct).ConfigureAwait(false);
-        return new(BingoNativeStatus.Ok, view, opened.Drawn, debit.Inventory, rules.CompletionStart(before, view));
+        return (new(BingoNativeStatus.Ok, view, opened.Drawn, debit.Inventory, rules.CompletionStart(before, view)),
+            ItemUsability.Allowed);
     }
 
     private async ValueTask<BingoNativeView> BuildViewAsync(CharacterId character, BingoNativeProgress state,
         DateTimeOffset at, CancellationToken ct)
     {
         var itemIds = rules.BoxItemIds;
-        var counts = new ushort[itemIds.Count];
+        var counts = new ushort[itemIds.Length];
         for (var band = 0; band < counts.Length; band++)
         {
             var items = await inventory.FindCarriedItemsAsync(character, itemIds[band], ct)
@@ -143,7 +151,7 @@ internal sealed class BingoNativeDomainService(BingoNativeRuleService rules,
         && admission.Conflict(ActivityAdmission.TownItemAction, player) is null;
 
     private static bool IsUsableBox(ItemReference item, DateTimeOffset at) =>
-        item.IsPile && item.Count > 0 && !item.Snapshot.Lifetime.IsExpired(at) &&
+        item.IsPile && item.Count > 0 && item.Snapshot.EquipmentLockId == 0 && !item.Snapshot.Lifetime.IsExpired(at) &&
         item.BusinessSlot is { } slot && slot.Space.IsCarriedItemSpace();
 
     private async ValueTask<EventConfiguration?> ActiveAsync(DateTimeOffset at, CancellationToken ct)

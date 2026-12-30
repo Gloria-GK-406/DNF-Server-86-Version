@@ -454,6 +454,28 @@ public sealed class PackageOpeningTests
         Assert.Equal(2, Assert.Single(result.Receipt!.Updates).Core.Attribute);
     }
 
+    [Theory]
+    [InlineData(OpeningPackageActivity.PhoenixWeapon)]
+    [InlineData(OpeningPackageActivity.GrowthEquipment)]
+    public async Task An_unavailable_activity_selection_keeps_the_box_and_does_not_issue_an_ordinary_reward(
+        OpeningPackageActivity activity)
+    {
+        using var opening = new OpeningFixture();
+        opening.Content.Definitions[1001] = OpeningContent.Selection(1001, 1, [new(3000, 1)]) with { RequiredActivity = activity };
+        await opening.Host.Seed(80, 1001, 1);
+        var error = await Assert.ThrowsAsync<OpeningRejectedException>(() => opening.Package(3000));
+        Assert.Equal(OpeningRejection.UnsupportedContent, error.Reason);
+        Assert.Equal(1, opening.Host.Count(1001));
+        Assert.Equal(0, opening.Host.Count(3000));
+
+        opening.Content.Definitions[1002] = OpeningContent.Selection(1002, 1, [new(39032, 1)]) with { RequiredActivity = activity };
+        await opening.Host.Seed(80, 1002, 1);
+        error = await Assert.ThrowsAsync<OpeningRejectedException>(() => opening.Avatar(2));
+        Assert.Equal(OpeningRejection.UnsupportedContent, error.Reason);
+        Assert.Equal(1, opening.Host.Count(1002));
+        Assert.Equal(0, opening.Host.Count(39032));
+    }
+
     [Fact]
     public async Task Invalid_selection_and_ability_leave_the_package_and_inventory_untouched()
     {

@@ -128,7 +128,7 @@ public sealed class ReviveCoinTests
     public async Task Consumable_write_failure_preserves_both_the_item_and_wallet()
     {
         using var f = new CeraShopFixture(configure: s => s.AddSingleton<IItemUseRuleDefinitionSource>(
-            new FakeItemUseRules((42, ItemUseRules.Potion(cooldownMilliseconds: 0)))));
+            new FakeItemUseRules((42, ItemUseRules.Potion(cooldownMilliseconds: 0) with { GrantsReviveCoin = true }))));
         await f.Host.Seed(69, 42, 2);
         f.Host.Sql("CREATE TRIGGER reject_coin BEFORE INSERT ON item_slots WHEN NEW.slot_index=1 AND NEW.list_type=0 BEGIN SELECT RAISE(ABORT,'coin failed'); END");
         await Assert.ThrowsAsync<SqliteException>(() => f.Host.Services.GetRequiredService<ICommandBus>().SendAsync(
@@ -137,17 +137,19 @@ public sealed class ReviveCoinTests
         Assert.Equal(0, (await Balance(f)));
     }
 
-    [Fact]
-    public async Task Coin_consumable_spends_one_item_and_adds_one_wallet_coin()
+    [Theory]
+    [InlineData(42)]
+    [InlineData(910042)]
+    public async Task Coin_consumable_spends_one_item_and_adds_one_wallet_coin(int sourceItemId)
     {
         using var f = new CeraShopFixture(configure: s => s.AddSingleton<IItemUseRuleDefinitionSource>(
-            new FakeItemUseRules((42, ItemUseRules.Potion(cooldownMilliseconds: 0)))));
-        await f.Host.Seed(69, 42, 2);
+            new FakeItemUseRules((sourceItemId, ItemUseRules.Potion(cooldownMilliseconds: 0) with { GrantsReviveCoin = true }))));
+        await f.Host.Seed(69, sourceItemId, 2);
         var before = (await Balance(f));
         var result = await f.Host.Services.GetRequiredService<ICommandBus>().SendAsync(
-            WholeUse.Command(f.Host.Services, f.Host.Session, new(BusinessInventorySpace.Consumable, 4), 42));
+            WholeUse.Command(f.Host.Services, f.Host.Session, new(BusinessInventorySpace.Consumable, 4), sourceItemId));
         Assert.Equal(ItemUseStatus.Used, result.Status);
-        Assert.Equal(1, f.Host.Count(42));
+        Assert.Equal(1, f.Host.Count(sourceItemId));
         Assert.Equal(before + 1, (await Balance(f)));
     }
 }

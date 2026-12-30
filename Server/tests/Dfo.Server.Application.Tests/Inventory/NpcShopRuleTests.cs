@@ -118,6 +118,7 @@ public sealed class NpcShopRuleTests
 
 internal sealed class NpcShopTestContent : INpcShopDefinitionSource, IItemPlacementDefinitionSource
 {
+    public HashSet<int> TowerPotions { get; } = [6518, 6519, 6520, 6521, 6523, 6524];
     public Dictionary<int, NpcShopDefinition> Shops { get; } = [];
     public Dictionary<(int Npc, int Shop), NpcShopDefinition> Variants { get; } = [];
     public Dictionary<int, NpcShopItemDefinition> Items { get; } = new()
@@ -155,6 +156,10 @@ internal sealed class NpcShopTestContent : INpcShopDefinitionSource, IItemPlacem
             100310669 => new(1, 1, new(BusinessInventorySpace.CarriedEquipment, 0, 47))
                 { WorldClass = ItemWorldClass.Equipment },
             4000 => new(2, 1, new(BusinessInventorySpace.Consumable, 0, 1)),
+            // Synthetic tower fixtures model the native declarations, independent of the archive.
+            6515 => new(3, 10, new(BusinessInventorySpace.Material, 0, 1)),
+            _ when TowerPotions.Contains(itemId) =>
+                new(2, 10, new(BusinessInventorySpace.Consumable, 0, 1)) { IsTowerPotion = true },
             _ => new(2, 10, new(BusinessInventorySpace.Consumable, 0, 1)),
         });
 

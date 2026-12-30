@@ -95,7 +95,7 @@ public sealed class LuckyBalloonTests
         var tail = Body(server.SelectedFrames, 0, 0x006C)[^51..];
         Assert.Equal(1, tail[0]);
         Assert.Equal(EventId, BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(1)));
-        Assert.Equal(new uint[] { 490002058, 490002059, 490002060, 490002061, 3, 1, 1, 0, 0, 0, 0, 0 },
+        Assert.Equal(new uint[] { 72449, 72441, 72436, 72486, 3, 1, 1, 0, 0, 0, 0, 0 },
             Enumerable.Range(0, 12).Select(i => BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(3 + 4 * i))));
         var board = Board(server.SelectedFrames);
         Assert.Equal(0, board.Popped);
@@ -255,6 +255,9 @@ internal sealed partial class ManagedEventBaselineHost
     internal static void RegisterBalloonFixtures(IServiceCollection services)
     {
         RegisterIsolatedSelection(services);
+        services.AddSingleton(TestRequired.Absent<ILuckyBalloonItemContentSource>((method, _) =>
+            method.Name == nameof(ILuckyBalloonItemContentSource.Load)
+                ? new LuckyBalloonItems(72440, [72449, 72441, 72436, 72486]) : null));
         services.AddSingleton(TestRequired.Absent<ITownDefinitionSource>((method, _) =>
             method.Name == nameof(ITownDefinitionSource.GetAsync)
                 ? ValueTask.FromResult<TownDefinition?>(null) : throw new NotSupportedException(method.Name)));
@@ -291,7 +294,7 @@ internal sealed partial class ManagedEventBaselineHost
             { AllowsActivityMonsterDrops = true };
         var balloons = Get<ILuckyBalloonDomainService>();
         var box = await balloons.DrawBoxAsync(context, default);
-        Assert.Equal(490002057, box?.ItemId);
+        Assert.Equal(72440, box?.ItemId);
         Assert.Null(await balloons.DrawBoxAsync(context with { MonsterRank = 0 }, default));
         Assert.Null(await balloons.DrawBoxAsync(context with { AllowsActivityMonsterDrops = false }, default));
         Assert.Null(await balloons.DrawBoxAsync(context with { DungeonId = 999 }, default));

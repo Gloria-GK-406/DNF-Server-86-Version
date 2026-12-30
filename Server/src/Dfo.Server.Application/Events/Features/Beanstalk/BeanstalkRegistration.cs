@@ -11,6 +11,7 @@ internal static class BeanstalkRegistration
 {
     internal static IServiceCollection AddBeanstalk(this IServiceCollection services, IConfiguration configuration)
     {
+        services.TryAddSingleton<ActivityItemUse>();
         services.AddManagedEvent<BeanstalkEvent>();
         services.AddManagedEventClearProgress<BeanstalkEvent, BeanstalkClearSubscriber>();
         services.TryAddSingleton(new BeanstalkRewardPolicy(
@@ -19,6 +20,7 @@ internal static class BeanstalkRegistration
             Math.Clamp(configuration.GetValue("Beanstalk:KronosEggs", 2), 1, 100)));
         services.TryAddSingleton<BeanstalkRuleService>();
         services.TryAddSingleton<BeanstalkDomainService>();
+        services.TryAddSingleton<IActivityCompoundDomainService, ActivityCompoundDomainService>();
         services.TryAddSingleton<IBeanstalkDomainService>(
             sp => sp.GetRequiredService<BeanstalkDomainService>());
         services.AddNpcShopParticipant<IBeanstalkDomainService>([BeanstalkRuleService.NpcId], [],

@@ -14,7 +14,7 @@ internal interface INpcTeleportDestination
 {
     int NpcId { get; }
 
-    ValueTask<CharacterPositionState?> DestinationAsync(int itemId, byte townId, DateTimeOffset at, CancellationToken ct);
+    ValueTask<CharacterPositionState?> DestinationAsync(byte townId, DateTimeOffset at, CancellationToken ct);
 }
 
 /// <summary>The NPC-keyed table of <see cref="INpcTeleportDestination"/>; each NPC has at most one owner.</summary>
@@ -33,10 +33,10 @@ internal sealed class NpcTeleportDestinations
     }
 
     /// <summary>The landing for a potion naming <paramref name="npcId"/>; null when nobody owns that NPC or its owner refuses.</summary>
-    public ValueTask<CharacterPositionState?> DestinationAsync(int npcId, int itemId, byte townId, DateTimeOffset at,
+    public ValueTask<CharacterPositionState?> DestinationAsync(int npcId, byte townId, DateTimeOffset at,
         CancellationToken ct) =>
         owners.TryGetValue(npcId, out var owner)
-            ? owner.DestinationAsync(itemId, townId, at, ct)
+            ? owner.DestinationAsync(townId, at, ct)
             : ValueTask.FromResult<CharacterPositionState?>(null);
 }
 

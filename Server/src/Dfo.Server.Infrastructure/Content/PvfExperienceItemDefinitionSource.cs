@@ -62,13 +62,13 @@ internal sealed class PvfExperienceItemDefinitionSource(
             if (cache.TryGetValue(itemId, out var cached)) return ValueTask.FromResult(cached);
             var archive = provider.Archive;
             PathsIndex(archive);
-            var found = paths.TryGetValue(itemId, out var path) ? Read(archive, path, itemId) : null;
+            var found = paths.TryGetValue(itemId, out var path) ? Read(archive, path) : null;
             cache[itemId] = found;
             return ValueTask.FromResult(found);
         }
     }
 
-    private static ExperienceItemDefinition? Read(PvfArchive archive, string path, int itemId)
+    private static ExperienceItemDefinition? Read(PvfArchive archive, string path)
     {
         var document = PvfDocument.Open(archive, path).AtRoot();
         if (!document.TryRead(Fields.IncreaseStatusType, out var increase)
@@ -77,7 +77,8 @@ internal sealed class PvfExperienceItemDefinitionSource(
 
         var name = archive.ResolveString(increase[0].Value);
         // Other items (including rice cake) share this tag without a confirmed conversion rule.
-        var rapidGrowth = itemId is >= 10093359 and <= 10093364
+        var declaration = PvfStackableExtensions.Read(archive, path, document.Sections);
+        var rapidGrowth = PvfStackableExtensions.Enabled(declaration, "[server level experience percent]")
             && name.Equals("[expUpByPercent]", StringComparison.OrdinalIgnoreCase);
         var kind = name.Equals("[expUp]", StringComparison.OrdinalIgnoreCase)
             ? ExperienceItemGrantKind.Fixed
@@ -86,10 +87,10 @@ internal sealed class PvfExperienceItemDefinitionSource(
                 : (ExperienceItemGrantKind?)null;
         if (kind is null) return null;
 
-        var readable = increase.Count == 2
+        var readable = (declaration is null || rapidGrowth) && increase.Count == 2
             && increase[1].Kind == PvfTokenKind.Int32
             && increase[1].Value > 0
-            && (!rapidGrowth || increase[1].Value == 1);
+            && (!rapidGrowth || increase[1].Value <= 100);
         var value = readable ? checked((uint)increase[1].Value) : 0;
 
         try

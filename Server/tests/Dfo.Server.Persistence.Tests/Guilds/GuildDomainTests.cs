@@ -1246,15 +1246,16 @@ public sealed class GuildDomainTests : IDisposable
     public async Task Red_packet_quotes_and_purchases_apply_product_rules_before_recording_spending()
     {
         var guild = (await Write(() => guilds.CreateAsync(new(11), "Iris", "", default))).Guild!.Value;
-        var product = new GuildRedPacketProduct(490003263, 75, 100, 5);
+        var product = new GuildRedPacketProduct(9301, 75, 100, 5);
         GuildRedPacketRules? config = new(new Dictionary<int, GuildRedPacketProduct> { [product.ItemId] = product }, 2, 200, 1);
         var purchases = new GuildRedPacketPurchasePolicy(new(TestRequired.Absent<IGuildRedPacketRuleSource>((_, _) => config)),
             new SqliteGuildRedPacketStore(new(path, scope)), store, clock);
-        var item = new CeraShopItemDefinition(product.ItemId, "", CeraShopItemKind.Stackable, 0, false, null, [], [], null, null, []);
+        var item = new CeraShopItemDefinition(product.ItemId, "", CeraShopItemKind.Stackable, 0, false, null, [], [], null, null, [])
+            { IsGuildRedPacket = true };
         var grant = new CeraShopGrant(item, new(1, 99, new(BusinessInventorySpace.Consumable, 0, 1)), 1, 0, 0);
         var charge = new CeraShopCharge(75, 0, 100, CeraShopPaymentMode.Ordinary);
         var quote = new CeraShopQuote([75, 80], [charge, charge with { ProductId = 80 }],
-            [grant, grant with { ExpireDate = 123 }, grant with { Item = item with { ItemId = 99 } }]);
+            [grant, grant with { ExpireDate = 123 }, grant with { Item = item with { ItemId = 490003263, IsGuildRedPacket = false } }]);
         var prepared = purchases.Prepare(quote, clock.Now);
         Assert.Equal(CeraShopPaymentMode.CeraOnly, prepared.Charges[0].Mode);
         Assert.Equal(quote.Charges[1], prepared.Charges[1]);
@@ -1262,6 +1263,7 @@ public sealed class GuildDomainTests : IDisposable
         Assert.Equal(quote.Grants[1..], prepared.Grants[1..].ToArray());
 
         Task<string?> Buy(CeraShopQuote cart) => Write(() => purchases.RecordPurchaseAsync(new(11), cart, clock.Now, default));
+        Assert.Equal("公会红包与商城商品配置不一致。", await Buy(quote with { Charges = [quote.Charges[1]] }));
         Assert.Equal("红包售价与活动配置不一致。", await Buy(quote with { Charges = [charge with { Cera = 99 }] }));
         Assert.Equal("红包售价与活动配置不一致。", await Buy(quote with { Charges = [charge with { Gold = 1 }] }));
         Assert.Equal("公会成员达到 2 人后才能购买红包。", await Buy(quote));
@@ -1479,6 +1481,6 @@ public sealed class GuildDomainTests : IDisposable
                 [12] = new(12, GuildContentKind.WarehouseExpansion, 8, 5_000),
                 [13] = new(13, GuildContentKind.PartyTeleport, 10, 300),
             },
-            new(169, 60, 60, 60, 60), new(167, 60, 60, 60, 60), 56, new(22, 700_000));
+            new(169, 60, 60, 60, 60), new(167, 60, 60, 60, 60), 56, new(22, 700_000, 9301));
     }
 }

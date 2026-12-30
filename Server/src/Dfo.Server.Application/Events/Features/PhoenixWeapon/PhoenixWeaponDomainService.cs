@@ -24,7 +24,8 @@ internal sealed class PhoenixWeaponDomainService(IEventPersistence configuration
 {
     public async ValueTask SendStarterBoxOnEntryAsync(SelectedSessionIdentity session, DateTimeOffset now, CancellationToken ct)
     {
-        if (!sessions.IsInWorld(session) || await ActiveAsync(now, ct).ConfigureAwait(false) is not { EndsAt: { } ends } configuration)
+        if (!sessions.IsInWorld(session) || await ActiveAsync(now, ct).ConfigureAwait(false) is not { EndsAt: { } ends } configuration
+            || rules.StarterBox is not { } starter)
             return;
 
         await configurations.AcquireWriteAsync(ct).ConfigureAwait(false);
@@ -33,7 +34,7 @@ internal sealed class PhoenixWeaponDomainService(IEventPersistence configuration
                 .ConfigureAwait(false))
             return;
 
-        var receipt = await delivery.GrantByMailAsync(session.AccountId, session.CharacterId, [new(PhoenixStarterOpening.BoxItemId, 1)],
+        var receipt = await delivery.GrantByMailAsync(session.AccountId, session.CharacterId, [new(starter, 1)],
             "新生之不死鸟武器礼盒", ct,
             new(ends, MailKey(configuration, session.AccountId, "starter"))).ConfigureAwait(false);
         if (receipt.MailedCount != 1 || receipt.MailIds.Count != 1)
@@ -48,7 +49,7 @@ internal sealed class PhoenixWeaponDomainService(IEventPersistence configuration
             || await progress.ReadStarterRecipientAsync(configuration.SeasonId, session.AccountId, ct).ConfigureAwait(false) != session.CharacterId
             || await progress.FindAsync(configuration.SeasonId, session.AccountId, ct).ConfigureAwait(false) is not null)
             throw new OpeningRejectedException(OpeningRejection.WrongItem, "本期礼盒仅可由收到邮件的角色开启一次。");
-        if (!await rules.CanBindStarterWeaponAsync(template, ct).ConfigureAwait(false))
+        if (rules.PermanentTemplate(template) is null)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "未找到配对的凤凰武器模板。");
         return new(configuration.SeasonId, template, checked((int)end.ToUnixTimeSeconds()));
     }
@@ -234,12 +235,12 @@ internal sealed class PhoenixWeaponDomainService(IEventPersistence configuration
             || await bound.Container.GetAsync(bound.Slot.Index, ct).ConfigureAwait(false) is not { IsPile: true, Count: > 0 } ticket
             || ticket.ItemId != voucherId || ticket.Snapshot.Lifetime.IsExpired(now)
             || ticket.Snapshot.SortLockFlag != 0 || ticket.Snapshot.EquipmentLockId != 0
-            || !await rules.CanBindStarterWeaponAsync(saved.TemporaryTemplate, ct).ConfigureAwait(false))
+            || rules.PermanentTemplate(saved.TemporaryTemplate) is not { } targetTemplate)
             return new();
 
         var consumed = await bound.Container.TakeAsync(ticket, 1, ct).ConfigureAwait(false);
         await lifecycle.DeleteItemAsync(consumed, ct).ConfigureAwait(false);
-        var permanent = await MakePermanentAsync(configuration, session.AccountId, saved, piece, ct).ConfigureAwait(false);
+        var permanent = await MakePermanentAsync(configuration, session.AccountId, saved, piece, targetTemplate, ct).ConfigureAwait(false);
         var remaining = await bound.Container.GetAsync(bound.Slot.Index, ct).ConfigureAwait(false);
         return new(permanent, remaining?.Snapshot);
     }
@@ -258,9 +259,13 @@ internal sealed class PhoenixWeaponDomainService(IEventPersistence configuration
             return false;
 
         var held = (await piece.ReadAsync(ct).ConfigureAwait(false)).Snapshot;
-        if (!rules.IsRegistered(held, saved, now) || held.EquipmentLockId != 0 || held.SortLockFlag != 0
-            || !rules.CanExchange(saved, held)) return false;
-        await DeliverRequiemAsync(configuration, session, saved, piece, ct).ConfigureAwait(false);
+        if (!rules.IsRegistered(held, saved, now) || held.EquipmentLockId != 0 || held.SortLockFlag != 0) return false;
+        var owner = characters.Get(session.CharacterId);
+        if (await owner.IdentityAsync(ct).ConfigureAwait(false) is not { } identity
+            || await owner.ProgressAsync(ct).ConfigureAwait(false) is not { } progression
+            || await rules.ExchangeBoxAsync(saved, held, identity.Job, progression.Level, ct)
+                .ConfigureAwait(false) is not { } rewardBox) return false;
+        await DeliverRequiemAsync(configuration, session, saved, piece, rewardBox, ct).ConfigureAwait(false);
         return true;
     }
 
@@ -299,19 +304,19 @@ internal sealed class PhoenixWeaponDomainService(IEventPersistence configuration
         progress.SaveAsync(c.SeasonId, account, saved, ct);
 
     private async ValueTask<ItemSnapshot> MakePermanentAsync(EventConfiguration configuration, AccountId account,
-        PhoenixWeaponProgress saved, IEquipmentInstance piece, CancellationToken ct)
+        PhoenixWeaponProgress saved, IEquipmentInstance piece, int targetTemplate, CancellationToken ct)
     {
-        var permanent = await piece.TransformAsync(rules.PermanentTemplate(saved.TemporaryTemplate), item => item with { ExpireTime = 0 }, ct)
+        var permanent = await piece.TransformAsync(targetTemplate, item => item with { ExpireTime = 0 }, ct)
             .ConfigureAwait(false);
         await SaveAsync(configuration, account, saved with { Permanent = true }, ct).ConfigureAwait(false);
         return permanent.Snapshot;
     }
 
     private async ValueTask DeliverRequiemAsync(EventConfiguration configuration, SelectedSessionIdentity session,
-        PhoenixWeaponProgress saved, IEquipmentInstance piece, CancellationToken ct)
+        PhoenixWeaponProgress saved, IEquipmentInstance piece, int rewardBox, CancellationToken ct)
     {
         await piece.DestroyAsync(ct).ConfigureAwait(false);
-        var receipt = await delivery.GrantByMailAsync(session.AccountId, session.CharacterId, [new(RequiemBox, 1)],
+        var receipt = await delivery.GrantByMailAsync(session.AccountId, session.CharacterId, [new(rewardBox, 1)],
             configuration.Title, ct, new(MailDeliveryKey: MailKey(configuration, session.AccountId, "exchange"))).ConfigureAwait(false);
         if (receipt.MailedCount != 1 || receipt.MailIds.Count != 1)
             throw new InvalidDataException("Phoenix Requiem reward was not delivered as one mail attachment.");

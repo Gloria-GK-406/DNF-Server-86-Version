@@ -1,6 +1,7 @@
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Creatures;
 using Dfo.Server.Abstractions.Inventory;
+using Dfo.Server.Data.Content;
 using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Application.Creatures;
@@ -8,8 +9,8 @@ namespace Dfo.Server.Application.Creatures;
 /// <summary>Evaluates PVF and instance eligibility for sealing a creature into a capsule.</summary>
 /// <remarks>
 /// A21 ClientStatic (VA <c>0x01510256</c>, <c>0x0290FE60</c>):
-/// tools 2683241 / 2683240 use <c>etc/chn_creaturecapsule.etc</c>;
-/// sacred tool 2683804 uses <c>etc/chn_creaturecapsuleforpackage.etc</c>.
+/// the client selects <c>etc/chn_creaturecapsuleforpackage.etc</c> specifically for tool 2683804.
+/// Tools 2683240 and 2683241 use <c>etc/chn_creaturecapsule.etc</c>.
 /// Mode 4 only targets unequipped creatures in <see cref="BusinessInventorySpace.CreatureInventory"/>.
 /// </remarks>
 internal sealed class CreatureSealRuleService(
@@ -17,12 +18,7 @@ internal sealed class CreatureSealRuleService(
     IItemPlacementRuleService placements,
     IMailItemRuleService mailItemRules) : ICreatureSealRuleService
 {
-    public const int NormalSealToolItemId = 2683241;
-    public const int LegacyNormalSealToolItemId = 2683240;
-    public const int SacredSealToolItemId = 2683804;
-
-    public bool IsSealTool(int itemId) =>
-        itemId is NormalSealToolItemId or LegacyNormalSealToolItemId or SacredSealToolItemId;
+    public bool IsSealTool(int itemId) => capsules.SealTool(itemId) is not null;
 
     public async ValueTask<CreatureSealDecision> EvaluateAsync(
         ItemSnapshot tool,
@@ -34,7 +30,7 @@ internal sealed class CreatureSealRuleService(
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(creature);
 
-        if (!IsSealTool(tool.ItemId) || !tool.IsPile || tool.Count <= 0)
+        if (capsules.SealTool(tool.ItemId) is not { } toolKind || !tool.IsPile || tool.Count <= 0)
             return new(CreatureSealRejection.InvalidTool);
         if (tool.EquipmentLockId != 0 || tool.SortLockFlag != 0)
             return new(CreatureSealRejection.Locked);
@@ -54,7 +50,7 @@ internal sealed class CreatureSealRuleService(
             return new(CreatureSealRejection.Expired);
 
         var tables = await capsules.GetAsync(cancellationToken).ConfigureAwait(false);
-        var map = tool.ItemId == SacredSealToolItemId ? tables.PackageCapsules : tables.NormalCapsules;
+        var map = toolKind == CreatureSealTool.Sacred ? tables.PackageCapsules : tables.NormalCapsules;
         if (!map.TryGetValue(creature.ItemId, out var capsuleItemId))
             return new(CreatureSealRejection.UnsupportedCreature);
 

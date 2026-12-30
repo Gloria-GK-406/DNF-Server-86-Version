@@ -42,7 +42,7 @@ internal sealed class SouthernDaleDomainService(ISouthernDaleRuleService rules,
         return await admission.ExecuteAsync(context, new()
         {
             RequireMinimumLevel = true, ConsumesFatigue = false,
-            RequiredItemsOverride = definition.Dungeon.RequiredItems,
+            RequiredItemsOverride = DungeonTicketRuleService.CarriedCost(definition.Dungeon.RequiredItems.Single()),
         }, async (receipt, token) =>
         {
             return await visits.ResolveAndEnterAsync(layouts, context.Participants, context.DungeonId, context.Facts, receipt,
@@ -55,7 +55,9 @@ internal sealed class SouthernDaleDomainService(ISouthernDaleRuleService rules,
         if (!sessions.IsInWorld(session))
             return false;
         var at = clock.GetUtcNow();
-        var configured = (await refills.EffectiveAsync(at, ct).ConfigureAwait(false)).Where(x => x.ItemId == rules.TicketItemId).ToArray();
+        var ticket = await rules.TicketItemIdAsync(ct).ConfigureAwait(false);
+        if (ticket <= 0) return false;
+        var configured = (await refills.EffectiveAsync(at, ct).ConfigureAwait(false)).Where(x => x.ItemId == ticket).ToArray();
         var result = await refill.ApplyIndependentRefillAsync(session.AccountId, session.CharacterId, configured, at, ct).ConfigureAwait(false);
         // A new game day restores the daily quest even when two tickets are already held.
         await events.EnqueueAsync(new SouthernDaleDailyRefillCompleted(session.CharacterId,

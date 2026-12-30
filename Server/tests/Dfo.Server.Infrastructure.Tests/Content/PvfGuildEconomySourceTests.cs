@@ -43,6 +43,7 @@ public sealed class PvfGuildEconomySourceTests
         Assert.NotNull(catalog);
         Assert.NotNull(catalog.GoldRename);
         Assert.Equal(22u, catalog.GoldRename.ProductId);
+        Assert.Equal(490001375, catalog.GoldRename.VoucherItemId);
         Assert.Equal(10_000_000, catalog.GoldRename.GoldCost);
         Assert.False(catalog.Products.ContainsKey(22));
     }

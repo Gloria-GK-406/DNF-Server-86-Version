@@ -10,8 +10,8 @@ internal sealed class FishingTownNpcRuleService(ITownDefinitionSource towns)
     internal const byte TownId = 2;
     internal const byte AreaId = 2;
     private const int PondNpcId = 20205;
-    internal const int MerchantNpcId = 20204;
-    internal const int MerchantShopId = 101215;
+    internal const int MerchantNpcId = FishingClient.MerchantNpcId;
+    internal const int MerchantShopId = FishingClient.MerchantShopId;
 
     internal async ValueTask<IReadOnlyList<TownNpcPlacement>> ReadPlacementsAsync(byte townId, byte areaId, CancellationToken ct)
     {

@@ -1,3 +1,6 @@
+using Dfo.Server.Protocol.Game.CardReward;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Dfo.Server.Host.Tests.Game.ManagedEventBaseline;
 
 public sealed partial class ManagedEventBaselineTests
@@ -5,7 +8,10 @@ public sealed partial class ManagedEventBaselineTests
     [Fact]
     public async Task Refresh_triggers_keep_their_complete_frame_sequences()
     {
-        await using var server = await ManagedEventBaselineHost.StartAsync();
+        // Hold the independent result-screen timer until the fixture shuts down. Otherwise the
+        // automatic card panel can race the activity subscribers when a full suite takes >2 s.
+        await using var server = await ManagedEventBaselineHost.StartAsync(configureServices: services =>
+            services.AddSingleton(new DungeonCardPresentationTiming(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)));
         await server.SeedPlayerAsync();
         await server.ConnectPlayerAsync();
         await server.ConfigureAllClosedAsync();

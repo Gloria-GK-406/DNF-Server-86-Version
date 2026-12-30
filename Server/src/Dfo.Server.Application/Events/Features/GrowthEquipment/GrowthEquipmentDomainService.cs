@@ -44,13 +44,14 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
     {
         if (!sessions.IsInWorld(session)) return false;
         await configurations.AcquireWriteAsync(ct).ConfigureAwait(false);
-        if (await ActiveAsync(now, ct).ConfigureAwait(false) is not { } c) return false;
+        if (await ActiveAsync(now, ct).ConfigureAwait(false) is not { } c
+            || await rules.RewardsAsync(ct).ConfigureAwait(false) is not { } rewards) return false;
         var saved = await progress.FindAsync(c.SeasonId, session.AccountId, ct).ConfigureAwait(false);
         if (action == GrowthEquipmentAction.Claim)
-            return saved is null && await ClaimAsync(session, c, now, ct).ConfigureAwait(false);
+            return saved is null && await ClaimAsync(session, c, rewards.WeaponBox, now, ct).ConfigureAwait(false);
         if (saved is null || saved.ItemUid is null || saved.Character != session.CharacterId) return false;
 
-        if (rules.FindRedemption(action, saved) is not { } reward) return false;
+        if (rules.FindRedemption(action, saved, rewards) is not { } reward) return false;
         var coupon = reward.CouponItemId;
         await delivery.GrantByMailAsync(session.AccountId, session.CharacterId, [new(coupon, 1)], c.Title, ct,
             options: new(c.EndsAt, $"growth-equipment:{c.SeasonId}:{session.AccountId.Value}:{coupon}")).ConfigureAwait(false);
@@ -58,9 +59,10 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
         return true;
     }
 
-    public ValueTask<bool> CanUseReinforcementCouponAsync(SelectedSessionIdentity session, ItemSnapshot weapon,
+    public async ValueTask<bool> CanUseReinforcementCouponAsync(SelectedSessionIdentity session, ItemSnapshot weapon,
         ItemLifetime couponLifetime, DateTimeOffset now, CancellationToken ct) =>
-        CanUseCouponAsync(session, weapon, couponLifetime, now, GrowthEquipmentAction.Reinforce, ct);
+        await EligibleRewardsAsync(session, weapon, couponLifetime, now, GrowthEquipmentAction.Reinforce, ct)
+            .ConfigureAwait(false) is not null;
 
     public async ValueTask<OpeningInventoryReceipt> UsePermanentCouponAsync(SelectedSessionIdentity session, BusinessSlot sourceSlot,
         BusinessSlot targetSlot, DateTimeOffset now, CancellationToken ct)
@@ -80,12 +82,11 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Missing growth weapon.");
         var weapon = (await target.ReadAsync(ct).ConfigureAwait(false)).Snapshot;
         int permanent;
-        if (coupon.ItemId == GrowthEquipmentRuleService.PermanentCoupon)
+        if (rules.IsPermanentCoupon(coupon.ItemId))
         {
-            if (!await CanUseCouponAsync(session, weapon, coupon.Snapshot.Lifetime, now, GrowthEquipmentAction.MakePermanent, ct)
-                    .ConfigureAwait(false))
+            if (await EligibleRewardsAsync(session, weapon, coupon.Snapshot.Lifetime, now, GrowthEquipmentAction.MakePermanent, ct)
+                    .ConfigureAwait(false) is not { } rewards || !rewards.WeaponPairs.TryGetValue(weapon.ItemId, out permanent))
                 throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "The registered weapon must still be temporary.");
-            permanent = GrowthEquipmentRuleService.PermanentWeaponFor(weapon.ItemId);
         }
         else
         {
@@ -109,21 +110,23 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
             remaining == 0 ? [sourceSlot] : [], [], now) { Replaced = [targetSlot] };
     }
 
-    private async ValueTask<bool> CanUseCouponAsync(SelectedSessionIdentity session, ItemSnapshot weapon,
+    private async ValueTask<GrowthEquipmentRewards?> EligibleRewardsAsync(SelectedSessionIdentity session, ItemSnapshot weapon,
         ItemLifetime couponLifetime, DateTimeOffset now, GrowthEquipmentAction action, CancellationToken ct)
     {
         if (!sessions.IsInWorld(session) || runtime.StandingOf(session) is null || activities.Of(session) != CharacterActivity.None
             || weapon.IsMirror || weapon is not { EquipmentLockId: 0, SortLockFlag: 0 }
             || couponLifetime.IsPermanent || couponLifetime.IsExpired(now))
-            return false;
+            return null;
         await configurations.AcquireWriteAsync(ct).ConfigureAwait(false);
         return await ActiveAsync(now, ct).ConfigureAwait(false) is { EndsAt: { } end } c
             && couponLifetime.Deadline == end.ToUnixTimeSeconds()
+            && await rules.RewardsAsync(ct).ConfigureAwait(false) is { } rewards
             && await progress.FindAsync(c.SeasonId, session.AccountId, ct).ConfigureAwait(false) is { } saved
-            && saved.Character == session.CharacterId && IsRegistered(weapon, saved.ItemUid, now)
+            && saved.Character == session.CharacterId && rewards.IsRegistered(weapon, saved.ItemUid, now)
             && (action == GrowthEquipmentAction.Reinforce
-                ? saved.Reinforced && GrowthEquipmentRuleService.IsPermanentWeapon(weapon.ItemId)
-                : saved.Permanent && GrowthEquipmentRuleService.IsTemporaryWeapon(weapon.ItemId));
+                ? saved.Reinforced && weapon.Lifetime.IsPermanent
+                : saved.Permanent && !weapon.Lifetime.IsPermanent)
+            ? rewards : null;
     }
 
     public async ValueTask<bool> RecordClearAsync(DungeonClearSettled clear, CancellationToken ct)
@@ -139,7 +142,8 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
             || rules.AfterDungeonClear(c, saved, days.PeriodDay(now).DayNumber) is not { } scored
             || !await rules.RecommendedAsync(clear.DungeonId, level, ct).ConfigureAwait(false)
             || await equipment.Of(character).FindAtAsync(EquipmentGrowthDomainService.WeaponSlot, ct).ConfigureAwait(false) is not { } worn
-            || !IsRegistered((await worn.ReadAsync(ct).ConfigureAwait(false)).Snapshot, saved.ItemUid, now)
+            || await rules.RewardsAsync(ct).ConfigureAwait(false) is not { } rewards
+            || !rewards.IsRegistered((await worn.ReadAsync(ct).ConfigureAwait(false)).Snapshot, saved.ItemUid, now)
             || !await configurations.TryRecordConsumedRunAsync(EventId, c.SeasonId, account, clear.RunId.Value, ct).ConfigureAwait(false))
             return false;
 
@@ -184,11 +188,11 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
         return (c.SeasonId, saved);
     }
 
-    private async ValueTask<bool> ClaimAsync(SelectedSessionIdentity session, EventConfiguration c,
+    private async ValueTask<bool> ClaimAsync(SelectedSessionIdentity session, EventConfiguration c, int weaponBox,
         DateTimeOffset now, CancellationToken ct)
     {
         await delivery.GrantByMailAsync(session.AccountId, session.CharacterId,
-            [new(GrowthEquipmentRuleService.WeaponBox, 1)], c.Title, ct,
+            [new(weaponBox, 1)], c.Title, ct,
             options: new(c.EndsAt, $"growth-equipment:{c.SeasonId}:{session.AccountId.Value}")).ConfigureAwait(false);
         await progress.AddAsync(c.SeasonId, session.AccountId,
             new(session.CharacterId, null, 0, days.PeriodDay(now).DayNumber, 0, false, false), ct).ConfigureAwait(false);
@@ -210,7 +214,8 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
     public async ValueTask RegisterOpenedWeaponAsync(SelectedSessionIdentity session, GrowthEquipmentBoxOpening opening,
         ItemSnapshot weapon, CancellationToken ct)
     {
-        if (weapon.ItemUid is not { } uid || !GrowthEquipmentRuleService.IsTemporaryWeapon(weapon.ItemId)
+        if (weapon.IsMirror || weapon.ItemUid is not { } uid || await rules.RewardsAsync(ct).ConfigureAwait(false) is not { } rewards
+            || !rewards.WeaponPairs.ContainsKey(weapon.ItemId)
             || weapon.Lifetime.Deadline != opening.Deadline
             || !await progress.TryBindWeaponAsync(opening.SeasonId, session.AccountId, session.CharacterId, uid, ct).ConfigureAwait(false))
             throw new OpeningRejectedException(OpeningRejection.StateChanged, "The selected growth weapon could not be registered.");
@@ -224,9 +229,4 @@ internal sealed class GrowthEquipmentDomainService(IEventPersistence configurati
             ? await configurations.ConfigurationAsync(EventId, ct).ConfigureAwait(false) : null;
 
     private static bool RewardsClaimed(GrowthEquipmentProgress saved) => saved.Reinforced && saved.Permanent;
-
-    private static bool IsRegistered(ItemSnapshot item, ItemIdentity? uid, DateTimeOffset now) =>
-        uid is not null && item.ItemUid == uid && (item.Lifetime.IsPermanent
-            ? GrowthEquipmentRuleService.IsPermanentWeapon(item.ItemId)
-            : GrowthEquipmentRuleService.IsTemporaryWeapon(item.ItemId) && !item.Lifetime.IsExpired(now));
 }

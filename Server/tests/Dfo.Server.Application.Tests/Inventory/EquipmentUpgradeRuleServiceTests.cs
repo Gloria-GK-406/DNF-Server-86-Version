@@ -333,7 +333,10 @@ public sealed class EquipmentUpgradeRuleServiceTests
             ValueTask.FromResult<EquipmentOutworldTable?>(new(55, new Dictionary<int, int>(),
                 new Dictionary<int, int>(), new Dictionary<int, EquipmentOutworldMaterialDefinition> { [1286] = new(0, 1) },
                 new Dictionary<int, EquipmentOutworldMaterialDefinition>(),
-                new Dictionary<int, IReadOnlyDictionary<byte, ushort>> { [2] = new Dictionary<byte, ushort> { [3] = 5 } }, []));
+                new Dictionary<int, IReadOnlyDictionary<byte, ushort>> { [2] = new Dictionary<byte, ushort> { [3] = 5 } }, [])
+            {
+                GoldPurifyMaterials = new Dictionary<int, int> { [490001781] = 1 },
+            });
         ValueTask<EquipmentForgingTable?> IEquipmentForgingContentSource.GetAsync(CancellationToken ct) =>
             ValueTask.FromResult<EquipmentForgingTable?>(new(2, [new(1, 10000, 1), new(2, 5000, 1.11)],
                 new Dictionary<int, EquipmentForgingMaterial> { [82] = new(3326, 39) }, [1, 1, 1]));

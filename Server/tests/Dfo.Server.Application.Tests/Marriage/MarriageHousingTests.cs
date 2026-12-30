@@ -25,7 +25,11 @@ public sealed partial class MarriageHousingTests
             new Dictionary<int, HousingFurnitureRule> { [10002688] = new(10002688, 2, new HashSet<int> { 6, 7 }, true), [10002797] = new(10002797, 100, new HashSet<int> { 0 }, false) },
             new Dictionary<int, int> { [10002766] = 1 }, new Dictionary<int, int> { [10002765] = 10, [10002905] = 20 },
             [new(10002901, 1, 2)], [new(2, new Dictionary<string, int> { ["HP MAX"] = 100 })], [])
-            { EntrySources = new HashSet<(int, int)> { (2, 0) } };
+            {
+                EntrySources = new HashSet<(int, int)> { (2, 0) },
+                Supplies = new HashSet<int> { 10002766, 10002765, 10002609, 10002611, 9317 },
+                RingTicketsByLevel = new Dictionary<int, int> { [1] = 10002611, [2] = 9317 },
+            };
         public ValueTask<ItemPlacement?> GetAsync(int item, CancellationToken ct) => ValueTask.FromResult<ItemPlacement?>(new(2, 1000, new(BusinessInventorySpace.Consumable, 0, 55)));
         public ValueTask<NpcShopDefinition?> GetShopAsync(int npc, CancellationToken ct) => ValueTask.FromResult<NpcShopDefinition?>(null);
         public ValueTask<NpcShopDefinition?> GetShopVariantAsync(int npc, int shop, CancellationToken ct) => ValueTask.FromResult<NpcShopDefinition?>(null);
@@ -244,5 +248,11 @@ public sealed partial class MarriageHousingTests
         Assert.Equal(1, await f.Services.GetRequiredService<IMarriageHousingQueryDomainService>().RingAsync(w.Peer.AccountId, w.Peer.CharacterId, default));
         Assert.Equal(-6, (await Act(w, f.Session, new(HousingAction.UpgradeRing, slot, Count: 1))).Status);
         Assert.Equal(1, f.Scalar("SELECT SUM(count) FROM item_slots WHERE owner_id=71 AND id=10002611"));
+        var oldSecond = await Give(w, 10002612, 1);
+        Assert.Equal(-7, (await Act(w, f.Session, new(HousingAction.UpgradeRing, oldSecond, Count: 2))).Status);
+        var second = await Give(w, 9317, 1);
+        Assert.Equal(0, (await Act(w, f.Session, new(HousingAction.UpgradeRing, second, Count: 2))).Status);
+        Assert.Equal(1, f.Scalar("SELECT COUNT(*) FROM item_slots WHERE owner_id=71 AND id=10002612"));
+        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM item_slots WHERE owner_id=71 AND id=9317"));
     }
 }

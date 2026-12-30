@@ -10,7 +10,8 @@ internal sealed class InventoryExpansionRuleService(IInventoryExpansionDefinitio
     public async ValueTask<InventoryExpansionGrant?> ItemAsync(int itemId, int current, CancellationToken ct)
     {
         var fixedGrant = await content.ItemAsync(itemId, ct).ConfigureAwait(false);
-        if (fixedGrant is not null) return fixedGrant;
+        // A malformed client-bound kit must not fall back to an unrelated native action.
+        if (fixedGrant is not null || A21CeraShopServices.IsBound(itemId)) return fixedGrant;
 
         var action = await actions.GetAsync(itemId, ct).ConfigureAwait(false);
         if (action is not { IsReadable: true, ActionOperands: [], MinimumLevel: <= 1, MaximumLevel: >= 86,
@@ -19,8 +20,7 @@ internal sealed class InventoryExpansionRuleService(IInventoryExpansionDefinitio
         // Fixed kits above name an absolute target. These actions advance one stage on the existing track.
         return action.Action switch
         {
-            // The old kit specifies a 16-slot target and a 152-slot cap, incompatible with the 8 → 24 track.
-            "[upgrade cargo]" when itemId != 490001778 => new(InventoryExpansionKind.PersonalCargo, Math.Max(8, current) + 16),
+            "[upgrade cargo]" => new(InventoryExpansionKind.PersonalCargo, Math.Max(8, current) + 16),
             "[upgrade inventory]" => new(InventoryExpansionKind.Main, current + 8),
             "[upgrade account cargo]" when current > 0 &&
                 NextTier(await AccountCargoAsync(ct).ConfigureAwait(false), current) is { } next =>

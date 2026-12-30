@@ -40,6 +40,14 @@ code_roots:
   - Server/src/Dfo.Server.Protocol/Game/EquipmentLocks
   - Server/src/Dfo.Server.Application/Inventory/EquipmentUpgradeRuleService.Tickets.cs
   - Server/src/Dfo.Server.Infrastructure/Content/PvfEquipmentReinforcementDefinitionSource.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfEquipmentOutworldContentSource.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfGrowthEquipmentDefinitionSource.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfPhoenixWeaponDefinitionSource.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfPhoenixWeaponUpgradeTicketReader.cs
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfPhantomAnvilContentSource.cs
+  - Server/src/Dfo.Server.Application/Events/Features/GrowthEquipment
+  - Server/src/Dfo.Server.Application/Events/Features/PhoenixWeapon
+  - Server/src/Dfo.Server.Application/Events/Features/PhantomAnvil
   - Server/src/Dfo.Server.Abstractions/Inventory/EquipmentInstances.cs
   - Server/src/Dfo.Server.Abstractions/Inventory/AvatarInstances.cs
   - Server/src/Dfo.Server.Application/Inventory/EquipmentDisjointDomainService.cs
@@ -71,6 +79,9 @@ evidence:
   - eacd6d279731:Document/ItemContainers.md
   - Document/equipment-mirrors-and-title-book.md
   - Document/equipment-amplification-and-crystal-notifications.md
+  - Document/tasks/a21-activity-536/README.md
+  - Document/tasks/a21-activity-542/README.md
+  - Document/tasks/a21-activity-453/evidence.md
   - eacd6d279731:Document/equipment-upgrade-coupon-acceptance.md
   - eacd6d279731:Document/EquipmentQuality-20261009.md
   - Document/EquipmentReseal-20261013.md
@@ -80,7 +91,7 @@ evidence:
   - eacd6d279731:Document/Verification/2026-09-20-portable-disjoint.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/A21-disjoint-contextValue-client-investigation.md
   - E:/Project/DNF/Document/tasks/expert-jobs/DomainDesign.md
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # 装备穿戴、分解与养成操作
@@ -133,20 +144,35 @@ updated: 2026-12-27
   - 目标等级 1–4 为 100%，5–10 为 80%/70%/60%/70%/60%/50%，11 为 40%，12 为 30%，13+ 为 20%。
   - 当前 4–6 失败减 1；当前 7–9 失败归 0；当前 10+ 失败损毁。
   - **[增幅活动](../activities/README.md#普通-npc-增幅活动)** 只适用于普通 NPC 增幅。同类秘药取最高值，另加活动配置的百分点，最终封顶 100%。失败时按同一权益快照独立判定保护，先于保护券和掉级、损毁处罚。命中返回 `Retained`，扣金币与材料，原装备保级，不扣券、无损毁产物。未命中沿用原处罚与保护券选择。强化、勋章、便携工具、固定券和幸运类器具均不享受这两项权益。
-  - **保护券优先级**：超级增幅保护券 `10007841`（当前 8+ 失败退至 7）优先于普通增幅保护券 `10004511`（保毁归 0）；成功不扣券，强化保护券不参与增幅。
+  - **保护券优先级。** 超级增幅保护券（`[new amplify protect equipment] 7`，例 `10007841`，当前 8+ 失败退至 7）优先于普通增幅保护券（`[amplify protect equipment]`，例 `10004511`，保毁归 0）。成功不扣券，强化保护券不参与增幅。
   - **字段与产物**：仅修改 `Attribute` 低 5 位升级等级，保留 UID、红字类型/初始基值（`AmplifyValue`）、附魔、品级与锻造；损毁时追加产物 `3244`（浓缩的纯洁之骸）。
   - **零晶体过滤**：`AccountMaterialNotifications` 统一过滤 0 余额，避免耗尽晶体时弹出“获得×0”。
 - **等级券结算**（[规则实现](../../../Server/src/Dfo.Server.Application/Inventory/EquipmentUpgradeRuleService.Tickets.cs)）：材料槽命中适用券时，每次结算扣一张，不收金币、不触发普通升级的损毁与自动保护。固定强化券和增幅券成功时覆盖为声明等级，概率失败保留原等级。随机强化券按 `[enchant random]` 权重抽取一次并覆盖原等级，结果可能低于原等级。锻造和幸运券另有规则。
+- **固定强化券限用名单。** `[stackable action limit index]` 存在时，目标必须在名单中。`0.4.4` 有 13 张固定强化券声明此表，全部是正整数。`490002175`、`490002176` 各 33 项去重后为 32 项，`10005282` 的 66 项去重后为 60 项。允许同一名单重复列出模板，空名单、非正整数或重复声明整个字段均拒绝解析。
 - **验收范围**：[固定券回执](../../../protocol/game/server-to-client/CMD-0x0050.md)记录 A21 固定强化券 `7275`（背包和穿戴，+3 → +12）及固定增幅券 `10008100`（+3 → +11）成功样本。[祝福随机强化券](../../../protocol/game/client-to-server/0x0050.md)有服务端回归，A21 效果待验。其他模板和历史失败反馈见 [#41](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/41)。
 
 #### 纯净的黄金清除卷轴（[CMD 0x00CC](../../../protocol/game/client-to-server/0x00CC.md)）
 
 - PVF `stackable/chn_490001781.stk` 指定城镇或赛丽亚房间，目标为 Lv55 以上（含 55）的稀有及以上装备。服务端沿用异界装备类型和品质表校验，拒绝地下城内使用。
-- A21 按 `etc/amplifyitem.etc` 选择净化模式。`490001781` 在 `[gold purify material]` 中，数量 1、模式 3，服务端以单独规则处理。旧活动券 `10004425` 虽声明相同动作，但客户端材料表缺项，点击无反馈，维持拒绝。
-- 仅 `490001781` 在动作仍为 `[equipment purify]` 时允许清除污染（`0x80`）或已净化属性（`1..4`）。普通强化装备不可用。普通清除卷轴仍只接受未升级的污染装备。
-- 成功扣一张，原实例的异次元类型、数值和增幅等级一起清零。强化与增幅共用低五位，保留再封装次数所在的高三位。失败不扣券。A21 已实测清除 +3 萨尼塔的指挥手套的红字与增幅等级，原 UID 不变，消耗一张。该券清除污染装备仅经自动回归。
+- A21 按 `etc/amplifyitem.etc` 选择净化模式。服务端从 `[gold purify material]` 读取材料与用量，要求两者均为正整数，材料不可重复或与其他异界材料冲突。卷轴还须声明无参数的 `[equipment purify]`。`0.4.4` 的 `490001781 × 1` 对应模式 3。旧活动券 `10004425` 只有动作、表中缺项，A21 点击无反馈，服务端也拒绝。
+- 黄金材料允许清除污染（`0x80`）或已净化属性（`1..4`），普通强化装备不可用。普通清除卷轴仍只接受未升级的污染装备。
+- 成功按表扣量，原实例的异次元类型、数值和增幅等级一起清零。强化与增幅共用低五位，保留再封装次数所在的高三位。失败不扣券。A21 已实测清除 +3 萨尼塔的指挥手套的红字与增幅等级，原 UID 不变，消耗一张。污染装备、换号和改量仅经自动回归。
+
+#### 活动武器礼盒与专用券
+
+**ContentStatic / CurrentImplementation。** 以下号码来自 `content:0.4.4`。新增内容优先沿用原生表。原生字段不足时把服务端标记放在自选礼盒脚本的根层末尾、所有原生块闭合之后。旧包兼容声明只适用于登记路径与脚本指纹均匹配的原件。换号或改表后要同步检查发奖入口、礼盒选项、券和目标武器，不按道具名称、编号区间或编号差值配对。
+
+- **灵跃。** `chn_growthequipmentevent.evt` 的 `[growth equipment box index]` 指向 `10002510`。[本期礼盒的扩展](../../../Server/src/Dfo.Server.Infrastructure/Content/PvfGrowthEquipmentDefinitionSource.cs) 为 `[server growth equipment rewards] 10002508 10002509`，顺序是固定强化券、永久化券。声明损坏或重复时不开放活动。前两个参数中仍能辨认出的正整数券号继续保留活动限制，避免转为普通强化或永久化。同一 EVT 的 `[upgrade item info]` 和 `[unlimited item info]` 指向另一批装备，不能作为缺省券。[活动规则](../../../Server/src/Dfo.Server.Application/Events/Features/GrowthEquipment/GrowthEquipmentEvent.cs) 要求自选礼盒去重后的武器恰为永久化券 `[change growth equipment]` 的 `[stackable action pair indexes]` 来源，配对目标恰为 +11 固定强化券的 `[stackable action limit index]`。本期共 28 对，先永久化再强化，仍检查登记角色、UID、期次、券期限和领取记录。其他同动作券不能代办本期转换。[原有实机验收](../../../Document/tasks/a21-activity-536/README.md#实机演练) 覆盖 +0 转永久和 +11 强化。
+- **灵跃旧包。** `0.3.2` 和 `0.3.5` 的 +11 券限用名单仍是 28 把期限武器，永久武器的 `[impossible contents]` 还单独禁止 `upgrade`。旧主线允许先领盒、永久化和扣点换券，到使用强化券时才失败。现在启用活动前就核对名单与永久模板，任一不符拒绝整期。修订旧内容可按 [永久优先 PVF 说明](../../../Document/tasks/a21-activity-536/README.md) 使用 [PvfGrowthEquipmentOrderPatch](../../../Tool/PvfGrowthEquipmentOrderPatch/Program.cs)，将名单改为配对目标，移除永久模板的 `upgrade`、保留 `amplify upgrade`，再让客户端和服务端同步使用派生包。`0.4.2` 和 `0.4.4` 满足这些条件。2026-12-30 使用该工具为两份旧包分别生成临时派生包，各修改 30 份脚本，两份派生包的灵跃主机回归均通过。服务端根据实际声明判定。
+- **不死鸟。** 初次发放的自选礼盒 `10005151` 在 EVT 中无直接来源。对唯一一张合格的 `[booster selection]` 盒声明 `[server phoenix starter box] 1`，也可只写标签。临时与永久武器按 `chn_phoenixweapon.evt` 的 `[phoenix weapon list]` 逐对读取，共 29 对。[期限券](../../../protocol/game/client-to-server/0x0424.md) 取 `[change period item index]`，要求 `[etc] 0` 且动作是 `[change phoenix period] 0 0`。[兑换条件和镇魂礼盒](../../../protocol/game/client-to-server/0x0425.md) 分别取 `[change phoenix weapon by upgrade value]` 和 `[change weapon item index]`。原包为登记的 +15 永久武器兑换 `10005172`，可自选 +12 镇魂武器。两种首发盒和镇魂盒在活动开放前都要通过通用使用判定，排除无可用职业、场所或等级区间的内容。灵跃 EVT 预留的盒子需要当期有效期，即使没有活动标记，也不能作不死鸟的首发盒或无期限镇魂盒。交出永久武器前再用[兑换者本人的职业和等级](../../../Server/tests/Dfo.Server.Application.Tests/Events/PhoenixWeaponRuleTests.cs)判断能否开盒，实际开盒时仍检查所在场所和冷却。兑换前逐一检查选项须为一件可发放、无期限、无附加能力的 +12 武器，核对装备栏和实际武器槽。混入无效模板、材料、服务类奖励或另有活动归属的礼盒均会阻止兑换。普通开箱会核对礼盒声明的活动和实际接管的活动。重复标记、孤立的灵跃标记、两活动争用同一礼盒均拒绝普通开箱，避免绕过登记或期限。
+- **专属强化器。** [读取器](../../../Server/src/Dfo.Server.Infrastructure/Content/PvfPhoenixWeaponUpgradeTicketReader.cs) 将 `[reward item index]` 的首项与期限券核对，次项须在 `[phoenix weapon upgrade item]` 中唯一出现，且自身有合法的 `[portable upgrade]` 和 `[check usable itemlevel]`。原包次项 `10005169` 对应当前强化 +0～+14、装备等级 1～85，仅可用于名单中的 58 个模板。奖励行矛盾时，活动表列出的候选物品不能转走普通便携强化。名单中的固定强化券仍按自身声明和目标集合处理。原包按 +1～+15 等概率覆盖是服务端假设，原始权重未知。[原始请求与兑换验收](../../../Document/tasks/a21-activity-542/README.md) 只覆盖原编号。
+- **幻影铁砧。** `event/illusionupgradeevent.evt` 的 `[daily reward]` 指定每天发放的物品和数量，原包为 `490000659 × 1`。缺行、重复或参数无效时拒领且不登记，其他活动功能保留。[客户端查锤子槽](../../../protocol/game/client-to-server/0x0050.md#幻影强化铁砧453) 固定使用 `490000660`，保留该编号并核对失败返锤表。
+
+**验证边界。** 换号、改量、非连续配对与错误声明仅经 [灵跃自动用例](../../../Server/tests/Dfo.Server.Application.Tests/Events/GrowthEquipmentRuleTests.cs)、[不死鸟自动用例](../../../Server/tests/Dfo.Server.Application.Tests/Events/PhoenixWeaponRuleTests.cs) 和内容源回归。未用改号包做 A21 实机验证。
 
 ### 4. 品级调级、魔封词条品级与黄金蜜蜡再封装
+
+普通调级箱使用原生 `kaleido`、`kaleido box`、`gold kaleido` 或 `gold kaleido box` 类型。无动作的 `[etc] 0` 只接受 A21 已确认的普通箱 `15`、`897` 和普通蜜蜡 `14`，按各自用途检查。材料自己的 `[Rarity possible explain]` 决定允许再封装的稀有度。见[消耗品手册](consumable-flags.md)。
 
 - **目标槽位**（[0x0051，#579](../../../protocol/game/client-to-server/0x0051.md)）：普通调级允许背包装备页，快捷栏仅允许 PVF 判定为武器的目标，成功原槽更新并在同一事务扣箱。穿戴栏、仓库、其他页拒绝。魔封词条和蜜蜡再封装仅限背包装备页。快捷栏路径为服务端现行实现，待 A21 实机复测。
 - **基础品级调级（`0x0051`）**：普通创建装备使用正 31 位随机属性种子（排除客户端 5 个固定属性种子）；调级箱仅修改装备属性种子，保留 UID、强化/增幅/附魔/锻造/封装次数等全部原值，普通箱允许升档、降档或同档。黄金箱按允许部位调到最高品级。[武器箱 490001723 实测](../../../protocol/game/client-to-server/0x0051.md#黄金品级调整箱武器)确认太刀调级成功，客户端拒绝戒指。
@@ -154,11 +180,13 @@ updated: 2026-12-27
 - **魔封候选四数行（`0x0191`）**：`RandomOptions_121_physical.etc` 等 121–126 每个 `[level]` 声明四个数值，末对是该级属性区间；15 件「加持的密制」戒指的 change 组 `1013` 引用选项 `121`。解析接受 2/4 个数，取末对并归一区间；无法读取的候选内容按 `UnsupportedContent` 拒绝并记 warning，不让异常逃出作业导致断线。
 - **黄金蜜蜡再封装（复用 `0x0051`）**：
   - `CMD 0x0051` 编排**先交再封装领域识别材料**，仅当材料非蜜蜡时才回退至品级调级；蜜蜡拒绝不回退调级。
-  - 仅支持背包真实装备且 `[attach type] = [sealing]`、当前未封装、历史再封装次数 `<= 6`（上限 7 次），普通蜜蜡 `14` 适用稀有度 `2/3/6`。
+  - 仅支持背包真实装备且 `[attach type] = [sealing]`、当前未封装、历史再封装次数 `<= 6`（上限 7 次），0.4.4 的普通蜜蜡 `14` 声明允许稀有度 `2/3/6`。
   - 费用读 A21 `etc/reseal.etc`，按 `min((Grade - 1) 整除 10, 末档下标)` 取分档值。费用为 `分档值 × 稀有度权重 + 此前次数 × 次数权重`。历史 PVF 样本有 9 个等级档，两组权重各 7 项，Grade 80 神器此前 0/1/6 次分别收 16/17/22 个（不额外扣 `[need material]`）。
   - 写 `SealFlag = 1` 且仅改 `Attribute` 高 3 位（保留低 5 位强化等级）；再次穿戴仅解除封装，**不清除历史次数**。“一口黄金蜜蜡”`490000345` 另计未接入。
 
 ### 5. 装备/时装钻孔与徽章镶嵌
+
+装备开孔器走 [A21 四个固定入口](../../../protocol/game/client-to-server/0x037A.md)，物品仍须符合无动作的 `[etc] 0`。时装开孔材料由原生 `[add avatar socket]` 识别。两者均保留到期、目标和槽位检查。
 
 - **存储语义**：装备复用 `EmblemSocketCount` / `EmblemId1` / `EmblemId2`（空孔 `-1`）；时装复用 `AvatarDetail.JewelSocket`（30B 存储，通用投影最多 3 孔/18B，孔色非 0 且徽章 0 为空孔）。原地修改保留 UID、染色、期限与透明外观；覆盖旧徽章不返还。
 - **协议差异**：装备镶嵌 `0x0379` **无**列表字节，时装镶嵌 `0x00C9` **有**列表字节；开孔成功 ACK（`0x037A`/`0x00CE`）会触发客户端本地扣 1，因此服务端须**先发 ACK，再发权威库存刷新**。

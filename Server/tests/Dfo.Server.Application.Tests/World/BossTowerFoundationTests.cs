@@ -51,7 +51,7 @@ public sealed class BossTowerFoundationTests
         Assert.True(await difficulty.AllowsAsync(3505, DungeonDifficulty.Normal, DungeonDifficulty.Normal, default));
         Assert.False(await difficulty.AllowsAsync(3505, DungeonDifficulty.Adventure, DungeonDifficulty.Tier4, default));
         var source = new PvfBossTowerContentSource(provider, ordinary);
-        var rules = new BossTowerRuleService(source);
+        var rules = new BossTowerRuleService(source, new(ordinary, new PvfItemPlacementDefinitionSource(provider)));
         var d = await rules.DefinitionAsync(default);
         Assert.Equal(29, d.Stages.Sum(x => x.Maps.Count));
         Assert.Equal(new double[] {1, 1, 2, 2, 3, 3, 4, 4}, d.Rewards.ExperienceWeights);

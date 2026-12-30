@@ -63,7 +63,7 @@ internal sealed class SeriaDecorationDomainService(ManagedEventConfigurationDoma
             || slots.Find(session.CharacterId, source) is not { } bound
             || !bound.Container.StorageId.TryGetCharacterOwner(out var owner, out _) || owner != session.CharacterId
             || await bound.Container.GetAsync(source.Index, ct).ConfigureAwait(false) is not { } item
-            || !rules.IsMaterial(item, deadline))
+            || !rules.IsMaterial(step, item, deadline))
             return new(SeriaDecorationOutcome.MissingMaterial, progress.Stage);
 
         SeriaDecorationRewardMail? reward = null;
@@ -74,7 +74,7 @@ internal sealed class SeriaDecorationDomainService(ManagedEventConfigurationDoma
             if (reward is null) return new(SeriaDecorationOutcome.RewardUnavailable, progress.Stage);
         }
 
-        var debit = await materials.ConsumeAsync(session, [rules.MaterialCost(source)], ct).ConfigureAwait(false);
+        var debit = await materials.ConsumeAsync(session, [rules.MaterialCost(step, source)], ct).ConfigureAwait(false);
         if (!debit.Success) return new(SeriaDecorationOutcome.MissingMaterial, progress.Stage);
         await store.SaveAsync(session.CharacterId, configuration.SeasonId, progress with { Stage = step.Stage }, ct).ConfigureAwait(false);
         if (reward is not null)

@@ -30,9 +30,6 @@ internal sealed class EquipmentOutworldDomainService(
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
         if (!sessions.IsInWorld(session))
             return new(EquipmentOutworldRejection.NoSession);
-        if (expectedMaterialItemId == EquipmentUpgradeRuleService.GoldenClearScroll
-            && runs.Find(session.CharacterId) is not null)
-            return new(EquipmentOutworldRejection.InvalidState);
         if (targetSlot.Space != BusinessInventorySpace.CarriedEquipment
             || !materialSlot.Space.IsCarriedItemSpace() || targetSlot == materialSlot
             || expectedTargetItemId <= 0 || expectedMaterialItemId <= 0)
@@ -74,6 +71,8 @@ internal sealed class EquipmentOutworldDomainService(
         var decision = plan.Decision;
         if (decision.Rejection != EquipmentOutworldRejection.None)
             return new(decision.Rejection);
+        if (decision.RequiresTown && runs.Find(session.CharacterId) is not null)
+            return new(EquipmentOutworldRejection.InvalidState);
         if (decision.MaterialCount <= 0 || material.Count < decision.MaterialCount)
             return new(EquipmentOutworldRejection.MaterialUnavailable);
         var context = new EffectExecutionContext(session.AccountId, session.CharacterId, clock.GetUtcNow(), footprint, session);

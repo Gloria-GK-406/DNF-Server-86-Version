@@ -9,11 +9,17 @@ namespace Dfo.Server.Application.Tests.Guilds;
 public sealed class GuildProductRuleTests
 {
     [Theory]
-    [InlineData(490001375, true)]
-    [InlineData(490001374, false)]
-    [InlineData(490001376, false)]
-    public void Rename_voucher_requires_the_designated_item(int itemId, bool eligible) =>
-        Assert.Equal(eligible, GuildProductRuleService.IsRenameVoucher(itemId));
+    [InlineData(490001375, 490001375, true)]
+    [InlineData(9301, 490001375, false)]
+    [InlineData(9301, 9301, true)]
+    [InlineData(0, 0, false)]
+    public void Rename_voucher_follows_the_offer(int declared, int itemId, bool eligible)
+    {
+        var catalog = new GuildContentCatalog(new Dictionary<uint, GuildContentDefinition>(), null,
+            GoldRename: new(22, 1000, declared));
+        var rules = new GuildProductRuleService(TestRequired.Absent<IGuildEconomySource>((_, _) => catalog));
+        Assert.Equal(eligible, rules.IsRenameVoucher(itemId));
+    }
 
     [Theory]
     [InlineData(8)]

@@ -1,15 +1,39 @@
+using System.Collections.Immutable;
 using Dfo.Pvf;
+using Dfo.Pvf.Tokens;
 using Dfo.Pvf.Schema;
 using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Data.Events;
 
 namespace Dfo.Server.Infrastructure.Content;
 
-internal sealed class PvfBingoNativeDefinitionSource(PvfArchiveProvider provider) : IBingoNativeDefinitionSource
+internal sealed class PvfBingoNativeDefinitionSource(PvfArchiveProvider provider, PvfActivityStackableIndex index) : IBingoNativeDefinitionSource
 {
     private const string Path = "event/bingoevent.evt";
     private const string RewardPath = "event/chn_event/chn_bingoevent2nd.evt";
     private readonly Lazy<BingoNativeContent?> definition = new(() => Read(provider));
+
+    private readonly Lazy<ImmutableArray<int>> boxes = new(() => ReadBoxes(index));
+
+    public ImmutableArray<int> BoxItemIds => boxes.Value;
+
+    private static ImmutableArray<int> ReadBoxes(PvfActivityStackableIndex index)
+    {
+        const int width = BingoNativeContent.NumberBandWidth;
+        var result = new int[BingoNativeContent.BoxBands];
+        foreach (var box in index.Find("[bingo]", "[etc]"))
+        {
+            // Several unrelated 1–50 boxes also declare [bingo] 50. Only the marked series
+            // belongs to the five-band board, and its operand determines its button.
+            if (!PvfStackableExtensions.Enabled(box.Extension, "[server bingo box]")) continue;
+            if (box.Action is not [_, { Kind: PvfTokenKind.Int32, Value: > 0 } maximum]
+                || maximum.Value % width != 0 || maximum.Value / width > result.Length) return [];
+            var band = maximum.Value / width - 1;
+            if (result[band] != 0) return [];
+            result[band] = box.ItemId;
+        }
+        return result.Contains(0) ? [] : [.. result];
+    }
 
     public ValueTask<BingoNativeContent?> ReadAsync(CancellationToken ct)
     {

@@ -103,12 +103,21 @@ public sealed record ItemUseRule(
     public IReadOnlyList<(int ItemId, int Count)> ConsumeItems { get; init; } = [];
     public string? StackableType { get; init; }
     public IReadOnlyList<string> RootTags { get; init; } = [];
+
+    /// <summary>Native effects that qualify an ordinary potion but conflict with a dedicated action.</summary>
+    public static bool IsClientPotionEffectTag(string tag) =>
+        tag is "[hp recovery]" or "[mp recovery]" or "[active status recovery]" or "[except status recovery]"
+            or "[stat change]" or "[my status]" or "[buff]" or "[appendage group]" or "[element attack posion]"
+            or "[summon apc]" or "[change ultimate skill cutscene]";
+
     public CountedPotionDefinition? CountedPotion { get; init; }
     public OneMatchBuffDefinition? OneMatchBuff { get; init; }
     public ItemDisguiseDefinition? Disguise { get; init; }
     public IReadOnlyList<ItemDisguiseDefinition> DisguiseChoices { get; init; } = [];
     public int PetFoodAmount { get; init; }
     public bool PetRenameCard { get; init; }
+    public bool GrantsReviveCoin { get; init; }
+    public bool ResetsSkills { get; init; }
     public bool ClientOnlyEffect { get; init; }
     public bool PersistExperience { get; init; }
     public bool PreventsWeakness { get; init; }

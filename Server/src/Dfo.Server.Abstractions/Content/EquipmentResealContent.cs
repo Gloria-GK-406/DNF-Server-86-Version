@@ -5,5 +5,5 @@ public sealed record EquipmentResealTable(IReadOnlyList<int> GradeBands,
 
 public interface IEquipmentResealContentSource
 {
-    EquipmentResealTable Load();
+    EquipmentResealTable? Load(int materialItemId);
 }

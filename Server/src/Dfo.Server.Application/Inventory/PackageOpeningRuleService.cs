@@ -16,6 +16,8 @@ internal sealed class PackageOpeningRuleService(IPackageOpeningDefinitionSource 
             throw new OpeningRejectedException(OpeningRejection.WrongItem, $"Item {itemId} does not belong to {kind}.");
         if (!definition.Diagnostics.IsEmpty)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, string.Join("; ", definition.Diagnostics));
+        if (kind == OpeningPackageKind.AvatarPackage && definition.RequiredActivity != OpeningPackageActivity.None)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Activity weapons require the equipment opening route.");
         if (definition.PurchaseSelectionGroups > 0)
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Package selection groups are chosen only at purchase.");
         return definition;

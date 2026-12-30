@@ -25,5 +25,6 @@ public interface IBossTowerRuleService : IOnlineRefilledTicketRule
     bool CanTrade(int npcId, int shopId);
     bool IsNextStageTarget(int currentStage, byte targetX, byte targetY);
     ValueTask<BossTowerDefinition> DefinitionAsync(CancellationToken ct);
+    ValueTask<DungeonRequiredItem?> EntryTicketAsync(BossTowerDefinition definition, CancellationToken ct);
     ValueTask<BossTowerRoomSeed> CreateRoomAsync(int stage, uint seed, CancellationToken ct);
 }

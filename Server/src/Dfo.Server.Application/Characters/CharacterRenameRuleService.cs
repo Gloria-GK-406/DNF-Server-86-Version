@@ -11,8 +11,7 @@ namespace Dfo.Server.Application.Characters;
 internal sealed class CharacterRenameRuleService(IItemUseRuleService itemUses)
 {
     internal const string CardAction = "[character name change]";
-    internal const int MallCard = 2682290;
-    internal const int MallProduct = 100902;
+    internal const int MallCard = A21CeraShopServices.CharacterRenameCard;
     private const int MaxNameCharacters = 12;
     private static readonly TimeSpan MallCooldown = TimeSpan.FromDays(90);
     private static readonly TimeSpan OldNameRetention = TimeSpan.FromDays(180);
@@ -54,8 +53,9 @@ internal sealed class CharacterRenameRuleService(IItemUseRuleService itemUses)
         IsMallCard(item.ItemId) && IsUsableCard(item, at);
 
     public async ValueTask<bool> MallLevelAllowedAsync(int level, CancellationToken ct) =>
-        await itemUses.RuleForAsync(MallCard, ct).ConfigureAwait(false) is { IsReadable: true, MinimumLevel: > 0 } rule
-        && level >= rule.MinimumLevel;
+        await itemUses.RuleForAsync(MallCard, ct).ConfigureAwait(false)
+            is { IsReadable: true, MinimumLevel: > 0, Action: null, StackableType: "[etc]" } rule
+        && level >= rule.MinimumLevel && (rule.MaximumLevel is null || level <= rule.MaximumLevel);
 
     private static bool IsUsableCard(ItemReference item, DateTimeOffset at)
     {

@@ -40,7 +40,7 @@ public sealed class PhoenixWeaponPlayTests
         await server.ReconnectPhoenixAsync();
         server.MoveIntoPrivateSeriaForPhoenix();
         await server.ClaimPhoenixMailAsync(Assert.Single(await server.PhoenixMailAsync()));
-        await server.OpenPhoenixBoxAsync(PhoenixStarterOpening.BoxItemId, PhoenixWeaponEvent.ShortSword);
+        await server.OpenPhoenixBoxAsync(10005151, 401000003);
         await server.SeedPhoenixPanelProgressAsync(dailyClears: 15, totalClears: 99);
         await server.SetPhoenixReinforcementAsync(14, observe: false);
         Assert.Equal((0, 32u), await server.ClaimPhoenixClearAsync(5));
@@ -48,7 +48,7 @@ public sealed class PhoenixWeaponPlayTests
             attachment => attachment.Asset is MailAsset.Stackable { ItemId: 10005170 }));
         await server.ClaimPhoenixMailAsync(mail);
 
-        var weapon = await server.PhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, PhoenixWeaponEvent.ShortSword);
+        var weapon = await server.PhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, 401000003);
         var voucher = await FindVoucherAsync();
         Assert.NotNull(voucher);
         Assert.NotNull(weapon.BusinessSlot);
@@ -63,7 +63,7 @@ public sealed class PhoenixWeaponPlayTests
         Assert.Null(await FindVoucherAsync());
 
         await server.ReconnectPhoenixAsync();
-        var permanent = await server.PhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, PhoenixWeaponEvent.ShortSword + 1);
+        var permanent = await server.PhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, 401000004);
         Assert.Equal(weapon.Snapshot.ItemUid, permanent.Snapshot.ItemUid);
         Assert.Equal(weapon.BusinessSlot, permanent.BusinessSlot);
         Assert.Equal(14, permanent.Snapshot.ReinforcementLevel);
@@ -80,7 +80,7 @@ public sealed class PhoenixWeaponPlayTests
         Assert.Null(await server.FindPhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, permanent.Snapshot.ItemId));
         Assert.True((await server.FindPhoenixProgressAsync())?.Exchanged);
         var box = Assert.Single(await server.PhoenixMailAsync(), message => message.Attachments.Any(
-            attachment => attachment.Asset is MailAsset.Stackable { ItemId: PhoenixWeaponEvent.RequiemBox, Count: 1 }));
+            attachment => attachment.Asset is MailAsset.Stackable { ItemId: 10005172, Count: 1 }));
         await server.ClaimPhoenixMailAsync(box);
         await server.OpenPhoenixBoxAsync();
         Assert.Equal(12, (await server.PhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, 101000027)).Snapshot.ReinforcementLevel);
@@ -163,7 +163,7 @@ public sealed class PhoenixWeaponPlayTests
         await server.ReconnectPhoenixAsync();
         server.MoveIntoPrivateSeriaForPhoenix();
         await server.ClaimPhoenixMailAsync(Assert.Single(await server.PhoenixMailAsync()));
-        await server.OpenPhoenixBoxAsync(PhoenixStarterOpening.BoxItemId, PhoenixWeaponEvent.ShortSword);
+        await server.OpenPhoenixBoxAsync(10005151, 401000003);
         Assert.Equal((2, (byte)0), await server.ClaimPhoenixUpgradeAsync());
 
         await server.SetPhoenixReinforcementAsync(14, observe);
@@ -223,22 +223,22 @@ public sealed class PhoenixWeaponPlayTests
         Assert.Empty(await server.PhoenixMailAsync());
         await server.ReconnectPhoenixAsync();
         var firstMail = Assert.Single(await server.PhoenixMailAsync());
-        Assert.Equal(PhoenixStarterOpening.BoxItemId, Assert.IsType<MailAsset.Stackable>(Assert.Single(firstMail.Attachments).Asset).ItemId);
+        Assert.Equal(10005151, Assert.IsType<MailAsset.Stackable>(Assert.Single(firstMail.Attachments).Asset).ItemId);
         await server.ClaimPhoenixMailAsync(firstMail);
 
         var eventId = PhoenixWeaponEvent.Definition.EventId;
         using (var response = await server.ChangeAsGmAsync(new(eventId, 4, "disable")))
             Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         await server.DrainConfigurationRefreshAsync();
-        await server.OpenPhoenixBoxAsync(PhoenixStarterOpening.BoxItemId, PhoenixWeaponEvent.ShortSword);
-        Assert.Null(await server.FindPhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, PhoenixWeaponEvent.ShortSword));
+        await server.OpenPhoenixBoxAsync(10005151, 401000003);
+        Assert.Null(await server.FindPhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, 401000003));
         Assert.Null(await server.FindPhoenixProgressAsync());
         using (var response = await server.ChangeAsGmAsync(new(eventId, 5, "enable")))
             Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         await server.DrainConfigurationRefreshAsync();
 
-        await server.OpenPhoenixBoxAsync(PhoenixStarterOpening.BoxItemId, PhoenixWeaponEvent.ShortSword);
-        var starter = await server.PhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, PhoenixWeaponEvent.ShortSword);
+        await server.OpenPhoenixBoxAsync(10005151, 401000003);
+        var starter = await server.PhoenixItemAsync(BusinessInventorySpace.CarriedEquipment, 401000003);
         Assert.NotNull(starter.Snapshot.ItemUid);
         Assert.Equal(starter.Snapshot.ItemUid, (await server.FindPhoenixProgressAsync())?.WeaponIdentity);
         Assert.Equal(ends.ToUnixTimeSeconds(), starter.Snapshot.Lifetime.Deadline);
@@ -351,8 +351,9 @@ public sealed class PhoenixWeaponPlayTests
     private sealed class PhoenixItemUse : IItemUseRuleDefinitionSource
     {
         public ValueTask<ItemUseRule?> GetAsync(int itemId, CancellationToken ct) =>
-            ValueTask.FromResult<ItemUseRule?>(itemId is PhoenixWeaponEvent.RequiemBox or PhoenixStarterOpening.BoxItemId
-                ? new(true, 0, 0, 1, ItemJobRestriction.Any, ItemPlaceRestriction.Anywhere) : null);
+            ValueTask.FromResult<ItemUseRule?>(itemId is 10005172 or 10005151
+                ? new(true, 0, 0, 1, ItemJobRestriction.Any, ItemPlaceRestriction.Anywhere)
+                    { StackableType = "[booster selection]" } : null);
     }
 
     private sealed class PhoenixWornSlots : IEquipmentSlotDefinitionSource
@@ -369,7 +370,8 @@ public sealed class PhoenixWeaponPlayTests
             [new(3, 10005169), new(6, 10005169), new(9, 10005169), new(12, 10005169), new(15, 10005169), new(99, 10005170)];
         public PhoenixLevelReward? ReadUpgradeReward() => new(11, 10005171);
         public int? ReadPermanentVoucher() => 10005170;
-        public bool HasWeaponPair(int temporaryTemplate) => temporaryTemplate is PhoenixWeaponEvent.ShortSword or PhoenixWeaponEvent.Katana;
+        public PhoenixWeaponEquipment ReadEquipment() => new([10005151], new(10005172, 15),
+            new Dictionary<int, int> { [401000003] = 401000004, [401010003] = 401010004 });
     }
 }
 
@@ -403,12 +405,17 @@ public sealed class PhoenixWeaponArchiveTests
         Assert.Null(availability.UnavailableReason);
 
         var packages = host.Provider.GetRequiredService<IPackageOpeningDefinitionSource>();
-        var starter = await packages.GetAsync(PhoenixStarterOpening.BoxItemId, default);
+        var starter = await packages.GetAsync(10005151, default);
         Assert.NotNull(starter);
         Assert.Equal(OpeningPackageKind.Selection, starter.Kind);
         var definitions = host.Provider.GetRequiredService<IPhoenixWeaponDefinitionSource>();
-        Assert.All(starter.Categories.SelectMany(category => category.Rewards), reward => Assert.True(definitions.HasWeaponPair(reward.ItemId)));
-        var box = await packages.GetAsync(PhoenixWeaponEvent.RequiemBox, default);
+        var equipment = definitions.ReadEquipment();
+        Assert.NotNull(equipment);
+        Assert.Equal([10005151], equipment.StarterBoxes);
+        Assert.Equal(new PhoenixWeaponExchange(10005172, 15), equipment.Exchange);
+        Assert.Equal(29, equipment.WeaponPairs.Count);
+        Assert.All(starter.Categories.SelectMany(category => category.Rewards), reward => Assert.Contains(reward.ItemId, equipment.WeaponPairs.Keys));
+        var box = await packages.GetAsync(10005172, default);
         Assert.NotNull(box);
         Assert.Equal(OpeningPackageKind.Selection, box.Kind);
         var sword = Assert.Single(Assert.Single(box.Categories, group => group.Key == new OpeningCategory(0, 0)).Rewards,
@@ -428,7 +435,7 @@ internal sealed partial class ManagedEventBaselineHost
         Assert.NotNull(configuration);
         var day = Get<IDailyResetRuleService>().PeriodDay(Now).DayNumber;
         await Get<IPhoenixWeaponPersistence>().SaveAsync(configuration.SeasonId, Session.AccountId,
-            new(Session.CharacterId, new(1), PhoenixWeaponEvent.ShortSword, totalClears, day, dailyClears, 0, false, false), default);
+            new(Session.CharacterId, new(1), 401000003, totalClears, day, dailyClears, 0, false, false), default);
         return true;
     });
 
@@ -571,7 +578,7 @@ internal sealed partial class ManagedEventBaselineHost
         return DispatchPhoenixFrameAsync(0x005F, BitConverter.GetBytes(checked(0x40000000u + (uint)attachment.Id)));
     }
 
-    internal async Task OpenPhoenixBoxAsync(int boxId = PhoenixWeaponEvent.RequiemBox, int selected = 101000027)
+    internal async Task OpenPhoenixBoxAsync(int boxId = 10005172, int selected = 101000027)
     {
         var box = await FindPhoenixItemAsync(BusinessInventorySpace.QuickSlot, boxId)
             ?? await PhoenixItemAsync(BusinessInventorySpace.Consumable, boxId);

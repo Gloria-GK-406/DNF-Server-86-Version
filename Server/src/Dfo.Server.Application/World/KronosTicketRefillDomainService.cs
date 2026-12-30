@@ -23,8 +23,10 @@ internal sealed class KronosTicketRefillDomainService(KronosDungeonRuleService r
         var progress = await characters.Get(session.CharacterId).ProgressAsync(ct).ConfigureAwait(false);
         if (!KronosDungeonRuleService.CanRefillTickets(progress?.Level)) return false;
 
+        var grants = await rules.TicketRefillsAsync(ct).ConfigureAwait(false);
+        if (grants.Count == 0) return false;
         var result = await refill.ApplyIndependentRefillAsync(session.AccountId, session.CharacterId,
-            await rules.TicketRefillsAsync(ct).ConfigureAwait(false), at, ct).ConfigureAwait(false);
+            grants, at, ct).ConfigureAwait(false);
         if (result.Grants.Count > 0)
             await events.EnqueueAsync(new KronosTicketsRefilled(session.CharacterId,
                 [.. result.Grants.Select(grant => grant.Slot).Distinct()]), ct).ConfigureAwait(false);

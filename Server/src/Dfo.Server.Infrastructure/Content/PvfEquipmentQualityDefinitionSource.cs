@@ -40,24 +40,37 @@ internal sealed class PvfEquipmentQualityDefinitionSource(PvfArchiveProvider pro
             if (cache.TryGetValue(itemId, out var existing)) return ValueTask.FromResult(existing);
             var archive = provider.Archive;
             PathsIndex(archive);
-            EquipmentQualityMaterialDefinition? found = null;
-            if (paths.TryGetValue(itemId, out var path))
-            {
-                var document = PvfDocument.Open(archive, path).AtRoot();
-                var values = document.Read(Type, PvfItemFieldRepeats.For(Type));
-                if (values.Count > 0 && values[0].IsString)
-                {
-                    var type = archive.ResolveString(values[0].Value).Trim().Trim('[', ']');
-                    if (type is "kaleido" or "kaleido box" or "gold kaleido" or "gold kaleido box" || itemId is 15 or 897)
-                    {
-                        var allowed = document.TryRead(AllowedTypes, out var list) && list.Count > 0
-                            ? list.Select(x => x.Trim().Trim('[', ']')).ToFrozenSet(StringComparer.Ordinal) : null;
-                        found = new(type is "gold kaleido" or "gold kaleido box", allowed);
-                    }
-                }
-            }
+            var found = paths.TryGetValue(itemId, out var path) ? Read(archive, itemId, path) : null;
             cache[itemId] = found;
             return ValueTask.FromResult(found);
         }
+    }
+
+    private static EquipmentQualityMaterialDefinition? Read(PvfArchive archive, int itemId, string path)
+    {
+        var document = PvfDocument.Open(archive, path).AtRoot();
+        // Some shipped list entries point to empty scripts. They are not quality materials.
+        if (!document.TryRead(Type, PvfItemFieldRepeats.For(Type), out var values)
+            || values is not [{ IsString: true } name, { Kind: PvfTokenKind.Int32, Value: 0 }]
+            || document.Sections.Count(s => s.Name == Type.Name) != 1) return null;
+        var type = archive.ResolveString(name.Value).Trim().Trim('[', ']');
+        var declaration = PvfStackableExtensions.Read(archive, path, document.Sections);
+        if (type is "kaleido" or "kaleido box" or "gold kaleido" or "gold kaleido box")
+        {
+            if (declaration is not null) return null;
+            var actions = document.Sections.Where(s => s.Name == "[action type]").ToArray();
+            if (actions.Length != 0 && (actions is not [{ Values:
+                [{ IsString: true } action, { Kind: PvfTokenKind.Int32, Value: 0 }] }]
+                || archive.ResolveString(action.Value) != "[kaleido]")) return null;
+        }
+        else if (declaration is not null || !A21StackableActions.IsQualityBox(itemId)
+            || !PvfStackableExtensions.PlainConsumable(archive, document.Sections, "[etc]")) return null;
+
+        var highest = type is "gold kaleido" or "gold kaleido box";
+        var restrictions = document.Sections.Where(s => s.Name == AllowedTypes.Name).ToArray();
+        if (restrictions.Length == 0) return new(highest, null);
+        if (restrictions is not [{ Values: { Count: > 0 } types }] || types.Any(t => !t.IsString)) return null;
+        var allowed = document.Read(AllowedTypes).Select(value => value.Trim().Trim('[', ']')).ToFrozenSet(StringComparer.Ordinal);
+        return allowed.Contains("") ? null : new(highest, allowed);
     }
 }

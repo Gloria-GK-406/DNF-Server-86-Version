@@ -1,11 +1,12 @@
-using System.Buffers.Binary;
-using System.IO.Compression;
+using System.Text;
 using System.Security.Cryptography;
-using Dfo.Pvf;
-using Dfo.Pvf.Codec;
-using Dfo.Pvf.Container;
+using PvfPackageContentRepair;
 using Dfo.Pvf.Tokens;
+using Dfo.Server.Abstractions.Events;
 using Dfo.Server.Data.Events;
+using Dfo.Server.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 if (args.Length != 3 || !int.TryParse(args[2], out var phase) || phase is < 1 or > 3)
 {
@@ -18,22 +19,33 @@ var output = Path.GetFullPath(args[1]);
 if (File.Exists(output) || input.Equals(output, StringComparison.OrdinalIgnoreCase))
     throw new IOException("Refuse to overwrite an archive.");
 
-using var archive = PvfArchive.Open(input);
-var edits = new Dictionary<int, byte[]>();
+if (!File.Exists(input)) throw new FileNotFoundException("Missing source archive.", input);
+var tickets = LoadDefinition(input)
+    ?? throw new InvalidDataException("Missing, ambiguous or inconsistent snorkeling tickets and fish rewards.");
+Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+using var patch = new Engine(input);
+var paths = patch.Archive.ReadList("stackable/stackable.lst").Paths(prefix: "stackable/");
+if (!tickets.Phases.TryGetValue(phase, out var selected)
+    || !tickets.Phases.TryGetValue(3, out var original))
+    throw new InvalidDataException("Missing or ambiguous snorkeling ticket declarations.");
+var chanceTicket = selected.ChanceTicket;
+var originalTicket = original.ChanceTicket;
+var edits = 0;
 var sharkMapPath = $"map/{SnorkelingContent.SharkRegularMapPath}";
 var alternateSharkMapPath = $"map/{SnorkelingContent.SharkAlternateMapPath}";
 const string sharkNpcPath = "npc/chn_summer_shark.npc";
 const string shopPath = "itemshop/chn_summer_shark.shp";
 const string eventPath = "event/chn_event/chn_snorkeling.evt";
-const int originalCoral = 490002344;
-var coral = SnorkelingContent.Coral(phase);
-var chanceTicket = SnorkelingContent.ChanceTicket(phase);
+var originalCoral = tickets.Regular.Rewards[0].ItemId;
+var coral = OfferCurrency(selected.MainOffer);
+if (OfferCurrency(original.MainOffer) != originalCoral)
+    throw new InvalidDataException("The base shop and reward list use different currencies.");
 var sharkMap = Read(sharkMapPath);
 const int npcWidth = 5;
 var sharkRow = NpcRows(sharkMap)
     .Single(start => sharkMap[start] == Number(SnorkelingContent.NpcId));
 if (sharkMap[sharkRow + 1] is not { Kind: PvfTokenKind.QuotedString } direction
-    || archive.ResolveString(direction.Value) != "[left]"
+    || direction.Text != "[left]"
     || sharkMap[sharkRow + 2] != Number(SnorkelingContent.SharkX)
     || sharkMap[sharkRow + 3] != Number(SnorkelingContent.SharkY)
     || sharkMap[sharkRow + 4] != Number(0))
@@ -50,15 +62,15 @@ if (alternatePlacement.Length == 0)
     alternateMap.InsertRange(Find(alternateMap, "[/NPC]"), placement);
     Save(alternateSharkMapPath, alternateMap);
 }
-else if (alternatePlacement is not [var row] || !alternateMap.GetRange(row, npcWidth).SequenceEqual(placement))
+else if (alternatePlacement is not [var row] || !Same(alternateMap.GetRange(row, npcWidth), placement))
     throw new InvalidDataException("The alternate Seria room has a different shark placement.");
 
-int[] common = [SnorkelingContent.UpgradeTicket, 490002426, 490002427, 490002435, 490002436];
+int[] common = [tickets.Upgrade, 490002426, 490002427, 490002435, 490002436];
 int[] phaseOffers = phase switch
 {
-    1 => [490002428, 490002434],
-    2 => [coral, 490002429, 490002430],
-    _ => [coral, 490002431, 490002432],
+    1 => [selected.MainOffer, 490002434],
+    2 => [coral, 490002429, selected.MainOffer],
+    _ => [coral, 490002431, selected.MainOffer],
 };
 
 var shop = Read(shopPath);
@@ -71,18 +83,26 @@ var ticket = Read(ticketPath);
 if (ticket.Any(token => IsTag(token, "[need material]") || IsTag(token, "[daily purchase limit]")
     || IsTag(token, "[reset daily purchase item]")))
     throw new InvalidDataException("The chance ticket already declares a shop price or limit.");
-var upgradeTemplate = Read(Stackable(SnorkelingContent.UpgradeTicket));
+var upgradeTemplate = Read(Stackable(tickets.Upgrade));
 var materialTerms = upgradeTemplate.GetRange(Find(upgradeTemplate, "[need material]"), 4);
 if (!IsTag(materialTerms[3], "[/need material]"))
     throw new InvalidDataException("Expected one material in the upgrade ticket price template.");
 SetInt(materialTerms, 1, coral);
-SetInt(materialTerms, 2, SnorkelingContent.ChanceTicketPrice);
-ticket.AddRange(materialTerms);
+const int defaultTicketPrice = 3;
+SetInt(materialTerms, 2, defaultTicketPrice);
 var dailyLimit = upgradeTemplate.GetRange(Find(upgradeTemplate, "[daily purchase limit]"), 3);
 SetInt(dailyLimit, 2, 1);
-ticket.AddRange(dailyLimit);
-var dailyResetTemplate = Read("stackable/10096296.stk");
-ticket.Add(dailyResetTemplate[Find(dailyResetTemplate, "[reset daily purchase item]")]);
+var firstExtension = ticket.FindIndex(token => token.Kind == PvfTokenKind.Identifier
+    && token.Text.StartsWith("[server ", StringComparison.OrdinalIgnoreCase));
+ticket.InsertRange(firstExtension < 0 ? ticket.Count : firstExtension,
+    [.. materialTerms, .. dailyLimit, Tag("[reset daily purchase item]")]);
+// Shop terms change the script fingerprint. Preserve its role explicitly in the derived archive.
+if (!ticket.Any(token => IsTag(token, "[server snorkeling phase]")))
+{
+    ticket.Add(Tag("[server snorkeling phase]"));
+    ticket.Add(Number(phase));
+    ticket.Add(Number(selected.MainOffer));
+}
 Save(ticketPath, ticket);
 
 foreach (var id in common)
@@ -104,62 +124,90 @@ foreach (var offset in new[] { 0, 10 })
 }
 Save(eventPath, activity);
 
-for (var id = 490002346; id <= 490002353; id++)
+var fishBoxes = new[] { tickets.Regular, tickets.Outfitted }
+    .SelectMany(group => group.Rewards.Skip(1).Select((reward, index) =>
+        (reward.ItemId, Rare: index == group.Rewards.Length - 2)));
+foreach (var (id, rare) in fishBoxes.Distinct())
 {
     var path = Stackable(id);
     var fish = Read(path);
-    var find = fish.FindIndex(t => t == Number(originalCoral));
-    if (find < 0 || fish.Count(token => token == Number(originalCoral)) != 1
-        || !IsTag(fish[find - 2], "[etc]") || fish[find + 1] != Number(10000))
-        throw new InvalidDataException($"Unexpected fish contents in {path}.");
-    SetInt(fish, find, coral);
-    if (id is 490002349 or 490002353)
+    // Only replace the reward item in each guaranteed pool. Identical integers in
+    // quantities, weights, prices and other fields are independent of the season.
+    var end = Find(fish, "[/booster info]");
+    var corals = 0;
+    var chances = 0;
+    for (var i = Find(fish, "[booster info]") + 1; i < end; i += 6)
     {
-        var ticketOffset = fish.FindIndex(t => t == Number(490002342));
-        if (ticketOffset < 2 || !IsTag(fish[ticketOffset - 2], "[etc]"))
-            throw new InvalidDataException($"Missing third phase ticket in {path}.");
-        SetInt(fish, ticketOffset, chanceTicket);
+        if (end - i < 6 || !IsTag(fish[i], "[etc]") || fish[i + 1] != Number(1)
+            || fish[i + 2] is not { Kind: PvfTokenKind.Int32, Value: > 0 } prize
+            || fish[i + 3] is not { Kind: PvfTokenKind.Int32, Value: > 0 }
+            || fish[i + 4] is not { Kind: PvfTokenKind.Int32, Value: > 0 } || !IsTag(fish[i + 5], "[/etc]"))
+            throw new InvalidDataException($"Unexpected fish reward pool in {path}.");
+        if (prize.Value == originalCoral) { SetInt(fish, i + 2, coral); corals++; }
+        if (prize.Value == originalTicket) { SetInt(fish, i + 2, chanceTicket); chances++; }
     }
+    if (corals != 1 || chances != (rare ? 1 : 0))
+        throw new InvalidDataException($"Unexpected phase rewards in {path}.");
     Save(path, fish);
 }
 
 foreach (var id in phaseOffers.Where(id => id != coral))
     RequireInt(Read(Stackable(id)), "[need material]", coral);
 if (phase > 1)
-    RequireInt(Read(Stackable(coral)), "[need material]", SnorkelingContent.Coral(phase - 1));
-if (edits.Count == 0)
+    RequireInt(Read(Stackable(coral)), "[need material]", OfferCurrency(tickets.Phases[phase - 1].MainOffer));
+if (edits == 0)
     throw new InvalidDataException("Source already matches the requested patch.");
 
-WriteArchive(input, output, edits);
-using (var patched = PvfArchive.Open(output))
+var staged = output + $".{Guid.NewGuid():N}.pvf";
+try
 {
-    if (patched.FileCount != archive.FileCount || patched.ChunkCount != archive.ChunkCount + 1)
-        throw new InvalidDataException("Patched archive counts differ.");
-    for (var i = 0; i < archive.FileCount; i++)
-    {
-        if (edits.TryGetValue(i, out var bytes))
-        {
-            if (!patched.GetFileBytes(i).SequenceEqual(bytes))
-                throw new InvalidDataException($"Patched script {i} failed readback.");
-        }
-        else if (archive.GetEntry(i) != patched.GetEntry(i))
-            throw new InvalidDataException($"Unrelated archive entry {i} was modified.");
-    }
+    patch.Write(staged);
+    // Reopen through the server reader, including both groups and every fish's inner prizes,
+    // before publishing a file that can be selected as an activity archive.
+    if (LoadDefinition(staged) is not { } patched || patched.Upgrade != tickets.Upgrade
+        || patched.Regular.Rewards[0].ItemId != coral || patched.Outfitted.Rewards[0].ItemId != coral
+        || !patched.Phases.OrderBy(row => row.Key).SequenceEqual(tickets.Phases.OrderBy(row => row.Key)))
+        throw new InvalidDataException("The derived archive has inconsistent snorkeling tickets or fish rewards.");
+    File.Move(staged, output);
+}
+finally
+{
+    File.Delete(staged);
 }
 using (var generated = File.OpenRead(output))
-    Console.WriteLine($"Phase {phase}: {edits.Count} changed scripts, SHA-256 {Convert.ToHexString(SHA256.HashData(generated))}");
+    Console.WriteLine($"Phase {phase}: {edits} changed scripts, SHA-256 {Convert.ToHexString(SHA256.HashData(generated))}");
 return 0;
 
-static string Stackable(int itemId) => $"stackable/chn_{itemId}.stk";
-static PvfToken Number(int value) => new(PvfTokenKind.Int32, value);
+static SnorkelingDefinition? LoadDefinition(string path)
+{
+    var services = new ServiceCollection();
+    new InfrastructureModule().ConfigureServices(services, new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["Pvf:ArchivePath"] = path }).Build());
+    using var provider = services.BuildServiceProvider();
+    return provider.GetRequiredService<ISnorkelingContentSource>().Load();
+}
 
-bool IsTag(PvfToken token, string name) =>
-    token.Kind == PvfTokenKind.Identifier && archive.ResolveString(token.Value) == name;
+int OfferCurrency(int id)
+{
+    var offer = Read(Stackable(id));
+    var index = Find(offer, "[need material]");
+    if (offer[index + 1] is not { Kind: PvfTokenKind.Int32, Value: > 0 } item
+        || offer[index + 2] is not { Kind: PvfTokenKind.Int32, Value: > 0 }
+        || !IsTag(offer[index + 3], "[/need material]"))
+        throw new InvalidDataException("The representative offer must have exactly one material currency.");
+    return item.Value;
+}
 
-int Find(List<PvfToken> tokens, string name) =>
+string Stackable(int itemId) => paths[itemId];
+static Sym Number(int value) => Sym.Int(value);
+static Sym Tag(string name) => new(PvfTokenKind.Identifier, 0, Narrow: Encoding.UTF8.GetBytes(name));
+
+static bool IsTag(Sym token, string name) => token.Kind == PvfTokenKind.Identifier && token.Text == name;
+
+int Find(List<Sym> tokens, string name) =>
     Enumerable.Range(0, tokens.Count).Single(index => IsTag(tokens[index], name));
 
-IEnumerable<int> NpcRows(List<PvfToken> tokens)
+IEnumerable<int> NpcRows(List<Sym> tokens)
 {
     var start = Find(tokens, "[NPC]") + 1;
     var length = Find(tokens, "[/NPC]") - start;
@@ -168,15 +216,15 @@ IEnumerable<int> NpcRows(List<PvfToken> tokens)
     return Enumerable.Range(0, length / npcWidth).Select(row => start + row * npcWidth);
 }
 
-void RequireInt(List<PvfToken> tokens, string field, int expected)
+void RequireInt(List<Sym> tokens, string field, int expected)
 {
     if (tokens[Find(tokens, field) + 1] != Number(expected))
         throw new InvalidDataException($"Unexpected {field}, expected {expected}.");
 }
 
-static void SetInt(List<PvfToken> tokens, int index, int value) => tokens[index] = Number(value);
+static void SetInt(List<Sym> tokens, int index, int value) => tokens[index] = Number(value);
 
-void ReplaceList(List<PvfToken> tokens, string field, IReadOnlyList<int> values)
+void ReplaceList(List<Sym> tokens, string field, IReadOnlyList<int> values)
 {
     var begin = Find(tokens, field) + 1;
     var end = Find(tokens, "[/item list]");
@@ -186,76 +234,14 @@ void ReplaceList(List<PvfToken> tokens, string field, IReadOnlyList<int> values)
     tokens.InsertRange(begin, values.Select(Number));
 }
 
-List<PvfToken> Read(string path)
+List<Sym> Read(string path) => patch.Read(path);
+
+static bool Same(List<Sym> first, List<Sym> second) =>
+    first.Count == second.Count && first.Zip(second).All(pair => pair.First.SameAs(pair.Second));
+
+void Save(string path, List<Sym> tokens)
 {
-    var index = archive.FindFile(path);
-    if (index < 0 || !archive.GetEntry(index).IsScript)
-        throw new InvalidDataException($"Missing script: {path}");
-    var reader = archive.OpenScript(index);
-    var tokens = new List<PvfToken>();
-    while (reader.Read(out var token))
-        tokens.Add(token);
-    return tokens;
-}
-
-void Save(string path, List<PvfToken> tokens)
-{
-    var bytes = new byte[tokens.Count * PvfToken.Size];
-    for (var i = 0; i < tokens.Count; i++)
-    {
-        bytes[i * PvfToken.Size] = (byte)tokens[i].Kind;
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i * PvfToken.Size + 1), tokens[i].Value);
-    }
-    var index = archive.FindFile(path);
-    if (!archive.GetFileBytes(index).SequenceEqual(bytes))
-        edits.Add(index, bytes);
-}
-
-static void WriteArchive(string input, string output, Dictionary<int, byte[]> replacements)
-{
-    var source = File.ReadAllBytes(input);
-    var headerBytes = source.AsSpan(0, PvfHeader.Size).ToArray();
-    PvfCipher.DecryptSection("HeaD", headerBytes);
-    var header = PvfHeader.Read(headerBytes, source.Length);
-    var layout = new SectionLayout(header);
-    var entries = source.AsSpan(checked((int)layout.FileTableOffset), layout.FileTableLength).ToArray();
-    var chunks = source.AsSpan(checked((int)layout.ChunkTableOffset), layout.ChunkTableLength).ToArray();
-    PvfCipher.DecryptSection("GRPI", chunks);
-    if (BinaryPrimitives.ReadInt32LittleEndian(chunks.AsSpan(chunks.Length - 8)) != header.BodySize)
-        throw new InvalidDataException("The archive body has unindexed bytes.");
-
-    using var raw = new MemoryStream();
-    foreach (var (index, bytes) in replacements.OrderBy(pair => pair.Key))
-    {
-        var entry = entries.AsSpan(index * PvfHeader.FileEntrySize, PvfHeader.FileEntrySize);
-        BinaryPrimitives.WriteInt32LittleEndian(entry[8..], header.ChunkCount);
-        BinaryPrimitives.WriteInt32LittleEndian(entry[12..], checked((int)raw.Length));
-        BinaryPrimitives.WriteInt32LittleEndian(entry[16..], bytes.Length);
-        raw.Write(bytes);
-    }
-    using var compressed = new MemoryStream();
-    using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
-        raw.WriteTo(zlib);
-    var chunk = compressed.ToArray();
-    PvfCipher.DecryptSection("BodY", chunk);
-
-    var expanded = new byte[chunks.Length + PvfHeader.ChunkEntrySize];
-    chunks.CopyTo(expanded, 0);
-    var newBodySize = checked(header.BodySize + chunk.Length);
-    BinaryPrimitives.WriteInt32LittleEndian(expanded.AsSpan(chunks.Length), newBodySize);
-    BinaryPrimitives.WriteInt32LittleEndian(expanded.AsSpan(chunks.Length + 4), checked((int)raw.Length));
-    BinaryPrimitives.WriteInt32LittleEndian(headerBytes.AsSpan(32), newBodySize);
-    BinaryPrimitives.WriteInt32LittleEndian(headerBytes.AsSpan(36), checked(header.ChunkCount + 1));
-    PvfCipher.DecryptSection("HeaD", headerBytes);
-    PvfCipher.DecryptSection("GRPI", expanded);
-
-    // Preserve existing name pools, hashes and body chunks, redirecting only the patched script rows.
-    using var target = new FileStream(output, FileMode.CreateNew, FileAccess.Write);
-    target.Write(headerBytes);
-    target.Write(entries);
-    target.Write(source.AsSpan(checked((int)layout.HashTableOffset), checked((int)(layout.ChunkTableOffset - layout.HashTableOffset))));
-    target.Write(expanded);
-    target.Write(source.AsSpan(checked((int)layout.BodyOffset), header.BodySize));
-    target.Write(chunk);
-    target.Write(source.AsSpan(checked((int)layout.BodyOffset + header.BodySize)));
+    if (Same(Read(path), tokens)) return;
+    patch.Replace(path, tokens, $"Configure snorkeling phase {phase}");
+    edits++;
 }

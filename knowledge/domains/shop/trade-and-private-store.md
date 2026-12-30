@@ -35,6 +35,7 @@ code_roots:
   - Server/src/Dfo.Server.Abstractions/PrivateStore
   - Server/src/Dfo.Server.Application/Trade
   - Server/src/Dfo.Server.Application/PrivateStore
+  - Server/src/Dfo.Server.Infrastructure/Content/PvfPrivateStoreDollDefinitionSource.cs
   - Server/src/Dfo.Server.Persistence/PrivateStore
   - Server/src/Dfo.Server.Persistence/Inventory/SqliteItemDomainStore.PrivateStore.cs
   - Server/src/Dfo.Server.Protocol/Game/Trade
@@ -44,7 +45,7 @@ code_roots:
 evidence:
   - Document/tasks/player-trade-41/a21-user-test.md
   - E:/Project/DNF/Backups/docs-retired-202612/workspace-document-root/Document/个人商店实现方案-20261113.md
-updated: 2026-12-13
+updated: 2026-12-30
 ---
 
 # 玩家面交交易与个人商店
@@ -110,8 +111,22 @@ Confirmed (最终确认；仅在双方均达 Confirmed 时触发原子结算 Set
 - **准入与占用**：开店时检查 `IsInWorld`、活动占用冲突（`ActivityAdmission.PrivateStoreOpening`）以及角色当前所在城镇区域与请求 `(townId, areaId)` 一致；开店后立即在 `CharacterActivityStore` 中持有 `CharacterActivity.PrivateStall`。
 - **两种开店资格（`PrivateStoreRuleService`）**：
   - **契约许可摆摊**：账号需持有未过期的 **阿拉德商贸许可证（`PremiumServiceType.PrivateStoreLicense`，高级服务 8）** 或 **拍卖行优惠券（`PremiumServiceType.AuctionCoupon`，高级服务 29）**；最多陈列 **14 格**（`displaySlot 0..13`），成交款即时入卖家携带金币。
-  - **人偶道具摆摊**：开店时指定人偶槽位（物品 `2600471` / `2600472` / `2600473` 分别对应 **1 / 2 / 3 格**），在上架确认（`DisplayAsync`）时于同一事务内消耗人偶；人偶店成交所得与关店剩余物品统一走系统邮件（主题 `"个人商店"`）。
+  - **人偶道具摆摊**。开店时按人偶槽内实际模板读取档位，确认上架时再次检查同槽、同模板，与托管货物在同一事务内扣除一只人偶。人偶店成交所得与关店剩余物品统一通过主题为“个人商店”的系统邮件退回。
 - **手续费**：按 A21 PVF 许可证说明收取 **1%**（`amount / 100` 整数截断；当前服务端未区分交易场免税频道）。
+
+#### 人偶的 PVF 定义
+
+**ContentStatic / Confirmed**。0.4.4 的 `stackable/professional/common/doll_shop1.stk` 至 `doll_shop3.stk` 均为 `[stackable type] [expert town potion] 0` 和 `[expert type] [doll_controller]`。在顶层写一条原生 `[shop doll]` 即可设定档位。无须附加服务端标记。
+
+| 原生档位 | 最多陈列件数 | 0.4.4 模板示例 |
+|---|---|---|
+| `[shop doll] 0` | 1 | 2600471 |
+| `[shop doll] 1` | 2 | 2600472 |
+| `[shop doll] 2` | 3 | 2600473 |
+
+**CurrentImplementation / Confirmed**。`PvfPrivateStoreDollDefinitionSource` 预热列表后按需读取人偶。缺失、重复、嵌套、越界、错误类型、额外操作数和混入其他动作或服务端效果均不取得人偶资格。指定无效人偶时不能退回 14 格许可摊位。
+
+**ClientStatic / High**。[开店](../../../protocol/game/client-to-server/0x0055.md) 和 [上架](../../../protocol/game/client-to-server/0x0057.md) 使用栏位。A21 内存镜像 `AAAE2421…B9C8A3D` 的 `.text` 未见上述三个模板号的直接比较。开店构包点仍未定位，现有实机样本仅覆盖无需人偶的开店。换号已通过服务端合成 PVF 测试，尚未实机确认。
 
 ### 2. 物品托管与事务一致性（`private_store_custody`）
 

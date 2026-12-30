@@ -39,8 +39,9 @@ public static class ItemTraitClassification
             13 => ItemTraits.GuardianGem,
             _ => ItemTraits.None,
         };
-        // A21 stackable.lst tower consumables 6516..6525 and clear cube 6515.
-        if (itemId is >= 6515 and <= 6525 && traits is ItemTraits.Consumable or ItemTraits.Material)
+        // A21 VA 026D80D7..026D80DE substitutes this cube for the ordinary clear cube in tower mode.
+        // Potion admission is derived from PVF on ItemPlacement and is not part of a stored core.
+        if (itemId == 6515 && traits == ItemTraits.Material)
             traits |= ItemTraits.Tower;
         return traits != ItemTraits.None && AccountMaterialCatalog.ContainsItem(itemId)
             ? traits | ItemTraits.AccountShared : traits;

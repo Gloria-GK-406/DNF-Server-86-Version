@@ -45,6 +45,10 @@ internal sealed class ItemGrantDomainService(ICharacterBusinessInventoryDomainSe
     {
         var session = items.SessionIn(Transaction);
         if (!container.TryGetOwner(out _, out var type)) throw new ArgumentException("A new persistent item needs a canonical owner.", nameof(container));
+        // This direct persistent write bypasses the business container's normal admission check.
+        if (item.IsPile && item.LegacyKind != 0 && await placements.PlacementForAsync(item.ItemId, ct).ConfigureAwait(false)
+            is { Destination.Space: BusinessInventorySpace.TowerQuickSlot })
+            throw new InvalidOperationException("Tower items have no persistent destination.");
         if (!(type == InventoryContainerType.Main && slot is 1 or 2))
         {
             var business = LegacyInventoryStorageCoordinates.ToBusiness(new(type, slot), item.LegacyKind);

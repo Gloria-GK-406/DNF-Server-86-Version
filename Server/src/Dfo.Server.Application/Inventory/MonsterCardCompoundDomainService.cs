@@ -16,9 +16,7 @@ internal sealed class MonsterCardCompoundRuleService(IMonsterCardCompoundDefinit
 
     public async ValueTask<Preparation> DrawAsync(int binderId, int firstId, int secondId, CancellationToken ct)
     {
-        // These are the two ordinary PVF families with the two-card description.
-        if (binderId is not (2600479 or 2600480 or 2600481 or 2682573 or 2682574 or 2682575)
-            || await content.GetBinderTypeAsync(binderId, ct).ConfigureAwait(false) is not { } bindType
+        if (await content.GetBinderTypeAsync(binderId, ct).ConfigureAwait(false) is not { } bindType
             || bindType is < 0 or > 2
             || await content.GetMaterialRarityAsync(firstId, ct).ConfigureAwait(false) is not { } rarity
             || rarity is < 0 or > 3

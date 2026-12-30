@@ -32,7 +32,8 @@ public sealed record EquipmentOutworldDecision(
     byte AmplifyType = 0,
     ushort AmplifyValue = 0,
     bool Cleared = false,
-    int Seed = 0);
+    int Seed = 0,
+    bool RequiresTown = false);
 
 public sealed record EquipmentOutworldReceipt(
     SelectedSessionIdentity Session,

@@ -29,7 +29,7 @@ public sealed partial class ItemDeliveryTests
     private sealed class MixedDays : IDailyRefillRuleService
     {
         private readonly DailyRefillRuleService rules = new(new SixOClock(), []);
-        public bool UsesIndependentPeriod(DailyRefillRule rule) => rule.ItemId == 9001;
+        public ValueTask<IReadOnlySet<int>> IndependentTicketIdsAsync(CancellationToken ct) => ValueTask.FromResult<IReadOnlySet<int>>(new HashSet<int> { 9001 });
         public string PeriodOf(DateTimeOffset at) => rules.PeriodOf(at);
         public bool IsDue(string? claimed, string period) => rules.IsDue(claimed, period);
         public int GrantFor(DailyRefillRule rule, int count) => rules.GrantFor(rule, count);

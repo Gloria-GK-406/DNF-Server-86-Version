@@ -23,6 +23,7 @@ internal sealed partial class HousingOperations(HousingState state, IMarriageHou
 {
     public ValueTask<ItemSnapshot> TemplateAsync(int itemId, CancellationToken ct) => templates.TemplateAsync(itemId, ct);
     public MarriageHousingContent Rules => housingRules.Content();
+    public int? RingTicket(int targetLevel) => housingRules.RingTicket(targetLevel);
     public long Period => days.PeriodStart(clock.GetUtcNow()).ToUnixTimeMilliseconds();
 
     public async ValueTask<HousingResult> ExecuteAsync(SelectedSessionIdentity actor, MarriageRelation relation,

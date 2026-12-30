@@ -26,8 +26,11 @@ internal sealed partial class PvfEquipmentEnchantContentSource
         {
             var archive = provider.Archive;
             StackablesIndex(archive);
-            var type = stackables.TryGetValue(itemId, out var relative)
+            var type = A21StackableActions.HasCardBinderWindow(itemId)
+                && stackables.TryGetValue(itemId, out var relative)
                 && PvfDocument.TryOpen(archive, "stackable/" + relative, PvfPreamble.Ignore)?.AtRoot() is { } binder
+                && PvfStackableExtensions.Enabled(PvfStackableExtensions.Read(archive, "stackable/" + relative, binder.Sections), "[server card compound]")
+                && PvfStackableExtensions.HasType(archive, binder.Sections, "[expert town potion]")
                 ? PvfSections.SingleInt32(archive, binder.Sections, CardBinderType, PvfRepeats.AsUndeclared, "card binder")
                 : null;
             return ValueTask.FromResult(type);

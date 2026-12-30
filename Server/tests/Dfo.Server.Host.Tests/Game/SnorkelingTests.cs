@@ -29,6 +29,33 @@ namespace Dfo.Server.Host.Tests.Game;
 public sealed class SnorkelingTests
 {
     [Fact]
+    [Trait("Category", "Unit")]
+    public async Task The_selected_ticket_shelf_and_reward_currency_must_all_match_the_active_phase()
+    {
+        var content = new Content { Phase = 3 };
+        var rules = new SnorkelingRuleService(content, content, content, content);
+        Assert.Null((await rules.CheckContentAsync(3, default)).UnavailableReason);
+        Assert.NotNull((await rules.CheckContentAsync(2, default)).UnavailableReason);
+        content.OfferPresent = false;
+        Assert.NotNull((await rules.CheckContentAsync(3, default)).UnavailableReason);
+        content.OfferPresent = true;
+        content.OfferCurrency = 123456;
+        Assert.NotNull((await rules.CheckContentAsync(3, default)).UnavailableReason);
+        content.OfferCurrency = null;
+        content.ChancePrice = 11;
+        content.UpgradePrice = 17;
+        Assert.Null((await rules.CheckContentAsync(3, default)).UnavailableReason);
+        content.ChancePrice = 0;
+        Assert.NotNull((await rules.CheckContentAsync(3, default)).UnavailableReason);
+        content.ChancePrice = 11;
+        content.UpgradePrice = -1;
+        Assert.NotNull((await rules.CheckContentAsync(3, default)).UnavailableReason);
+        content.UpgradePrice = 17;
+        content.DailyUpgrade = true;
+        Assert.NotNull((await rules.CheckContentAsync(3, default)).UnavailableReason);
+    }
+
+    [Fact]
     public Task Earned_coral_buys_and_uses_a_ticket_through_registered_game_messages() => ExerciseShopAsync(null);
 
     [SnorkelingPvfTheory]
@@ -62,6 +89,8 @@ public sealed class SnorkelingTests
                         ? ValueTask.FromResult(new QuestProgressReport(null, [], null)) : null));
                 if (archive is null)
                 {
+                    services.AddSingleton<ISnorkelingContentSource>(content);
+                    services.AddSingleton<IItemUseRuleDefinitionSource>(content);
                     services.AddSingleton<INpcShopDefinitionSource>(content);
                     services.AddSingleton<IItemPlacementDefinitionSource>(content);
                     services.AddSingleton<ITownDefinitionSource>(content);
@@ -88,8 +117,11 @@ public sealed class SnorkelingTests
         var snorkeling = sp.GetRequiredService<ISnorkelingDomainService>();
         var account = new AccountId(1);
         var eventId = SnorkelingEvent.Definition.EventId;
-        var ticket = SnorkelingContent.ChanceTicket(phase);
-        var coral = SnorkelingContent.Coral(phase);
+        var tickets = Assert.IsType<SnorkelingDefinition>(sp.GetRequiredService<ISnorkelingContentSource>().Load());
+        var ticket = tickets.Phases[phase].ChanceTicket;
+        var coral = tickets.Outfitted.Rewards[0].ItemId;
+        if (archive is not null)
+            await AssertFishPrizesAsync(sp, tickets, ticket, coral);
         var mailbox = TestUseCase.Mailbox(sp);
         const int port = 17200;
         var user = await GmTestPlayers.ConnectAsync(host, 1, port);
@@ -139,16 +171,16 @@ public sealed class SnorkelingTests
         Assert.Equal(1, (await Dive(1))[15]);
         await ClaimCoral(1);
         Assert.Equal(6, await Held(coral));
-        Assert.Equal(1, (await Buy(SnorkelingContent.UpgradeTicket))[15]);
+        Assert.Equal(1, (await Buy(tickets.Upgrade))[15]);
         Assert.Equal(2, await Held(coral));
-        await Use(SnorkelingContent.UpgradeTicket, Dfo.Server.Protocol.Game.Snorkeling.SnorkelingTicketCoupon.UpgradeAction);
+        await Use(tickets.Upgrade, Dfo.Server.Protocol.Game.Snorkeling.SnorkelingTicketCoupon.UpgradeAction);
         Assert.Equal(1, (await snorkeling.ReadAsync(account, clock.Now, default))!.EquipmentLevel);
 
         if (archive is null)
         {
             content.Phase = 2;
             await Change(changes with { ExpectedRevision = 2, Parameters = JsonSerializer.SerializeToElement(new { phase = 2 }) });
-            await AssertDailyLimit(SnorkelingContent.ChanceTicket(2));
+            await AssertDailyLimit(tickets.Phases[2].ChanceTicket);
             content.Phase = 1;
             await Change(changes with { ExpectedRevision = 3 });
         }
@@ -279,7 +311,10 @@ public sealed class SnorkelingTests
         await using var host = await GmTestHost.StartAsync(clock: clock, configureServices: services =>
         {
             services.AddSingleton<INpcShopDefinitionSource>(content);
-            services.AddSingleton<IDungeonDefinitionSource>(content);
+            services.AddSingleton<ISnorkelingContentSource>(content);
+            services.AddSingleton<IItemUseRuleDefinitionSource>(content);
+            // Scope the synthetic dungeon to snorkeling. Startup still loads unrelated native dungeons.
+            services.AddSingleton(new SnorkelingRuleService(content, content, content, content));
             services.AddSingleton<IItemPlacementDefinitionSource>(content);
             services.AddSingleton<ITownDefinitionSource>(content);
             services.AddSingleton(TestRequired.Absent<ICharacterItemUseDomainService>((method, _) =>
@@ -287,9 +322,9 @@ public sealed class SnorkelingTests
                     ? ValueTask.FromResult(ItemUsability.Allowed) : null));
         });
         await GmTestPlayers.SeedAsync(host);
-        await SeedTicket(host, 1, 65, SnorkelingContent.ChanceTicket(1), 2);
-        await SeedTicket(host, 1, 66, SnorkelingContent.ChanceTicket(2), 1);
-        await SeedTicket(host, 47, 65, SnorkelingContent.UpgradeTicket, 5);
+        await SeedTicket(host, 1, 65, content.Load().Phases[1].ChanceTicket, 2);
+        await SeedTicket(host, 1, 66, content.Load().Phases[2].ChanceTicket, 1);
+        await SeedTicket(host, 47, 65, content.Load().Upgrade, 5);
         var sp = host.Services;
         var management = sp.GetRequiredService<IEventManagementDomainService>();
         var snorkeling = sp.GetRequiredService<ISnorkelingDomainService>();
@@ -468,7 +503,7 @@ public sealed class SnorkelingTests
     public void Dive_rules_choose_catch_and_rewards(int phase, int level, int roll, int totalDives,
         SnorkelingCatch expectedCatch, int itemId, int quantity)
     {
-        var (caught, grants) = SnorkelingRuleService.DrawReward(phase, level, totalDives, roll);
+        var (caught, grants) = SnorkelingRuleService.DrawReward(Content.Rewards(phase), level, totalDives, roll);
         Assert.Equal(expectedCatch, caught);
         Assert.Equal(new ItemDeliveryGrant(itemId, quantity), grants[0]);
         Assert.Equal(totalDives == 10 ? 2 : 1, grants.Count);
@@ -482,11 +517,29 @@ public sealed class SnorkelingTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class Content : INpcShopDefinitionSource, IDungeonDefinitionSource, IItemPlacementDefinitionSource, ITownDefinitionSource
+    private sealed class Content : INpcShopDefinitionSource, IDungeonDefinitionSource, IItemPlacementDefinitionSource,
+        ITownDefinitionSource, ISnorkelingContentSource, IItemUseRuleDefinitionSource
     {
+        // Non-contiguous IDs exercise phase selection and the shared daily purchase counter.
+        private static readonly IReadOnlyDictionary<int, SnorkelingPhase> Tickets = new Dictionary<int, SnorkelingPhase>
+        {
+            [1] = new(910030, 920010), [2] = new(910004, 920020), [3] = new(910132, 920030),
+        };
+        public SnorkelingDefinition Load() => new(910021, Tickets, Rewards(Phase), Rewards(Phase));
+
+        internal static SnorkelingRewardGroup Rewards(int phase) => new(
+            [new(Coral(phase), 3), new(490002350, 1), new(490002351, 1), new(490002352, 1), new(490002353, 1)],
+            [[0, 0, 0, 0], [1000, 0, 0, 0], [700, 300, 0, 0], [400, 580, 20, 0], [350, 600, 45, 5]]);
+
+        private static int Coral(int phase) => phase switch { 1 => 490002343, 2 => 490002345, _ => 490002344 };
         public int Phase { get; set; } = 1;
         public bool MilestoneAvailable { get; set; } = true;
         public bool StaticShark { get; set; } = true;
+        public bool OfferPresent { get; set; } = true;
+        public int? OfferCurrency { get; set; }
+        public int ChancePrice { get; set; } = 3;
+        public int UpgradePrice { get; set; } = 4;
+        public bool DailyUpgrade { get; set; }
 
         public ValueTask<IReadOnlyList<TownDefinition>> GetAllAsync(CancellationToken ct) =>
             ValueTask.FromResult<IReadOnlyList<TownDefinition>>([]);
@@ -501,15 +554,27 @@ public sealed class SnorkelingTests
 
         public ValueTask<NpcShopDefinition?> GetShopAsync(int npcId, CancellationToken ct) =>
             ValueTask.FromResult<NpcShopDefinition?>(new(npcId, SnorkelingContent.ShopId,
-                [new(null, [SnorkelingContent.UpgradeTicket, SnorkelingContent.ChanceTicket(Phase), Phase == 1 ? 490002428 : 490002430])]));
+                [new(null, [Load().Upgrade, Tickets[Phase].ChanceTicket,
+                    OfferPresent ? Tickets[Phase].MainOffer : Tickets[1].MainOffer])]));
 
         public ValueTask<NpcShopDefinition?> GetShopVariantAsync(int npcId, int shopId, CancellationToken ct) => GetShopAsync(npcId, ct);
 
         public ValueTask<NpcShopItemDefinition?> GetItemAsync(int itemId, CancellationToken ct) =>
-            ValueTask.FromResult<NpcShopItemDefinition?>(SnorkelingContent.IsChanceTicket(itemId)
-                ? new(itemId, null, 0, [new(SnorkelingContent.Coral(Phase), SnorkelingContent.ChanceTicketPrice)],
-                    new(NpcShopLimitScope.Account, 1, true), 0, false, true)
-                : new(itemId, null, 0, [new(SnorkelingContent.Coral(Phase), 4)], null, 0, false, true));
+            ValueTask.FromResult<NpcShopItemDefinition?>(itemId == Load().Upgrade
+                ? new(itemId, null, 0, [new(Coral(Phase), UpgradePrice)],
+                    new(NpcShopLimitScope.Account, 4, DailyUpgrade), 0, false, true)
+                : Tickets.Values.Any(t => t.ChanceTicket == itemId)
+                    ? new(itemId, null, 0, [new(Coral(Phase), ChancePrice)],
+                        new(NpcShopLimitScope.Account, 1, true), 0, false, true)
+                    : new(itemId, null, 0, [new(OfferCurrency ?? Coral(Phase), 40)], null, 0, false, true));
+
+        ValueTask<ItemUseRule?> IItemUseRuleDefinitionSource.GetAsync(int itemId, CancellationToken ct)
+        {
+            var action = itemId == Load().Upgrade ? "[snorkeling upgrade item]"
+                : Tickets.Values.Any(t => t.ChanceTicket == itemId) ? "[snorkeling chance item]" : null;
+            return ValueTask.FromResult<ItemUseRule?>(action is null ? null
+                : new(true, 0, 0, 1, ItemJobRestriction.Any, ItemPlaceRestriction.Anywhere, Action: action));
+        }
 
         ValueTask<DungeonDefinition?> IDungeonDefinitionSource.GetAsync(int dungeonId, CancellationToken ct) =>
             ValueTask.FromResult<DungeonDefinition?>(new(dungeonId, "fixture.dgn", 1, true, [])
@@ -520,6 +585,33 @@ public sealed class SnorkelingTests
         ValueTask<ItemPlacement?> IItemPlacementDefinitionSource.GetAsync(int itemId, CancellationToken ct) =>
             ValueTask.FromResult<ItemPlacement?>(itemId == SnorkelingContent.MilestoneItem && !MilestoneAvailable ? null
                 : new(2, 1000, new(BusinessInventorySpace.Consumable, 0, 47)));
+    }
+
+    private static async Task AssertFishPrizesAsync(IServiceProvider services, SnorkelingDefinition tickets, int ticket, int coral)
+    {
+        var packages = services.GetRequiredService<IPackageOpeningDefinitionSource>();
+        var shops = services.GetRequiredService<INpcShopDefinitionSource>();
+        var phaseItems = new HashSet<int>();
+        foreach (var selected in tickets.Phases.Values)
+        {
+            var offer = await shops.GetItemAsync(selected.MainOffer, default);
+            var currency = Assert.Single(offer!.Materials).ItemId;
+            Assert.True(phaseItems.Add(currency));
+            Assert.True(phaseItems.Add(selected.ChanceTicket));
+            if (selected.ChanceTicket == ticket) Assert.Equal(coral, currency);
+        }
+        foreach (var group in new[] { tickets.Regular, tickets.Outfitted })
+        {
+            Assert.Equal(coral, group.Rewards[0].ItemId);
+            for (var i = 1; i < group.Rewards.Length; i++)
+            {
+                var box = Assert.IsType<OpeningPackageDefinition>(await packages.GetAsync(group.Rewards[i].ItemId, default));
+                Assert.Empty(box.Diagnostics);
+                var prizes = box.Pools.Select(pool => Assert.Single(pool.Choices).Reward.ItemId).Where(phaseItems.Contains);
+                int[] expected = i == group.Rewards.Length - 1 ? [coral, ticket] : [coral];
+                Assert.Equal(expected.Order(), prizes.Order());
+            }
+        }
     }
 
     private sealed class SnorkelingPvfTheory : TheoryAttribute

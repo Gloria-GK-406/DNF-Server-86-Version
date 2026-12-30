@@ -74,7 +74,7 @@ evidence:
   - eacd6d279731:Document/tasks/seria-equipment-compound/spec.md
   - Document/tasks/requiem-weapon/design.md
   - Document/tasks/recipe-crafting/Human-Test-List.md
-updated: 2026-12-25
+updated: 2026-12-30
 ---
 
 # 装备合成、卡片升级与衍生道具玩法
@@ -131,7 +131,7 @@ updated: 2026-12-25
 
 ### 4.1 怪物卡片合成（`CMD 0x019E`）
 
-- 由 `MonsterCardCompoundDomainService` / `MonsterCardCompoundRuleService` 承载，要求角色处于城镇，消耗消耗品/快捷栏中的指定卡片合成器（PVF 两卡家族：`2600479–2600481` / `2682573–2682575`）以及材料/副职业材料栏中的两张**同稀有度**（`0..3`）卡片（支持同槽数量 ≥2）。
+- 由 `MonsterCardCompoundDomainService` / `MonsterCardCompoundRuleService` 承载，要求角色处于城镇，消耗消耗品/快捷栏中的[两卡合成器](consumable-flags.md)（`[server card compound] 1`，另有 `[monstercard bind]` 0–2。0.4.4 普通结算为 `2600479–2600481` 和 `2682573–2682575`。另有 `10006169`、`10099009` 具备[客户端专用入口](../../../protocol/game/client-to-server/0x019E.md)，普通结算不自动开放）以及材料/副职业材料栏中的两张**同稀有度**（`0..3`）卡片（支持同槽数量 ≥2）。
 - 依据合成器绑定类型与万分比升品率（`RateScale = 10,000`）判定是否升入下一稀有度池（稀有度 3 不再升品），按权重抽取产物并约束落入卡片对应分区。
 
 ### 4.2 怪物卡片升级（`CMD 0x025C`）

@@ -23,14 +23,37 @@ internal sealed class PvfCreatureCapsuleDefinitionSource(PvfArchiveProvider prov
 
     private readonly Lock gate = new();
     private CreatureCapsuleTables? tables;
+    private IReadOnlyDictionary<int, string>? paths;
+    private readonly Dictionary<int, CreatureSealTool?> tools = [];
 
     public string Name => "creature-capsule-tables";
 
     public ValueTask<int> WarmAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        lock (gate) IndexTools();
         var loaded = Load();
         return ValueTask.FromResult(loaded.NormalCapsules.Count + loaded.PackageCapsules.Count);
+    }
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(paths))]
+    private void IndexTools() => paths ??= PvfListFile.Paths(provider.Archive, "stackable/stackable.lst", prefix: "stackable/");
+
+    public CreatureSealTool? SealTool(int itemId)
+    {
+        if (!A21StackableActions.IsCapsuleTool(itemId)) return null;
+        lock (gate)
+        {
+            if (tools.TryGetValue(itemId, out var supported)) return supported;
+            var archive = provider.Archive;
+            IndexTools();
+            if (!paths.TryGetValue(itemId, out var path)) return null;
+            var root = PvfDocument.Open(archive, path).AtRoot().Sections;
+            if (PvfStackableExtensions.Read(archive, path, root) is not null
+                || !PvfStackableExtensions.PlainConsumable(archive, root, "[etc]")) return tools[itemId] = null;
+            return tools[itemId] = itemId == A21StackableActions.SacredCapsule
+                ? CreatureSealTool.Sacred : CreatureSealTool.Ordinary;
+        }
     }
 
     public ValueTask<CreatureCapsuleTables> GetAsync(CancellationToken cancellationToken)

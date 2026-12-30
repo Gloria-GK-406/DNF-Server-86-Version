@@ -51,6 +51,9 @@ protocols:
   - NOTI-0x0353
   - NOTI-0x0474
 code_roots:
+  - Server/src/Dfo.Server.Abstractions/Content/A21CeraShopServices.cs
+  - Server/src/Dfo.Server.Application/Characters/CharacterRenameRuleService.cs
+  - Server/src/Dfo.Server.Application/Characters/SkillBuildExpansionRule.cs
   - Server/src/Dfo.Server.Protocol/Game/CeraShopPurchase
   - Server/src/Dfo.Server.Protocol/Game/CeraShopRecipient
   - Server/src/Dfo.Server.Protocol/Game/GenCeraTicket
@@ -75,6 +78,9 @@ code_roots:
   - Server/src/Dfo.Server.Persistence/Accounts
   - Server/src/Dfo.Server.GmWeb/GmCeraEndpoints.cs
 evidence:
+  - protocol/patterns/data/probes/a21-cerashop-columns-20261113.md
+  - protocol/game/client-to-server/0x0040.md
+  - protocol/game/server-to-client/NOTI-0x0002.md
   - eacd6d279731:Document/CeraShop-PhysicalPurchase-20260909.md
   - eacd6d279731:Document/CeraShop-FeedbackFix-20260909.md
   - Document/CeraShop-AbilityCase-20260909.md
@@ -86,7 +92,7 @@ evidence:
   - eacd6d279731:Document/tasks/pvf-package-content-340/README.md
   - protocol/patterns/flow-npc-shop.md
   - protocol/patterns/flow-package-opening.md
-updated: 2026-12-25
+updated: 2026-12-30
 ---
 
 # 商城系统总览
@@ -115,6 +121,27 @@ updated: 2026-12-25
 - **装扮与名称装饰卡**：装扮同时支持装备内联 `[avatar select ability]` 与公共表 `skill/abilitydatas.dat`（`[ability case index]`），按声明 ID 原样校验；名称装饰卡（`[equipment type] [name tag]`）直接激活并写入 `characters.name_tag_item_id` / `name_tag_expire_time`（同款续期、换款覆盖），经 `CharacterUserStateProjection` 发送完整 `USERINFO`（`NOTI 0x0002`）刷新本人与周围可见玩家。
 - **契约直购**：霸王（type 22）、达人（type 27）从 `premiumlist_new.etc` 关联项与时长，魔王契约与晶之契约（`0x0218`）走对应契约领域服务；均从 `max(当前时刻, 原到期时刻)` 续期，直接登记账号权益而不入包，提交后按序回包 `CMD 0x0040`、余额 `NOTI 0x0035`、契约通知 `NOTI 0x0042` 与受影响容器 `NOTI 0x000E`。
 - **黑钻票据（`CMD 0x0041`）**：当前返回失败信封并附 `NOTI 0x01F7` 提示“黑钻网页服务暂未开放”。因 A21 客户端 `0x0041` 失败路径不清理商城等待标记（`+0x20C20`），需配套客户端兼容插件 `0150_CeraTicketFailureFix.dll`。
+
+<a id="a21-service-templates"></a>
+
+#### A21 商城固定模板与可配置商品
+
+**ClientStatic / High**。复查[原生商城目录字段](../../../protocol/patterns/data/probes/a21-cerashop-columns-20261113.md)使用的同一份 A21 镜像，SHA-256 `AAAE24216E0E260AFA528445775E767D104F658FD68FDAD21EC7BB601B9C8A3D`，下表均为 VA。商品记录 `+0x08` 是商品号，`+0x14` 是物品模板号。`00B2C270` 在构建候选列表和定位商品时筛选记录，调用点包括 `00B2F4F9`、`00B3124E`、`00B3482F` 和 `00B435CA`。
+
+| 入口 | A21 固定模板 | 已核对的比较和选档 |
+|---|---|---|
+| 个人金库 | 50、57–62、2660235–2660236、10098631–10098633 | `00B1BA20` 通过 `00B1BA80` 按当前档返回模板。`00B1BAB0` 另选商品，`00B1CEC4–00B1CEF7` 比商品号和模板下界。 |
+| 主背包 | 2660296、2660297、2683675 | `00B1BC80` 按当前档 0、1、2 选模板，`00B2C35B` 直接比较模板。`00B2C553–00B2C578` 另有商品号及模板比较。 |
+| 装扮栏 | 2683901–2683915 | `00B1C450` 判断模板区间，`00B1C480` 与 `00B1C590` 分别选商品和模板。`00B2C31B–00B2C34A` 比商品号和模板下界。 |
+| 技能双页 | 821 | `00B2BF3B` 与 `00B2F86C` 检查模板，命中时有 DSTR `0xB417` 提示分支。服务端还要求 `[not stackable buy]`，重复解锁拒绝。 |
+| 角色栏 | 2660239 | `00B2C494–00B2C541` 检查模板并在额外栏位达到 8 时排除，`00B2F892` 等处也比对该模板。 |
+| 商城改名 | 2682290 | `00B2BB81` 检查模板后校验等级，`00B3410E`、`00B3D359` 也检查模板。[选角名单](../../../protocol/game/server-to-client/NOTI-0x0002.md)的 `01 01` 复用该模板显示更名对话框。 |
+
+**ContentStatic / Confirmed**。0.4.4 的 `Script.pvf` SHA-256 为 `9EEF78E1A510B443B1FE5B8DECB1D9489F0FE0698F383A0693F3F1DA83BACE9C`。上述 30 个扩容模板对应 `[item]` 商品，个人金库为 100063–100069、101062–101063、103662–103664，主背包为 101098、102046、102531，装扮为 102644–102658。另三种权益均为 `[premium]` 单件。`[common character premium detail]` 的 `5 0 2682290 0 0 0 0 0` 行支持服务分类，单一样本无法确认任意第一列为 5 的条目都对应更名。
+
+**CurrentImplementation / Confirmed**。`A21CeraShopServices` 集中维护上述模板。固定模板要求 `[etc] 0`、无原生动作和冲突扩展，直购须单件、无期限，仍查价格、类别、禁赠与限购。目录筛选中使用的商品号不能直接推断为全部购买入口的结算条件。改名商品 100902 可由其他合法报价替代，仍检查模板、持卡、等级、婚姻和更名间隔，成功提交 [0087](../../../protocol/game/client-to-server/0x0087.md) 才扣卡。普通改名卡沿用 [01FE](../../../protocol/game/client-to-server/0x01FE.md)，不转为商城卡。
+
+账号金库直接从 `etc/accountcargo.etc` 的 `[upgrade info]` 第六列关联商品及物品。金银库券等另走[背包固定目标声明](../inventory/storage-and-sorting.md#背包固定目标券的-pvf-声明)。自动回归覆盖换商品号、换路径、冲突拒绝与原包映射。换号后的 A21 列表展现及实机成交未验证。
 
 ### 2. NPC 商店买卖与扩展点
 - **命令流**：`BuyItemHandler → GameBuyItemCommand → INpcShopDomainService → NpcShopPurchaseCompleted`；`NpcShopRuleService` 先预演整笔扣材料与入包（允许利用已有同类堆叠剩余容量，但部分可容纳仍整笔拒绝），确认无误后在单事务内更新金币、材料、商品与 `npc_shop_purchase_counts`。

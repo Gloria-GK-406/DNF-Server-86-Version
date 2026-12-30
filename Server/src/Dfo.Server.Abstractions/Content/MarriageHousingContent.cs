@@ -11,6 +11,10 @@ public sealed record MarriageHousingContent(
     IReadOnlyList<HousingAttributeRule> RoomAttributes,
     IReadOnlyList<HousingAttributeRule> RingAttributes)
 {
+    // A21 00E2ADDA and 023E90F4 treat this cost as the personal love-point balance.
+    public const int LovePointCurrency = 10002606;
+    public IReadOnlyDictionary<int, int> RingTicketsByLevel { get; init; } = new Dictionary<int, int>();
+    public IReadOnlySet<int> Supplies { get; init; } = new HashSet<int>();
     public IReadOnlySet<(int Town, int Area)> EntrySources { get; init; } = new HashSet<(int, int)>();
 }
 public interface IMarriageHousingContentSource { MarriageHousingContent Load(); }
@@ -22,6 +26,7 @@ public interface IMarriageHousingRuleService
 
     /// <summary>Whether this house shop sells this item at all: furniture from 1206, seeds and supplies from 1207.</summary>
     bool SoldAt(int itemId, int shopId);
+    int? RingTicket(int targetLevel);
 
     /// <summary>The NPC shop's own declaration of a house item, for its price and materials.</summary>
     ValueTask<NpcShopItemDefinition?> ShopItemAsync(int itemId, CancellationToken ct);

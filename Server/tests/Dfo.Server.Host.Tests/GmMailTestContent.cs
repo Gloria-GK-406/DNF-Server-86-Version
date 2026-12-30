@@ -10,7 +10,7 @@ namespace Dfo.Server.Host.Tests;
 
 // Business/transaction tests use declared content on every machine. Tests of the actual
 // archive opt out explicitly; missing local PVF must not turn rollback checks into 500s.
-internal sealed class GmMailTestContent : IPackageOpeningDefinitionSource, IItemPlacementDefinitionSource,
+internal sealed class GmMailTestContent : IPackageOpeningDefinitionSource, IItemPlacementDefinitionSource, IGrowthEquipmentDefinitionSource,
     IItemCatalogSource, IEquipmentDefinitionSource, IEquipmentReinforcementDefinitionSource,
     IEquipmentOutworldContentSource, IGoldCarryLimitSource, IInventoryExpansionDefinitionSource, IEntryLifecycleContentSource,
     IEquipmentForgingContentSource, IItemSocketDefinitionSource, IFarmContentSource, ITitleBookDefinitionSource
@@ -29,6 +29,7 @@ internal sealed class GmMailTestContent : IPackageOpeningDefinitionSource, IItem
     {
         var content = new GmMailTestContent();
         services.AddSingleton<IPackageOpeningDefinitionSource>(content);
+        services.AddSingleton<IGrowthEquipmentDefinitionSource>(content);
         services.AddSingleton<IItemPlacementDefinitionSource>(content);
         services.AddSingleton<IItemCatalogSource>(content);
         services.AddSingleton<IEquipmentDefinitionSource>(content);
@@ -88,12 +89,14 @@ internal sealed class GmMailTestContent : IPackageOpeningDefinitionSource, IItem
         _ => null,
     };
 
+    GrowthEquipmentDefinition? IGrowthEquipmentDefinitionSource.Read() => null;
     ValueTask<ItemPlacement?> IItemPlacementDefinitionSource.GetAsync(int itemId, CancellationToken token) => ValueTask.FromResult(Placement(itemId));
     ValueTask<OpeningPackageDefinition?> IPackageOpeningDefinitionSource.GetAsync(int itemId, CancellationToken token) =>
         ValueTask.FromResult<OpeningPackageDefinition?>(itemId switch
         {
             10005151 => new(itemId, OpeningPackageKind.Selection, [], [], 1, 0, 0, 1, false, [])
-                { Categories = [new(new(0, 0), [new(401000003, 1), new(401010003, 1)])] },
+                { RequiredActivity = OpeningPackageActivity.PhoenixWeapon,
+                    Categories = [new(new(0, 0), [new(401000003, 1), new(401010003, 1)])] },
             10005172 => new(itemId, OpeningPackageKind.Selection, [], [], 1, 0, 0, 1, false, [])
                 { Categories = [new(new(0, 0), [new(101000027, 1) { Upgrade = 12 }])] },
             _ => null,

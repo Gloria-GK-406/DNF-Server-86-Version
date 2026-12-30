@@ -10,7 +10,6 @@ public sealed record JewelryBattleProgress(DateOnly? AdmissionDay = null, int Us
 public sealed record JewelryBattleView(int Completed, int UsedToday, bool ResetRun = false)
 {
     public const int EventId = 2380;
-    public const int FragmentItemId = 490003589;
 }
 
 public enum JewelryBattleStartStatus : byte

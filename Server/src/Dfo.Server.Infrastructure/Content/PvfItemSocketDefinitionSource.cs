@@ -104,10 +104,10 @@ internal sealed class PvfItemSocketDefinitionSource(PvfArchiveProvider provider)
             if (stackablePaths.TryGetValue(id, out var path))
             {
                 var document = PvfDocument.Open(archive, path).AtRoot();
-                if (FirstText(archive, document, Action) == "[add avatar socket]") found = new(true);
-                // These A21 equipment drills have no action declaration, only [etc]. See protocol 037A.
-                else if (id is 2749124 or 10005065 or 490002488 or 490003035
-                    && FirstText(archive, document, StackType) == "[etc]") found = new(false);
+                var declaration = PvfStackableExtensions.Read(archive, path, document.Sections);
+                if (declaration is null && FirstText(archive, document, Action) == "[add avatar socket]") found = new(true);
+                else if (declaration is null && A21StackableActions.IsEquipmentDrill(id)
+                    && PvfStackableExtensions.PlainConsumable(archive, document.Sections, "[etc]")) found = new(false);
             }
             if (found is not null && stackablePaths.TryGetValue(id, out var drillPath))
             {

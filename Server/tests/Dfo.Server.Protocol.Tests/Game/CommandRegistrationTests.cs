@@ -714,9 +714,9 @@ public sealed class CommandRegistrationTests : IDisposable
         using var provider = BuildProductionGraph();
         _ = provider.GetRequiredService<Dfo.Server.Application.Inventory.StackableUseParticipants>();
         _ = provider.GetRequiredService<Dfo.Server.Protocol.Game.UseStackable.StackableUseOutcomes>();
-        var owned = provider.GetServices<Dfo.Server.Application.Inventory.IStackableUseParticipant>()
-            .SelectMany(participant => participant.ItemIds).Order().ToArray();
-        Assert.Equal([10000104, 10000105, 10000106, 10000107, 10000108, 490002057], owned);
+        var owners = provider.GetServices<Dfo.Server.Application.Inventory.IStackableUseParticipant>()
+            .Select(participant => participant.GetType().Name).Order(StringComparer.Ordinal);
+        Assert.Equal(["BingoBoxUse", "LuckyBalloonBoxUse"], owners);
 
         // Every outcome an owner can settle has frames to present it, or the use would fail after its commit.
         var presented = provider.GetServices<Dfo.Server.Protocol.Game.UseStackable.IStackableUseOutcomeFrames>()
@@ -735,24 +735,20 @@ public sealed class CommandRegistrationTests : IDisposable
         using var scope = provider.CreateScope();
         var table = scope.ServiceProvider.GetRequiredService<Dfo.Server.Protocol.Game.QuestClearCoupon.QuestClearCouponActions>();
         var owners = scope.ServiceProvider.GetServices<Dfo.Server.Protocol.Game.QuestClearCoupon.IQuestClearCouponAction>()
-            .ToDictionary(owner => owner.Name, owner => (Actions: owner.Actions.Order().ToArray(), Items: owner.SourceItemIds.ToArray()));
+            .ToDictionary(owner => owner.Name, owner => owner.Actions.Order().ToArray());
 
-        Assert.Equal([59u, 103u], owners["LostLandEntry"].Actions);
-        Assert.Empty(owners["LostLandEntry"].Items);
+        Assert.Equal([59u, 103u], owners["LostLandEntry"]);
         Assert.Equal("LostLandEntry", table.OwnerOf(59)!.Name);
         Assert.Equal("LostLandEntry", table.OwnerOf(103)!.Name);
-        Assert.Equal([106u], owners["CreatureGrowth"].Actions);
-        Assert.Equal([145u], owners["AccountCargoUpgrade"].Actions);
-        Assert.Equal([124u, 137u], owners["DespairTowerCoupon"].Actions);
-        Assert.Equal([118u, 120u], owners["AwakeningCoupon"].Actions);
-        Assert.Equal(["AccountCargoUpgrade", "AwakeningCoupon", "Beanstalk", "BingoBox", "CreatureGrowth", "DespairTowerCoupon", "DuelExperienceBook", "GrowthWeaponDuration", "GuessNumberDigit", "LostLandEntry", "LuckyBalloonBox", "MaterialCompound",
+        Assert.Equal([106u], owners["CreatureGrowth"]);
+        Assert.Equal([145u], owners["AccountCargoUpgrade"]);
+        Assert.Equal([124u, 137u], owners["DespairTowerCoupon"]);
+        Assert.Equal([118u, 120u], owners["AwakeningCoupon"]);
+        Assert.Equal(["AccountCargoUpgrade", "AwakeningCoupon", "BingoBox", "CreatureGrowth", "DespairTowerCoupon", "DuelExperienceBook", "GrowthWeaponDuration", "GuessNumberDigit", "LostLandEntry", "LuckyBalloonBox", "MaterialCompound",
             "Snorkeling", "Transformation"], owners.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal([85u, 111u], owners["Transformation"].Actions);
-        Assert.Equal([0x83u], owners["MaterialCompound"].Actions);
-        Assert.Equal([Dfo.Server.Data.Events.JewelryBattleView.FragmentItemId], owners["MaterialCompound"].Items);
-        Assert.Equal("MaterialCompound", table.OwnerOf(0x83, Dfo.Server.Data.Events.JewelryBattleView.FragmentItemId)!.Name);
-        Assert.Equal("Beanstalk", table.OwnerOf(0x83, 1)!.Name);
-        Assert.Equal("Beanstalk", table.OwnerOf(0x83, null)!.Name);
+        Assert.Equal([85u, 111u], owners["Transformation"]);
+        Assert.Equal([0x83u], owners["MaterialCompound"]);
+        Assert.Equal("MaterialCompound", table.OwnerOf(0x83)!.Name);
 
         // The command still decides these codes itself, so an owner registered on one would never be asked.
         uint[] trunk = [58, 77, 98, 99, 101, 105, 107, 123, 126, 0x87, 0x90, 151];

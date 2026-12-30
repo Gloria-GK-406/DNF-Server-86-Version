@@ -9,9 +9,8 @@ using Dfo.Server.Data.Inventory;
 namespace Dfo.Server.Application.Events;
 
 public sealed class SnorkelingRuleService(INpcShopDefinitionSource shops, IDungeonDefinitionSource dungeons,
-    ITownDefinitionSource towns)
+    ITownDefinitionSource towns, ISnorkelingContentSource content)
 {
-    internal const int DrawRange = 1000;
     internal static readonly TimeSpan RewardMailLifetime = TimeSpan.FromDays(15);
 
     internal async ValueTask<ManagedEventAvailability> CheckContentAsync(int phase, CancellationToken ct)
@@ -22,17 +21,27 @@ public sealed class SnorkelingRuleService(INpcShopDefinitionSource shops, IDunge
                 || !await HasNativeSharkAsync(SnorkelingContent.SharkAlternateMapPath, ct).ConfigureAwait(false))
                 return new("浮潜需要在两套赛丽亚房间地图均保留萌萌鲨静态点位的期次 PVF。");
 
+            if (content.Load() is not { } bindings || !bindings.Phases.TryGetValue(phase, out var selected))
+                return new($"浮潜第 {phase} 期需要唯一的潜水券和设备升级券声明。");
             var shop = await shops.GetShopAsync(SnorkelingContent.NpcId, ct).ConfigureAwait(false);
-            var upgrade = await shops.GetItemAsync(SnorkelingContent.UpgradeTicket, ct).ConfigureAwait(false);
-            var ticketId = SnorkelingContent.ChanceTicket(phase);
-            var ticket = await shops.GetItemAsync(ticketId, ct).ConfigureAwait(false);
-            var mainOffer = phase switch { 1 => 490002428, 2 => 490002430, _ => 490002432 };
-            if (shop?.ShopId == SnorkelingContent.ShopId && shop.Pages.Any(page => page.ItemIds.Contains(mainOffer))
-                && shop.Pages.Any(page => page.ItemIds.Contains(ticketId))
-                && upgrade?.Materials is [{ ItemId: var coral, Count: 4 }] && coral == SnorkelingContent.Coral(phase)
+            var upgrade = await shops.GetItemAsync(bindings.Upgrade, ct).ConfigureAwait(false);
+            var ticket = await shops.GetItemAsync(selected.ChanceTicket, ct).ConfigureAwait(false);
+            var offer = await shops.GetItemAsync(selected.MainOffer, ct).ConfigureAwait(false);
+            // The selected shelf, both ticket prices and the native dive table must agree on
+            // one currency. These are shop prices only. Right-clicking spends just the ticket.
+            if (shop?.ShopId == SnorkelingContent.ShopId
+                && shop.Pages.Any(page => page.ItemIds.Contains(selected.MainOffer))
+                && shop.Pages.Any(page => page.ItemIds.Contains(selected.ChanceTicket))
+                && shop.Pages.Any(page => page.ItemIds.Contains(bindings.Upgrade))
+                && offer is { IsReadable: true, Materials: [{ ItemId: var coral, Count: > 0, AlternativeItemId: null }] }
+                && coral == bindings.Outfitted.Rewards[0].ItemId
+                && upgrade is { IsReadable: true, GoldPrice: null,
+                    Limit: { Scope: NpcShopLimitScope.Account, Count: > 0, ResetsDaily: false },
+                    Materials: [{ ItemId: var upgradeCoral, Count: > 0, AlternativeItemId: null }] }
+                && upgradeCoral == coral
                 && ticket is { IsReadable: true, GoldPrice: null,
                     Limit: { Scope: NpcShopLimitScope.Account, Count: 1, ResetsDaily: true },
-                    Materials: [{ ItemId: var ticketCoral, Count: SnorkelingContent.ChanceTicketPrice }] }
+                    Materials: [{ ItemId: var ticketCoral, Count: > 0, AlternativeItemId: null }] }
                 && ticketCoral == coral)
                 return new(null);
         }
@@ -61,14 +70,15 @@ public sealed class SnorkelingRuleService(INpcShopDefinitionSource shops, IDunge
         _ => false,
     };
 
-    internal static NpcShopPurchaseKey ScopePurchaseCounter(NpcShopPurchaseKey key, string season, int phase)
+    internal NpcShopPurchaseKey ScopePurchaseCounter(NpcShopPurchaseKey key, string season, int phase)
     {
         // The upgrade tiers span the season, and all chance-ticket templates share the daily limit.
-        var chanceTicket = SnorkelingContent.IsChanceTicket(key.ItemId);
-        var scope = chanceTicket || key.ItemId == SnorkelingContent.UpgradeTicket ? 0 : phase;
+        var bindings = content.Load();
+        var chanceTicket = bindings?.Phases.Values.Any(p => p.ChanceTicket == key.ItemId) == true;
+        var scope = chanceTicket || key.ItemId == bindings?.Upgrade ? 0 : phase;
         return key with
         {
-            ItemId = chanceTicket ? SnorkelingContent.ChanceTicket(1) : key.ItemId,
+            ItemId = chanceTicket ? bindings!.Phases.MinBy(pair => pair.Key).Value.ChanceTicket : key.ItemId,
             Period = $"{season}:{scope}:{key.Period}",
         };
     }
@@ -92,10 +102,10 @@ public sealed class SnorkelingRuleService(INpcShopDefinitionSource shops, IDunge
         current.RecommendedClears == SnorkelingContent.MaxDives ? null
             : current with { RecommendedClears = current.RecommendedClears + 1 };
 
-    internal static (SnorkelingProgress Next, int Count) UseTicket(int phase, bool upgrade, int itemId, SnorkelingProgress current)
+    internal (SnorkelingProgress Next, int Count) UseTicket(int phase, bool upgrade, int itemId, SnorkelingProgress current)
     {
-        var expected = upgrade ? SnorkelingContent.UpgradeTicket : SnorkelingContent.ChanceTicket(phase);
-        if (itemId != expected)
+        if (content.Load() is not { } bindings || !bindings.Phases.TryGetValue(phase, out var selected)
+            || itemId != (upgrade ? bindings.Upgrade : selected.ChanceTicket))
             throw new OpeningRejectedException(OpeningRejection.WrongItem, "Wrong snorkeling ticket for this action or phase.");
         if (upgrade ? current.EquipmentLevel >= SnorkelingContent.MaxEquipmentLevel : current.TicketUsed)
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Snorkeling ticket limit reached.");
@@ -103,30 +113,29 @@ public sealed class SnorkelingRuleService(INpcShopDefinitionSource shops, IDunge
             : current with { TicketUsed = true }, 1);
     }
 
+    internal (SnorkelingCatch Catch, IReadOnlyList<ItemDeliveryGrant> Grants)? DrawReward(
+        int level, int totalDives, int roll) => content.Load() is { } definition
+            ? DrawReward(definition.Outfitted, level, totalDives, roll) : null;
+
     internal static (SnorkelingCatch Catch, IReadOnlyList<ItemDeliveryGrant> Grants) DrawReward(
-        int phase, int level, int totalDives, int roll)
+        SnorkelingRewardGroup group, int level, int totalDives, int roll)
     {
-        // Cumulative outfit-group weights in chn_snorkeling.evt, at equipment levels 1–4.
-        var caught = level switch
+        if (level is < 0 or > SnorkelingContent.MaxEquipmentLevel) throw new ArgumentOutOfRangeException(nameof(level));
+        if (roll is < 0 or >= SnorkelingContent.DrawRange) throw new ArgumentOutOfRangeException(nameof(roll));
+        // Level zero has no fish probability. Higher levels have a complete distribution.
+        var choice = 0;
+        if (level > 0)
         {
-            0 => SnorkelingCatch.Coral,
-            1 => SnorkelingCatch.FirstFish,
-            2 => roll < 700 ? SnorkelingCatch.FirstFish : SnorkelingCatch.SecondFish,
-            3 => roll < 400 ? SnorkelingCatch.FirstFish : roll < 980 ? SnorkelingCatch.SecondFish : SnorkelingCatch.ThirdFish,
-            4 => roll < 350 ? SnorkelingCatch.FirstFish : roll < 950 ? SnorkelingCatch.SecondFish
-                : roll < 995 ? SnorkelingCatch.ThirdFish : SnorkelingCatch.FourthFish,
-            _ => throw new ArgumentOutOfRangeException(nameof(level)),
-        };
-        ItemDeliveryGrant reward = caught switch
-        {
-            SnorkelingCatch.Coral => new(SnorkelingContent.Coral(phase), 3),
-            SnorkelingCatch.FirstFish => new(490002350, 1),
-            SnorkelingCatch.SecondFish => new(490002351, 1),
-            SnorkelingCatch.ThirdFish => new(490002352, 1),
-            SnorkelingCatch.FourthFish => new(490002353, 1),
-            _ => throw new ArgumentOutOfRangeException(nameof(caught)),
-        };
-        return (caught, totalDives == SnorkelingContent.Milestone
+            foreach (var weight in group.FishWeightsByLevel[level])
+            {
+                choice++;
+                if (roll < weight) break;
+                roll -= weight;
+            }
+        }
+        var selected = group.Rewards[choice];
+        var reward = new ItemDeliveryGrant(selected.ItemId, selected.Count);
+        return ((SnorkelingCatch)choice, totalDives == SnorkelingContent.Milestone
             ? [reward, new(SnorkelingContent.MilestoneItem, 1)] : [reward]);
     }
 }

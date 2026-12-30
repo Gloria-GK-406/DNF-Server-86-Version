@@ -70,7 +70,7 @@ evidence:
   - Document/HousingInteractionFix-20261018.md
   - Document/MarriageCapsules-LoveMagatha-20261018.md
   - eacd6d279731:Document/WeddingTicket-PvfFix-20261018.md
-updated: 2026-12-13
+updated: 2026-12-30
 ---
 
 # 结婚、婚礼预约与婚房系统
@@ -159,6 +159,10 @@ updated: 2026-12-13
 - **返回位置保护**：入房前保存合法返回位置；婚房内运行位置不覆盖普通城镇持久存档（覆盖移动、定时保存、退出与选角全路径）；若历史存档为 `101/0`，重登安全回落至合法城镇。
 
 ### 4.2 个人心意点与婚戒升级
+
+[购买入口](../../../protocol/game/client-to-server/0x0015.md)中 A21 对 `10002606` 有独立的心意点余额读取分支。保留此费用符号。婚房商店按货架和原生条目确定家具、种子、水与升级券，货币判定只作用于支付。
+
+[升级入口](../../../protocol/game/client-to-server/0x03F4.md)读取 `etc/weddingsystem.etc` 的 `[upgrade ring ticket]`。首行 `0 0` 为初始等级，后五行各一个不同的正数模板号及数量 1。对应 `[etc] 1` 行须声明 `[upgrade wedding ring] 目标等级`。重复、缺级或等级不符，停止使用这组券。替换券号须同步更新货架、婚戒表和券上动作。
 
 - **个人钱包（`marriage_personal_points`）**：按 `(relation_id, character_id)` 独立存储，上限 **999**，带 `revision`。
   - **获取**：已婚角色每个游戏日首次选角登录 +1（`marriage_daily_points` 按 `(character_id, period)` 去重）；使用「心意通」（`0x03F5`，模板 `10002901`）经 `ConsumeFromContainerEffect` 同事务 +1（仅加使用者，满 999 不溢出）。

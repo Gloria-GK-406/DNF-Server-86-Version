@@ -16,7 +16,7 @@ public sealed class StackableUseOutcomesTests
     public void An_item_with_two_owners_fails_when_the_table_is_built()
     {
         var failure = Assert.Throws<InvalidOperationException>(() =>
-            new StackableUseParticipants([new FakeOwner([7, 8]), new FakeOwner([8])]));
+            new StackableUseParticipants([new FakeOwner([7, 8]), new FakeOwner([8])]).OwnerOf(8));
 
         Assert.Contains("Item 8", failure.Message);
     }

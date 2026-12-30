@@ -19,6 +19,9 @@ public sealed record PhoenixLevelRewardResult(PhoenixLevelRewardOutcome Outcome,
 public sealed record PhoenixLevelReward(int RequiredLevel, int ItemId);
 public sealed record PhoenixClearReward(int RequiredClears, int ItemId);
 public sealed record PhoenixPermanentResult(ItemSnapshot? Weapon = null, ItemSnapshot? RemainingVoucher = null);
+public sealed record PhoenixWeaponExchange(int RequiemBox, byte RequiredLevel);
+public sealed record PhoenixWeaponEquipment(IReadOnlyList<int> StarterBoxes, PhoenixWeaponExchange? Exchange,
+    IReadOnlyDictionary<int, int> WeaponPairs);
 
 public interface IPhoenixWeaponDefinitionSource
 {
@@ -28,13 +31,10 @@ public interface IPhoenixWeaponDefinitionSource
     IReadOnlyList<PhoenixClearReward> ReadClearRewards();
     PhoenixLevelReward? ReadUpgradeReward();
     int? ReadPermanentVoucher();
-    bool HasWeaponPair(int temporaryTemplate);
+    PhoenixWeaponEquipment? ReadEquipment();
 }
 
-public sealed record PhoenixStarterOpening(string SeasonId, int Template, int Deadline)
-{
-    public const int BoxItemId = 10005151;
-}
+public sealed record PhoenixStarterOpening(string SeasonId, int Template, int Deadline);
 
 public interface IPhoenixWeaponDomainService
 {

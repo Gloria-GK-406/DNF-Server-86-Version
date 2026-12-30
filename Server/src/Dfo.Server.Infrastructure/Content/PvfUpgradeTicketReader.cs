@@ -10,8 +10,9 @@ namespace Dfo.Server.Infrastructure.Content;
 /// </summary>
 internal interface IPvfUpgradeTicketReader
 {
-    int ItemId { get; }
+    /// <summary>All listed items are excluded from generic portable upgrades. Only a validated ticket uses this reader.</summary>
+    IEnumerable<(int ItemId, bool UseReader)> Bindings(PvfArchive archive);
 
     /// <summary>Reads the ticket from its stackable script, or null when the script does not describe one.</summary>
-    EquipmentUpgradeTicketDefinition? Read(PvfArchive archive, string path, IReadOnlyList<PvfSection> sections);
+    EquipmentUpgradeTicketDefinition? Read(PvfArchive archive, string path, PvfDocument document);
 }

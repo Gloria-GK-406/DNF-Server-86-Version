@@ -10,7 +10,8 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Application.Events;
 
 internal sealed class JewelryBattleRuleService(JewelryBattleOptions options, IItemPlacementRuleService items,
-    IMaterialConsumptionRuleService materials, IDungeonDefinitionSource dungeons, ITownDefinitionSource towns)
+    IMaterialConsumptionRuleService materials, IDungeonDefinitionSource dungeons, ITownDefinitionSource towns,
+    IJewelryBattleContentSource content)
     : IOnlineRefilledTicketRule
 {
     internal const int NpcId = 20208;
@@ -20,28 +21,27 @@ internal sealed class JewelryBattleRuleService(JewelryBattleOptions options, IIt
     // Cashy stands in Seria's room; a content layout that makes that area something else has no place for her.
     internal async ValueTask<bool> CanPlaceEntranceAsync(CancellationToken ct) =>
         (await towns.GetAsync(Entrance.TownId, ct).ConfigureAwait(false))?.AreaAt(Entrance.AreaId) is { Kind: TownAreaKind.Gate };
-    private const int Ticket = 490003590;
-    private const int Coin = 490003582;
-    private const int DailyLimit = 5;
+
     private static readonly TimeSpan Countdown = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ReportWindow = TimeSpan.FromSeconds(100);
-    private static readonly int[] CoinThresholds = [1, 30, 60, 90, 120];
-    private static readonly Dictionary<int, int> Milestones = new()
-    {
-        [5] = 490003583, [25] = 490003584, [50] = 490003585,
-        [75] = 490003586, [100] = 490003587, [120] = 490003588,
-    };
 
-    public int TicketItemId => Ticket;
-    internal bool SendsDailyTicket => options.DailyTicketMail;
+    internal int TicketItemId => content.Load()?.TicketId ?? 0;
+    public async ValueTask<int> TicketItemIdAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var id = TicketItemId;
+        try { return id > 0 && await CanCarryAsync(id, ct).ConfigureAwait(false) ? id : 0; }
+        catch (Exception error) when (error is IOException or InvalidDataException) { return 0; }
+    }
+
+    internal bool SendsDailyTicket => options.DailyTicketMail && content.Load() is not null;
     internal bool OwnsShop(int npcId) => npcId == NpcId;
-    internal IReadOnlyCollection<int> FragmentItemIds { get; } = [JewelryBattleView.FragmentItemId];
-    internal bool IsFragment(int itemId) => FragmentItemIds.Contains(itemId);
+    internal bool IsFragment(int itemId) => content.Load()?.FragmentId == itemId;
     internal bool SupportsDifficulty(uint difficulty) => difficulty <= 2;
     internal bool AllowsPlayAt(ItemUsePlace? place) => place == ItemUsePlace.SeriaRoom;
     internal bool SupportsReport(uint finish) => finish <= 1;
     internal bool IsProgressReport(uint finish) => finish == 0;
-    internal ItemDeliveryGrant DailyTicket() => new(Ticket, 1);
+    internal ItemDeliveryGrant DailyTicket() => new(TicketItemId, 1);
     internal ItemDeliveryOptions MailOptions(string key, DateTimeOffset now) =>
         new(null, key) { MailExpiresAt = now.AddDays(15) };
 
@@ -49,12 +49,13 @@ internal sealed class JewelryBattleRuleService(JewelryBattleOptions options, IIt
     {
         try
         {
-            if (!await CanCarryAsync(Ticket, ct).ConfigureAwait(false))
+            if (content.Load() is not { } current || !await CanCarryAsync(current.TicketId, ct).ConfigureAwait(false))
                 return new("PVF 缺少可携带的宝石争夺战悬赏令。");
-            if (options.FragmentDropPercent > 0 && !await CanCarryAsync(JewelryBattleView.FragmentItemId, ct).ConfigureAwait(false))
+            if (options.FragmentDropPercent > 0 && (current.FragmentId is not { } fragment
+                || !await CanCarryAsync(fragment, ct).ConfigureAwait(false)))
                 return new("PVF 缺少可携带的悬赏令碎片。");
             if (options.RewardsEnabled)
-                foreach (var id in Milestones.Values.Prepend(Coin))
+                foreach (var id in current.Milestones.Values.Prepend(current.CoinId))
                     if (!await CanCarryAsync(id, ct).ConfigureAwait(false))
                         return new("PVF 缺少可发放的宝石争夺战奖励。");
             return new(null);
@@ -70,14 +71,25 @@ internal sealed class JewelryBattleRuleService(JewelryBattleOptions options, IIt
     {
         if (state.Run is { } active && now - active.StartedAt <= ReportWindow && activeSessionInWorld)
             return JewelryBattleStartStatus.Unavailable;
-        return Used(state, day) >= DailyLimit ? JewelryBattleStartStatus.DailyLimit : JewelryBattleStartStatus.Started;
+        if (content.Load() is not { } current) return JewelryBattleStartStatus.Unavailable;
+        return Used(state, day) >= current.DailyLimit ? JewelryBattleStartStatus.DailyLimit : JewelryBattleStartStatus.Started;
     }
 
-    internal MaterialCost? AdmissionCost(IReadOnlyList<ItemReference>? held, DateTimeOffset now)
+    internal IReadOnlyList<MaterialCost>? AdmissionCosts(IReadOnlyList<ItemReference>? held, DateTimeOffset now)
     {
-        var ticket = held?.FirstOrDefault(item => item.BusinessSlot is not null
-            && !item.Snapshot.Lifetime.IsExpired(now) && materials.IsConsumable(item, Ticket));
-        return ticket?.BusinessSlot is { } slot ? new(slot, Ticket, 1) : null;
+        if (held is null || content.Load() is not { TicketCount: > 0 } current) return null;
+        var remaining = current.TicketCount;
+        var costs = new List<MaterialCost>();
+        foreach (var item in held)
+        {
+            if (item.BusinessSlot is not { } slot || !OrdinaryBag(slot.Space) || item.Count <= 0
+                || item.Snapshot.Lifetime.IsExpired(now) || !materials.IsConsumable(item, current.TicketId)) continue;
+            var count = Math.Min(item.Count, remaining);
+            costs.Add(new(slot, current.TicketId, count));
+            remaining -= count;
+            if (remaining == 0) return costs;
+        }
+        return null;
     }
 
     internal JewelryBattleProgress Admit(JewelryBattleProgress state, DateOnly day, JewelryBattleRun run) =>
@@ -97,12 +109,13 @@ internal sealed class JewelryBattleRuleService(JewelryBattleOptions options, IIt
         uint score)
     {
         var next = state with { Run = null, Completed = checked(state.Completed + 1) };
-        if (!options.RewardsEnabled) return (next, [], 0);
+        if (!options.RewardsEnabled || content.Load() is not { } current) return (next, [], 0);
 
-        var coins = CoinThresholds.Count(threshold => score >= threshold);
+        var threshold = current.CoinsByScore.Keys.Where(value => score >= value).DefaultIfEmpty().Max();
+        var coins = current.CoinsByScore.GetValueOrDefault(threshold);
         var awards = new List<ItemDeliveryGrant>(2);
-        if (coins > 0) awards.Add(new(Coin, coins));
-        if (Milestones.TryGetValue(next.Completed, out var milestone)) awards.Add(new(milestone, 1));
+        if (coins > 0) awards.Add(new(current.CoinId, coins));
+        if (current.Milestones.TryGetValue(next.Completed, out var milestone)) awards.Add(new(milestone, 1));
         return (next, awards, coins);
     }
 
@@ -111,7 +124,8 @@ internal sealed class JewelryBattleRuleService(JewelryBattleOptions options, IIt
 
     internal async ValueTask<IReadOnlyList<RolledDrop>> DrawFragmentsAsync(MonsterDropContext context, int level, CancellationToken ct)
     {
-        if (await dungeons.GetAsync(context.DungeonId, ct).ConfigureAwait(false) is not { } dungeon
+        if (content.Load()?.FragmentId is not { } fragment
+            || await dungeons.GetAsync(context.DungeonId, ct).ConfigureAwait(false) is not { } dungeon
             || !DungeonRecommendation.IsRecommended(dungeon, level))
             return [];
 
@@ -123,14 +137,19 @@ internal sealed class JewelryBattleRuleService(JewelryBattleOptions options, IIt
         {
             var random = new DropRandom(DropRandom.ForRound(seed, new(DropDrawEntry.World, round)));
             if (random.Hits(options.FragmentDropPercent, 100))
-                drops.Add(new(JewelryBattleView.FragmentItemId, 1, DropRarity.Rare, DropItemKind.Stackable));
+                drops.Add(new(fragment, 1, DropRarity.Rare, DropItemKind.Stackable));
         }
         return drops;
     }
 
     private async ValueTask<bool> CanCarryAsync(int id, CancellationToken ct) =>
-        await items.PlacementForAsync(id, ct).ConfigureAwait(false) is { WorldClass: ItemWorldClass.Interchangeable } item
-        && item.Destination.Space.IsCarriedItemSpace();
+        await items.PlacementForAsync(id, ct).ConfigureAwait(false) is
+            { WorldClass: ItemWorldClass.Interchangeable, StackLimit: >= 0 } item
+        && OrdinaryBag(item.Destination.Space)
+        && ItemContainerAdmission.For(item.Destination.Space).Matches(item.AdmissionTraits);
+
+    private static bool OrdinaryBag(BusinessInventorySpace space) =>
+        space.IsCarriedItemSpace() && space != BusinessInventorySpace.TowerQuickSlot;
 
     private static int Used(JewelryBattleProgress state, DateOnly day) => state.AdmissionDay == day ? state.UsedToday : 0;
 }

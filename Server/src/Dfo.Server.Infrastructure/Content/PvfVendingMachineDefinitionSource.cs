@@ -1,22 +1,22 @@
-using Dfo.Pvf.Schema;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
-using Dfo.Pvf.Tokens;
+using Dfo.Pvf.Schema;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Infrastructure.Content;
 
-internal sealed class PvfVendingMachineDefinitionSource(PvfArchiveProvider provider) : IVendingMachineDefinitionSource
+internal sealed class PvfVendingMachineDefinitionSource(PvfArchiveProvider provider, PvfActivityStackableIndex items)
+    : IVendingMachineDefinitionSource
 {
     private static class Fields
     {
-        internal static readonly PvfField<bool> ItemGroupField = PvfField.Marker("[item group]", optional: true);
-        internal static readonly PvfField<int> GroupNumField = PvfField.Int32("[group num]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<int>> MaterialField = PvfField.Int32List("[material]", optional: true);
-        internal static readonly PvfField<IReadOnlyList<int>> OutputField = PvfField.Int32List("[output]", optional: true);
-        internal static readonly PvfField<bool> CloseOutputField = PvfField.Marker("[/output]", optional: true);
-        internal static readonly PvfField<bool> CloseItemGroupField = PvfField.Marker("[/item group]", optional: true);
+        internal static readonly PvfField<bool> ItemGroupField = PvfField.Marker("[item group]");
+        internal static readonly PvfField<int> GroupNumField = PvfField.Int32("[group num]");
+        internal static readonly PvfField<IReadOnlyList<int>> MaterialField = PvfField.Int32List("[material]");
+        internal static readonly PvfField<IReadOnlyList<int>> OutputField = PvfField.Int32List("[output]");
+        internal static readonly PvfField<bool> CloseOutputField = PvfField.Marker("[/output]");
+        internal static readonly PvfField<bool> CloseItemGroupField = PvfField.Marker("[/item group]");
     }
 
     private FrozenDictionary<(int, int), VendingMachineDefinition>? definitions;
@@ -32,44 +32,63 @@ internal sealed class PvfVendingMachineDefinitionSource(PvfArchiveProvider provi
             var rows = PvfListFile.Read(provider.Archive, "etc/vendingmachine.lst");
             foreach (var machineId in new[] { 1, 3 })
             {
-                var row = rows.Single(x => x.Id == machineId);
-                var expectedCoin = machineId == 1 ? 7454 : 2749933;
-                var sections = (PvfDocument.TryOpen(provider.Archive, "etc/" + row.RelativePath, PvfPreamble.Ignore)?.Sections ?? []);
-                int group = 0, material = 0, count = 0;
-                ImmutableArray<VendingReward> rewards = [];
-                foreach (var section in sections)
-                {
-                    int[] Numbers() => section.Values.Select(t => t.Kind == PvfTokenKind.Int32 ? t.Value
-                        : throw new InvalidDataException($"Noninteger vending field {section.Name}.")).ToArray();
-                    switch (section.Name)
-                    {
-                        case var fieldName when (Fields.ItemGroupField.Matches(fieldName)): group = material = count = 0; rewards = []; break;
-                        case var fieldName when (Fields.GroupNumField.Matches(fieldName)): group = Numbers().Single(); break;
-                        case var fieldName when (Fields.MaterialField.Matches(fieldName)):
-                            var values = Numbers();
-                            if (values.Length != 2) throw new InvalidDataException("Invalid vending material.");
-                            material = values[0]; count = values[1]; break;
-                        case var fieldName when (Fields.OutputField.Matches(fieldName)): rewards = ParseRewards(Numbers()); break;
-                        case var fieldName when (Fields.CloseOutputField.Matches(fieldName)): break;
-                        case var fieldName when (Fields.CloseItemGroupField.Matches(fieldName)):
-                            if (group <= 0 || material != expectedCoin || count != 1 || rewards.IsEmpty)
-                                throw new InvalidDataException("Unsupported black diamond machine group.");
-                            parsed.Add((machineId, group), new(machineId, group, material, count, rewards)); break;
-                        default: throw new InvalidDataException($"Unsupported vending section {section.Name}.");
-                    }
-                }
+                if (rows.Where(row => row.Id == machineId).ToArray() is not [var row])
+                    throw new InvalidDataException($"Expected one entry for black diamond machine {machineId}.");
+                var machine = ReadMachine("etc/" + row.RelativePath, machineId);
+                parsed.Add((machineId, machine.GroupId), machine);
             }
-            if (parsed.Count == 0) throw new InvalidDataException("Missing ordinary vending groups.");
             definitions = parsed.ToFrozenDictionary();
             return definitions.Count;
         }
     }
-    internal static ImmutableArray<VendingReward> ParseRewards(int[] values)
+
+    private VendingMachineDefinition ReadMachine(string path, int machineId)
     {
-        if (values.Length == 0 || values.Length % 4 != 0) throw new InvalidDataException("Invalid vending output rows.");
+        var archive = provider.Archive;
+        var document = PvfDocument.Open(archive, path);
+        var sections = document.Sections;
+        var next = 0;
+        // A21 copies the first group's cost (VA 02349C88), then writes literal group 1
+        // (0234969E). Do not make additional, event-specific groups addressable via CMD 00D7.
+        Read(Fields.ItemGroupField);
+        int? group = null;
+        IReadOnlyList<int>? material = null;
+        ImmutableArray<VendingReward> rewards = [];
+        while (next < sections.Count && !Fields.CloseItemGroupField.Matches(sections[next].Name))
+        {
+            var name = sections[next].Name;
+            if (group is null && Fields.GroupNumField.Matches(name))
+                group = Read(Fields.GroupNumField);
+            else if (material is null && Fields.MaterialField.Matches(name))
+                material = Read(Fields.MaterialField);
+            else if (rewards.IsEmpty && Fields.OutputField.Matches(name))
+            {
+                rewards = ParseRewards(Read(Fields.OutputField));
+                Read(Fields.CloseOutputField);
+            }
+            else throw new InvalidDataException($"Unexpected or repeated vending field {name} in {path}.");
+        }
+        Read(Fields.CloseItemGroupField);
+        if (group != 1 || document.ReadAll(Fields.GroupNumField).Count(id => id == 1) != 1
+            || next < sections.Count && !Fields.ItemGroupField.Matches(sections[next].Name)
+            || material is not [> 0, 1] || rewards.IsEmpty || !items.IsPassiveMaterial(material[0]))
+            throw new InvalidDataException($"Invalid or ambiguous black diamond machine group in {path}.");
+        return new(machineId, group.Value, material[0], material[1], rewards);
+
+        T Read<T>(PvfField<T> field)
+        {
+            if (next == sections.Count || !field.Matches(sections[next].Name))
+                throw new InvalidDataException($"Expected vending field {field.Name} in {path}.");
+            return field.Decode(archive, sections[next++].Values, path);
+        }
+    }
+
+    internal static ImmutableArray<VendingReward> ParseRewards(IReadOnlyList<int> values)
+    {
+        if (values.Count == 0 || values.Count % 4 != 0) throw new InvalidDataException("Invalid vending output rows.");
         var result = ImmutableArray.CreateBuilder<VendingReward>();
         long total = 0;
-        for (var i = 0; i < values.Length; i += 4)
+        for (var i = 0; i < values.Count; i += 4)
         {
             if (values[i] <= 0 || values[i + 1] < 0 || values[i + 2] <= 0 || values[i + 3] is < 0 or > 1)
                 throw new InvalidDataException("Invalid vending output value.");

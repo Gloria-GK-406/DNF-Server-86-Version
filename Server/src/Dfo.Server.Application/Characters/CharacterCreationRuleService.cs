@@ -36,7 +36,7 @@ internal sealed class CharacterCreationRuleService(
     private const byte EquipmentKind = 1;
 
     /// <summary>The capacity slot expansion tickets may raise an account to.</summary>
-    /// <remarks>The ceiling recorded for the slot kit, item 2660239 (see Document/tasks/cera-shop-rejected-purchases/closing.md).</remarks>
+    /// <remarks>The ceiling recorded for the character slot kit (see Document/tasks/cera-shop-rejected-purchases/closing.md).</remarks>
     private const int MaximumSlotLimit = 40;
 
     public ushort AccountSlotLimit => 32;

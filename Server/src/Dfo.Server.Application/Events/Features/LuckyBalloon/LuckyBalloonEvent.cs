@@ -36,7 +36,7 @@ public sealed class LuckyBalloonEvent(IItemPlacementRuleService items, LuckyBall
     [
         declared[0] with
         {
-            ClientSettings = [490002058, 490002059, 490002060, 490002061, WeeklyResetLimit,
+            ClientSettings = [.. rules.DartItemIds.Select(id => (uint)id), WeeklyResetLimit,
                 (uint)LuckyBalloonParameters.Parse(configuration.Parameters).ClearsPerReset, 1],
         },
         declared[1],
@@ -49,6 +49,8 @@ public sealed class LuckyBalloonEvent(IItemPlacementRuleService items, LuckyBall
 
     public async ValueTask<ManagedEventAvailability> CheckAvailabilityAsync(EventConfiguration configuration, bool prepareState, CancellationToken ct)
     {
+        if (rules.BoxItemId is null)
+            return new("幸运气球需要唯一的飞镖礼盒和四色飞镖材料声明。");
         var reward = LuckyBalloonParameters.Parse(configuration.Parameters);
         return new(await reward.RewardAvailableAsync(items, ct).ConfigureAwait(false)
             ? null : "幸运气球奖品须为可邮寄的堆叠物品。");

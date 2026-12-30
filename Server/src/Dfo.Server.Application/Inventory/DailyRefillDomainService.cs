@@ -28,8 +28,6 @@ internal sealed class DailyRefillDomainService(
         DateTimeOffset at, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        if (rules.Any(rule => !refillRules.UsesIndependentPeriod(rule)))
-            throw new InvalidDataException("Online refill requires independent game-day rules.");
         return ApplyAsync(accountId, characterId, rules, at, false, cancellationToken);
     }
 
@@ -53,10 +51,15 @@ internal sealed class DailyRefillDomainService(
         const string attemptKey = "daily_refill_attempt";
         var attempted = await counters.FindClaimedPeriodAsync(characterId, attemptKey, cancellationToken).ConfigureAwait(false);
         var ordinaryDue = refillRules.IsDue(attempted, period);
+        // The first ordinary batch covers every declared item. Do not open optional dungeons for it.
+        var independent = rules.Count > 0 && (!claimOrdinaryBatch || !ordinaryDue)
+            ? await refillRules.IndependentTicketIdsAsync(cancellationToken).ConfigureAwait(false) : null;
+        if (!claimOrdinaryBatch && rules.Any(rule => independent?.Contains(rule.ItemId) != true))
+            throw new InvalidDataException("Online refill requires independent game-day rules.");
         var committed = new List<DailyRefillCommittedGrant>();
         foreach (var rule in rules)
         {
-            if (!ordinaryDue && !refillRules.UsesIndependentPeriod(rule)) continue;
+            if (!ordinaryDue && independent?.Contains(rule.ItemId) != true) continue;
             var key = CounterPrefix + rule.ItemId;
             var claimed = await counters.FindClaimedPeriodAsync(characterId, key, cancellationToken)
                 .ConfigureAwait(false);
