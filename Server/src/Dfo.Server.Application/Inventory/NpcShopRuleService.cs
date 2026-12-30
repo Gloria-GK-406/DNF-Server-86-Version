@@ -14,9 +14,11 @@ internal sealed class NpcShopRuleService(
     IDailyRefillRuleService days, IItemExpirationRuleService expiration, TimeProvider clock,
     ICraneExchangeRuleService crane, NpcShopParticipants participants) : INpcShopRuleService
 {
-    public static GuildShopAccess? AccessFor(int npcId, int? itemId)
+    public async ValueTask<bool> IsGuildExtensionAsync(int itemId, CancellationToken ct) =>
+        await content.GetItemAsync(itemId, ct).ConfigureAwait(false) is { IsGuildExtension: true };
+
+    public static GuildShopAccess? AccessFor(int npcId, bool extensionTicket)
     {
-        var extensionTicket = itemId == GuildDungeonExtensionTicket.ItemId;
         if (extensionTicket && npcId != GuildHallTown.DungeonSupplyNpcId)
             return null;
         return new(GuildHallTown.ShopArea(npcId), extensionTicket, npcId == GuildHallTown.DungeonMedalNpcId);

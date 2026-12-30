@@ -34,7 +34,7 @@ public sealed class HerasEntryCouponTests
         var f = new CeraShopFixture(configure: s =>
         {
             s.AddSingleton<IStackableActionDefinitionSource>(content ?? new Content());
-            s.AddSingleton<IItemUseRuleDefinitionSource>(new FakeItemUseRules((Coupon, ItemUseRules.Potion(0))));
+            s.AddSingleton<IItemUseRuleDefinitionSource>(new FakeItemUseRules((Coupon, ItemUseRules.Potion(0) with { Action = StackableActionDefinition.CharacterEntryAction })));
         });
         f.Content.Placements[Coupon] = new(2, 1000, new(BusinessInventorySpace.Consumable, 0, 55));
         return f;
@@ -125,6 +125,20 @@ public sealed class HerasEntryCouponTests
     public async Task Generic_action_uses_the_owned_item_then_replay_only_refreshes_current_state(uint action)
     {
         using var f = Fixture();
+        await CheckReplay(f, action);
+    }
+
+    [SkippableFact]
+    public async Task Shared_action_103_uses_heras_and_replays_with_the_real_quota_definitions()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PVF_ARCHIVE_PATH")), "PVF unavailable");
+        using var f = new CeraShopFixture(useArchive: true);
+        f.Host.SetLevel(70);
+        await CheckReplay(f, 103);
+    }
+
+    private static async Task CheckReplay(CeraShopFixture f, uint action)
+    {
         await f.Host.Seed(69, Coupon, 2);
         var counter = new GameInboundFrameCounter();
         QuestClearCouponRequest Request()

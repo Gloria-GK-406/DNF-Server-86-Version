@@ -4,11 +4,11 @@
 
 ## 状态概览
 
-- 文档总数：**45**（架构规范：11，业务领域文档：34，业务域数：14）
+- 文档总数：**46**（架构规范：11，业务领域文档：35，业务域数：14）
 
 | 状态 | 数量 |
 | --- | ---: |
-| `active` | 44 |
+| `active` | 45 |
 | `draft` | 1 |
 | `stub` | 0 |
 | `deprecated` | 0 |
@@ -49,7 +49,7 @@
 | `drops` | [掉落、翻牌与开罐总览](domains/drops/README.md) | `active` | 3 | `NOTI-0x000E`, `0x0015`, `0x001B`, `CMD-0x001B`, `NOTI-0x001D` 等 22 条 |
 | `dungeon` | [地下城与副本域总览](domains/dungeon/README.md) | `active` | 4 | `NOTI-0x0005`, `0x0009`, `NOTI-0x000E`, `0x000F`, `0x0010` 等 110 条 |
 | `guild-social` | [公会、结婚婚房与社交](domains/guild-social/README.md) | `active` | 2 | `NOTI-0x000C`, `0x0011`, `NOTI-0x003D`, `NOTI-0x0040`, `NOTI-0x0041` 等 161 条 |
-| `inventory` | [背包与物品总览](domains/inventory/README.md) | `active` | 8 | `NOTI-0x0002`, `NOTI-0x000D`, `NOTI-0x000E`, `0x0012`, `0x0013` 等 104 条 |
+| `inventory` | [背包与物品总览](domains/inventory/README.md) | `active` | 9 | `NOTI-0x0002`, `NOTI-0x000D`, `NOTI-0x000E`, `0x0012`, `0x0013` 等 106 条 |
 | `mail` | [邮箱系统总览](domains/mail/README.md) | `active` | 1 | `NOTI-0x000E`, `0x001E`, `CMD-0x001E`, `0x005E`, `0x005F` 等 14 条 |
 | `party-p2p` | [组队、匹配与 P2P](domains/party-p2p/README.md) | `active` | 2 | `CMD-0x0001`, `NOTI-0x0001`, `0x0002`, `NOTI-0x0002`, `NOTI-0x0007` 等 47 条 |
 | `pvp` | [决斗场与 PVP 系统总览](domains/pvp/README.md) | `active` | 1 | `NOTI-0x0007`, `0x000A`, `0x000B`, `NOTI-0x000B`, `NOTI-0x000E` 等 57 条 |

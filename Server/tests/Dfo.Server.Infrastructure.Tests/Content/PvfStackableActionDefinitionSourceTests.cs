@@ -1,3 +1,4 @@
+using Dfo.Pvf.Schema;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Infrastructure.Content;
 
@@ -75,9 +76,24 @@ public sealed class PvfStackableActionDefinitionSourceTests
         Assert.True(rule.IsReadable);
         Assert.Equal("[quest clear]", rule.Action);
         Assert.Equal(0, rule.MinimumLevel);
-        Assert.Equal(ContentArchive.IsDecemberArchive ? 86 : 84, rule.MaximumLevel);
+        var path = PvfListFile.Paths(provider.Archive, "stackable/stackable.lst", prefix: "stackable/")[10006007];
+        var script = PvfDocument.Open(provider.Archive, path).AtRoot();
+        Assert.Equal(script.Read(PvfField.Int32("[maximum level]")), rule.MaximumLevel);
+        Assert.Equal(QuestGrade.Epic, rule.ClearGrade);
         Assert.Same(rule, await source.GetAsync(10006007, CancellationToken.None));
         Assert.Null(await source.GetAsync(int.MaxValue, CancellationToken.None));
+    }
+
+    [SkippableFact]
+    public async Task Stock_pet_items_and_guild_shop_keep_their_native_roles()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var uses = new PvfItemUseRuleDefinitionSource(provider);
+        Assert.True(await uses.GetAsync(24, default) is { IsReadable: true, PetFoodAmount: 30, PetRenameCard: false });
+        Assert.True(await uses.GetAsync(25, default) is { IsReadable: true, PetFoodAmount: 0, PetRenameCard: true });
+        var shops = new PvfNpcShopDefinitionSource(provider);
+        Assert.True(await shops.GetItemAsync(10155510, default) is { IsGuildExtension: true });
     }
 
     [SkippableFact]

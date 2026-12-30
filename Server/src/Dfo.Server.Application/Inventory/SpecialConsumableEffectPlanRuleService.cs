@@ -15,7 +15,6 @@ internal sealed class SpecialConsumableEffectPlanRuleService(IStackableActionDef
     IItemUsageRuleSource usages, IDailyResetRuleService days, IItemUseRuleService uses, ICharacterSkillRuleService skills, IQuestClearancePlanRuleService clearance) : ISpecialConsumableEffectPlanRuleService
 {
     private readonly IQuestClearancePlanRuleService clearance = clearance;
-    private const int RandomFatiguePotionId = 2683466;
     private const int RandomFatigueExclusiveLimit = 106;
     private const int RandomFatigueRollRange = 100_000;
 
@@ -54,8 +53,7 @@ internal sealed class SpecialConsumableEffectPlanRuleService(IStackableActionDef
     private static bool SupportsFatiguePotion(FatiguePotionFacts facts, StackableActionDefinition definition) => facts.Kind switch
     {
         FatiguePotionKind.Fixed => definition is { Action: "[add fatigue]", FatigueRecovery: > 0 and <= ushort.MaxValue },
-        FatiguePotionKind.Random => facts.Item.ItemId == RandomFatiguePotionId
-            && definition is { Action: "[random recovery fatigue]", RandomFatigueDefaultRecovery: > 0, RandomFatigueRecovery.Count: > 0 },
+        FatiguePotionKind.Random => definition is { Action: "[random recovery fatigue]", RandomFatigueDefaultRecovery: > 0, RandomFatigueRecovery.Count: > 0 },
         _ => false,
     };
 
@@ -144,22 +142,25 @@ internal sealed class SpecialConsumableEffectPlanRuleService(IStackableActionDef
     }
     private static RefundSkillPlan Refuse(CharacterSkillLearningRejection rejection) => new(rejection, [], null);
 
-    public ImmutableArray<DomainEffect> Rename(PetNameFacts f)
+    public async ValueTask<ImmutableArray<DomainEffect>> RenameAsync(PetNameFacts f, CancellationToken ct)
     {
         if (f.Source.Space != BusinessInventorySpace.CreatureConsumable || f.Source.Index is < 0 or > 50
-            || f.Card is not { Snapshot: { LegacyKind: 7 }, ItemId: 25, IsPile: true, Count: > 0 }
+            || f.Card is not { Snapshot: { LegacyKind: 7 }, IsPile: true, Count: > 0 }
+            || await uses.RuleForAsync(f.Card.ItemId, ct).ConfigureAwait(false) is not
+                { IsReadable: true, IsConsumedOnUse: true, PetRenameCard: true }
             || f.Worn is not { Snapshot: { LegacyKind: 5 } } || f.Current is null
             || f.Worn.ItemUid?.Value != f.Current.ItemUid || f.Worn.ItemId != f.Current.ItemTemplateId
             || f.Card.Snapshot.Lifetime.IsExpired(f.At) || f.Worn.Snapshot.Lifetime.IsExpired(f.At)
             || f.Name.IsDefault || f.Name.Length > 12 || f.Name.Any(x => x is 0 or < 0x20 or 0x7F)) return [];
-        return [new ConsumeFromContainerEffect(f.Source, 25, 1, f.Card.Snapshot.EquipmentLockId),
+        return [new ConsumeFromContainerEffect(f.Source, f.Card.ItemId, 1, f.Card.Snapshot.EquipmentLockId),
             new RenamePetEffect(f.Current.ItemUid, f.Current.ItemTemplateId, f.Name)];
     }
 
     public async ValueTask<ImmutableArray<DomainEffect>> ConsumptionAsync(BusinessSlot source, ItemReference item, CancellationToken ct)
     {
         var rule = await uses.RuleForAsync(item.ItemId, ct).ConfigureAwait(false);
-        if (rule is not { IsReadable: true }) throw Reject("Unusable source declaration.");
+        if (rule is not { IsReadable: true, IsConsumedOnUse: true, ConsumeItems.Count: 0,
+            ExpBonusRate: 0, SummonsApc: false, SharedEffectSelector: null }) throw Reject("Unusable source declaration.");
         var result = ImmutableArray.CreateBuilder<DomainEffect>();
         result.Add(new ConsumeFromContainerEffect(source, item.ItemId, 1));
         if (uses.CooldownFor(item.ItemId, rule) is { } cooldown)

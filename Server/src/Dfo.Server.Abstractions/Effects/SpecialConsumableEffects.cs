@@ -46,7 +46,7 @@ public interface ISpecialConsumableEffectPlanRuleService
     ValueTask<ImmutableArray<DomainEffect>> RefundAsync(BusinessSlot source, ItemReference water, SkillGroup group, int page,
         IReadOnlyList<CharacterSkillState> before, IReadOnlyList<CharacterSkillState> changed, CancellationToken ct);
     RefundSkillPlan RefundSkills(CharacterSkillFacts facts, int page, IReadOnlyList<CharacterSkillLearningChange> changes, int learningLevel);
-    ImmutableArray<DomainEffect> Rename(PetNameFacts facts);
+    ValueTask<ImmutableArray<DomainEffect>> RenameAsync(PetNameFacts facts, CancellationToken ct);
 }
 
 /// <summary>Reads raw state and writes decisions; no game rule or clock is evaluated while applying.</summary>

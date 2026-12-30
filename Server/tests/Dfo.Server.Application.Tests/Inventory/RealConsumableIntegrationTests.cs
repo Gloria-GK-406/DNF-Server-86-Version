@@ -476,8 +476,8 @@ public sealed class RealConsumableIntegrationTests
 
     private static LearningFixture Fixture(IItemUseRuleDefinitionSource? useRules = null) => new(configure: services => {
         services.AddSingleton<IItemPlacementDefinitionSource>(new ConsumablePlacements());
-        services.AddSingleton<IItemUseRuleDefinitionSource>(useRules ?? new FakeItemUseRules((24, ItemUseRules.Potion(0)),
-            (25, ItemUseRules.Potion(0)), (3, ItemUseRules.Potion(0)), (10_006_007, ItemUseRules.Potion(0))));
+        services.AddSingleton<IItemUseRuleDefinitionSource>(useRules ?? new FakeItemUseRules((24, ItemUseRules.Potion(0) with { PetFoodAmount = 30 }),
+            (25, ItemUseRules.Potion(0) with { PetRenameCard = true }), (3, ItemUseRules.Potion(0)), (10_006_007, ItemUseRules.Potion(0))));
         services.AddSingleton<TimeProvider>(new AdvanceableTimeProvider(new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero)));
         services.AddSingleton<ICreatureRuleService>(new PetRules());
         services.AddSingleton<IQuestClearCouponRuleService>(new CouponSelection());
@@ -545,7 +545,6 @@ public sealed class RealConsumableIntegrationTests
     }
     private sealed class CouponSelection : IQuestClearCouponRuleService
     {
-        public bool IsCoupon(int itemId) => itemId == 10_006_007;
         public ValueTask<IReadOnlyList<int>> SelectAsync(int item, byte level, byte job, byte grow, int? hardcoreMode, IReadOnlyList<ClearedQuest> cleared, DateTimeOffset at, CancellationToken ct) => ValueTask.FromResult<IReadOnlyList<int>>([101]);
     }
     private sealed class CouponContent : IQuestContentRuleService

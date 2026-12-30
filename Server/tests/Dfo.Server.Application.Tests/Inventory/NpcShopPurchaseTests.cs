@@ -99,10 +99,10 @@ public sealed class NpcShopPurchaseTests
     public async Task Extension_ticket_requires_the_supply_vendor_and_guild_leader(
         int npc, byte area, bool isLeader, bool canBuy)
     {
-        const int ticket = GuildDungeonExtensionTicket.ItemId;
+        const int ticket = 987654321;
         const int shopId = 101208;
         using var shop = GuildShop(isLeader);
-        shop.Content.Items[ticket] = shop.Content.Items[5000] with { ItemId = ticket };
+        shop.Content.Items[ticket] = shop.Content.Items[5000] with { ItemId = ticket, IsGuildExtension = true };
         shop.Content.Shops[npc] = new(npc, shopId, [new(null, [ticket])]);
         await shop.Seed(121, 1000, 5, 3);
         TestGameplay.Run(shop.Services, () => shop.Services.GetRequiredService<IOnlineCharacterRuntimeDomainService>()

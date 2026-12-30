@@ -24,9 +24,9 @@ public sealed class SpecialConsumableEffectTests
     [Theory]
     [InlineData(10155510, "[guild dungeon time ticket]", true)]
     [InlineData(10155510, "[other]", false)]
-    [InlineData(10155511, "[guild dungeon time ticket]", false)]
+    [InlineData(10155511, "[guild dungeon time ticket]", true)]
     [InlineData(10155511, "[other]", false)]
-    public async Task Guild_extension_requires_matching_item_and_action(int itemId, string action, bool extension)
+    public async Task Guild_extension_requires_matching_action_independent_of_item_id(int itemId, string action, bool extension)
     {
         var declaration = ItemUseRules.Potion() with { Action = action };
         var rules = new ItemUseEffectRuleService(new ItemUseRuleService(new FakeItemUseRules((itemId, declaration))),
@@ -43,11 +43,11 @@ public sealed class SpecialConsumableEffectTests
         // Both templates recover locally on A21 and carry no recovery tag for the server to match.
         var declaration = ItemUseRules.Potion() with { CooldownMilliseconds = 0, RootTags = [] };
         var rules = new ItemUseEffectRuleService(
-            new ItemUseRuleService(new FakeItemUseRules((itemId, declaration), (9999, declaration))),
+            new ItemUseRuleService(new FakeItemUseRules((itemId, declaration with { ClientOnlyEffect = true }), (9999, declaration))),
             TestRequired.Absent<IStackableActionDefinitionSource>(),
             TestRequired.Absent<Dfo.Server.Abstractions.Configuration.IDailyResetRuleService>());
 
-        Assert.Equal(declaration, await rules.OrdinaryUseRuleAsync(itemId, default));
+        Assert.Equal(declaration with { ClientOnlyEffect = true }, await rules.OrdinaryUseRuleAsync(itemId, default));
         Assert.Null(await rules.OrdinaryUseRuleAsync(9999, default));
     }
 

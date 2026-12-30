@@ -26,8 +26,8 @@ internal sealed class CreatureNamingDomainService(ICreatureDomainService creatur
         var worn = store.FindContainer(BusinessInventorySpace.WornCreature);
         if (cards is null || worn is null) return null;
         var at = clock.GetUtcNow();
-        var plan = rules.Rename(new(sourceSlot, await cards.GetAsync(sourceSlot.Index, ct).ConfigureAwait(false),
-            await worn.GetAsync(0, ct).ConfigureAwait(false), await store.CurrentAsync(ct).ConfigureAwait(false), name, at));
+        var plan = await rules.RenameAsync(new(sourceSlot, await cards.GetAsync(sourceSlot.Index, ct).ConfigureAwait(false),
+            await worn.GetAsync(0, ct).ConfigureAwait(false), await store.CurrentAsync(ct).ConfigureAwait(false), name, at), ct).ConfigureAwait(false);
         if (plan.Length == 0) return null;
         var pet = await creatures.Of(session.CharacterId).CurrentPetAsync(ct).ConfigureAwait(false);
         if (pet is null) return null;

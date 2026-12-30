@@ -20,6 +20,8 @@ public readonly record struct NpcShopExpertJob(ExpertJobType Type, int Level);
 
 public interface INpcShopRuleService
 {
+    ValueTask<bool> IsGuildExtensionAsync(int itemId, CancellationToken ct);
+
     ValueTask<NpcShopQuoteResult> QuoteAsync(
         int npcId, int shopId, byte job, int itemId, int rawCount, CancellationToken cancellationToken,
         int? activeVariant = null, NpcShopExpertJob expertJob = default);

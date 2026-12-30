@@ -12,15 +12,14 @@ internal sealed class EquipmentRepairRuleService(IEquipmentRepairDefinitionSourc
         PrepareMaterialAsync(itemId, "[repair coupon]", ct);
 
     public ValueTask<IEquipmentRepairCouponRule?> PreparePotionAsync(int itemId, CancellationToken ct) =>
-        itemId == 10015551 ? PrepareMaterialAsync(itemId, "[repair equipment]", ct)
-            : ValueTask.FromResult<IEquipmentRepairCouponRule?>(null);
+        PrepareMaterialAsync(itemId, "[repair equipment]", ct);
 
     private async ValueTask<IEquipmentRepairCouponRule?> PrepareMaterialAsync(int itemId, string action, CancellationToken ct)
     {
         var rule = await uses.RuleForAsync(itemId, ct).ConfigureAwait(false);
         // The repair use case cannot silently discard additional potion effects.
         return rule is { IsReadable: true, IsConsumedOnUse: true,
-            ExpBonusRate: 0, SummonsApc: false, SharedEffectSelector: null } && rule.Action == action
+            ExpBonusRate: 0, SummonsApc: false, SharedEffectSelector: null, ConsumeItems.Count: 0, DailyLimit: null } && rule.Action == action
             ? new CouponRule(rule, uses.CooldownFor(itemId, rule), uses) : null;
     }
 

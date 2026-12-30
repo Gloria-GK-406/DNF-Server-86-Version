@@ -100,7 +100,7 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
         }
         var entryDungeon = 0;
         var entryIncrease = 0;
-        if (actionName is "[add enter limit dungeonincount]" or StackableActionDefinition.AccountEntryAction)
+        if (actionName is StackableActionDefinition.CharacterEntryAction or StackableActionDefinition.AccountEntryAction)
         {
             var operands = document.Read(Fields.ActionTypeField);
             if (operands.Count != 3 || !operands[0].IsString || operands[1].Kind != PvfTokenKind.Int32
@@ -128,6 +128,11 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
         if ((actionName is "[upgrade cargo]" or "[upgrade inventory]" or "[upgrade account cargo]") && actionTokens.Count != 1) unreadable = true;
         int[] actionOperands = actionTokens.Skip(1).All(token => token.Kind == PvfTokenKind.Int32)
             ? actionTokens.Skip(1).Select(token => token.Value).ToArray() : [];
+        var declaration = PvfStackableExtensions.Read(path, document.Sections);
+        var clearGrade = PvfStackableExtensions.Grade(declaration);
+        if (actionName == "[quest clear]" && actionTokens.Count != 1
+            || declaration is not null && !PvfStackableExtensions.MatchesAction(actionName, declaration))
+            unreadable = true;
         var pvpExperience = 0;
         if (actionName == "[add mileage]")
         {
@@ -252,7 +257,10 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
             LevelIncrease = increase, LevelIncreaseChoices = increases, BlockedInHardcore = blockedInHardcore,
             EntryDungeonId = entryDungeon, EntryIncrease = entryIncrease, ListedQuestClear = listedQuestClear,
             GuildDungeonExtensionCost = extensionCost,
-            StoryBookChapter = storyBookChapter,
+            ClearGrade = clearGrade, StoryBookChapter = storyBookChapter,
+            ExcludeSpecialDungeons = declaration is { Name: "[server exclude special dungeons]", Values: [] or [{ Value: 1 }] },
+            ListedPolicy = declaration is { Name: "[server listed quest policy]", Values: [var policy] }
+                ? (ListedQuestPolicy)policy.Value : ListedQuestPolicy.Normal,
             PvpExperience = pvpExperience,
             ActionOperands = actionOperands,
             ActionPairs = actionPairs,

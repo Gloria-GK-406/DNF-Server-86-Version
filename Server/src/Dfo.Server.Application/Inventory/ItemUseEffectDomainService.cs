@@ -129,7 +129,7 @@ internal sealed class ItemUseEffectDomainService(ICharacterItemUseDomainService 
             return new(ItemUsability.PlaceNotAllowed, item.ItemId, item.Count);
         var facts = !rule.IsReadable ? null : await itemUse.FactsAsync(session.CharacterId,
             rules.CooldownFor(item.ItemId, rule), at, ct).ConfigureAwait(false);
-        var pet = item.ItemId == 24 ? await creatures.Of(session.CharacterId).CurrentPetAsync(ct).ConfigureAwait(false) : null;
+        var pet = rule.PetFoodAmount > 0 ? await creatures.Of(session.CharacterId).CurrentPetAsync(ct).ConfigureAwait(false) : null;
         var restrictsDungeon = rule.UsableDungeonIds.Count > 0 || rule.ProhibitedDungeonIds.Count > 0;
         var situation = new ItemUseSituation(restrictsDungeon ? runs.Find(session.CharacterId)?.Layout.DungeonId : null,
             rule.DailyLimit is null ? null : await usages.UsageAsync(session.CharacterId, item.ItemId, ct).ConfigureAwait(false));

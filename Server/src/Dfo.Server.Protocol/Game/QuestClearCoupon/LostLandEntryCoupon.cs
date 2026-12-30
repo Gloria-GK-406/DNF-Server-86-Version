@@ -14,7 +14,6 @@ internal sealed class LostLandEntryCoupon(ILostLandEntryItemDomainService items,
     public bool RefreshItemUsage => true;
     public string Name => "LostLandEntry";
     public IReadOnlyCollection<uint> Actions => [Restore, Add];
-    public IReadOnlyCollection<int> SourceItemIds => [10092903, 10093452, 10147358];
 
     public async ValueTask<QuestClearCouponSettlement> UseAsync(QuestClearCouponLine line,
         IEffectFootprintRecorder footprint, CancellationToken ct) =>

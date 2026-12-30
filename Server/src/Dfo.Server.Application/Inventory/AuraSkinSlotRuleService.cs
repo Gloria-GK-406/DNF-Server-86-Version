@@ -9,7 +9,6 @@ internal sealed class AuraSkinSlotRuleService(IOpeningEffectPlanRuleService open
 {
     /// <summary>光环幻化栏扩展券. A21 looks this id up itself before it sends CMD 0x0357 (VA 015A4AF3).</summary>
     internal const int TicketItemId = 490700411;
-    internal const int ActionTicketItemId = 10157209;
 
     public ImmutableArray<DomainEffect> PlanOpening(BusinessSlot source, ItemReference item)
     {
@@ -20,10 +19,10 @@ internal sealed class AuraSkinSlotRuleService(IOpeningEffectPlanRuleService open
 
     public async ValueTask<ImmutableArray<DomainEffect>> PlanActionOpeningAsync(BusinessSlot source, ItemReference item, CancellationToken ct)
     {
-        if (item.ItemId != ActionTicketItemId)
-            throw new OpeningRejectedException(OpeningRejection.WrongItem, $"Item {item.ItemId} is not a supported aura action ticket.");
         var rule = await openingPlans.SourceRuleAsync(item.ItemId, ct).ConfigureAwait(false);
-        if (rule is not { Action: "[open aura skin slot]", IsConsumedOnUse: true })
+        if (rule is not { Action: "[open aura skin slot]", IsConsumedOnUse: true,
+            DailyLimit: null, AllowedDungeonIds.Count: 0, UsableDungeonIds.Count: 0, ProhibitedDungeonIds.Count: 0,
+            ConsumeItems.Count: 0, SharedEffectSelector: null, ExpBonusRate: 0, SummonsApc: false })
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid aura action ticket declaration.");
         return OpeningEffects(source, item);
     }

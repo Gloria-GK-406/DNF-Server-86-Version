@@ -8,14 +8,6 @@ namespace Dfo.Server.Abstractions.Inventory;
 /// <summary>What using a legacy skill-point book adds to a character's shared bonus points.</summary>
 public sealed record SkillPointBookGrant(int Sp, int Tp);
 
-public interface ISkillPointBookRuleService
-{
-    /// <summary>
-    /// The grant for an item id, or null when it is not one of the supported SP/TP books.
-    /// </summary>
-    SkillPointBookGrant? GrantFor(int itemId);
-}
-
 public interface ISkillPointBookDomainService
 {
     /// <summary>

@@ -30,7 +30,10 @@ public sealed record NpcShopItemDefinition(
     NpcShopPurchaseLimit? Limit,
     ushort Durability,
     bool Sealed,
-    bool IsReadable);
+    bool IsReadable)
+{
+    public bool IsGuildExtension { get; init; }
+}
 
 public interface INpcShopDefinitionSource
 {

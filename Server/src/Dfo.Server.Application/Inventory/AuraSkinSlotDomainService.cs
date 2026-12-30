@@ -1,3 +1,4 @@
+using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Persistence;
@@ -7,7 +8,7 @@ using Dfo.Server.Data.World;
 namespace Dfo.Server.Application.Inventory;
 
 internal sealed class AuraSkinSlotDomainService(IOpeningInventoryDomainService inventory, ICharacterEntryTable characters,
-    IAuraSkinSlotRuleService rules) : IAuraSkinSlotDomainService
+    IAuraSkinSlotRuleService rules, ICharacterItemUseDomainService itemUse) : IAuraSkinSlotDomainService
 {
     public ValueTask<AuraSkinSlotResult> OpenAsync(SelectedSessionIdentity session, BusinessSlot source,
         DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct) =>
@@ -27,6 +28,9 @@ internal sealed class AuraSkinSlotDomainService(IOpeningInventoryDomainService i
         // click before the first answer) gets the open slot back without a second ticket spent.
         if (row.AuraSkinSlot != 0) return new(null);
         var item = await inventory.SourceAsync(session, source, at, ct).ConfigureAwait(false);
+        if (actionTicket && await itemUse.CanUseAtAsync(session.CharacterId, item.ItemId, at, ct).ConfigureAwait(false)
+                != ItemUsability.Allowed)
+            throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Aura ticket cannot be used here.");
         var plan = actionTicket
             ? await rules.PlanActionOpeningAsync(source, item, ct).ConfigureAwait(false)
             : rules.PlanOpening(source, item);

@@ -112,10 +112,17 @@ public sealed class FatiguePotionTests
         Assert.Equal(fragments, shop.Count(fragment));
     }
 
-    [Fact]
-    public async Task Actual_fatigue_handler_outer_exclusive_borrows_effect_lifecycle_and_commits_once()
+    [Theory]
+    [InlineData(58, false, true)]
+    [InlineData(107, true, true)]
+    [InlineData(107, false, false)]
+    [InlineData(58, true, false)]
+    public async Task Fatigue_handler_routes_by_the_declaration_on_the_same_source(uint action, bool random, bool accepted)
     {
         var content = new Content();
+        if (random)
+            content.Rule = new("[random recovery fatigue]", 1, 85, 0, true)
+                { RandomFatigueDefaultRecovery = 20, RandomFatigueRecovery = [new(30, 1)] };
         using var shop = new ShopFixture(services =>
         {
             services.AddSingleton<IStackableActionDefinitionSource>(content);
@@ -126,14 +133,14 @@ public sealed class FatiguePotionTests
         await TestGameplay.RunAsync(shop.Services, async () =>
         {
             await using var tx = shop.Services.GetRequiredService<Dfo.Server.Application.Transactions.DomainTransactionScope>().Begin();
-            await shop.Services.GetRequiredService<ICharacterFatigueDomainService>().SpendAsync(shop.Session.CharacterId, 50, default);
+            await shop.Services.GetRequiredService<ICharacterFatigueDomainService>().SpendAsync(shop.Session.CharacterId, 100, default);
             await tx.CommitAsync(default);
         });
         var request = new Dfo.Server.Protocol.Game.QuestClearCoupon.QuestClearCouponRequest(
-            new(1, 0x0204, 0, 1), 65, 0, 0, 58, 0, 0, true);
+            new(1, 0x0204, 0, 1), 65, 0, 0, action, 0, 0, true);
         await EffectRequestTransport.Send(shop, request);
-        Assert.Equal(1, shop.Count(2600026));
-        Assert.Contains(shop.Sender.Messages.OfType<Dfo.Server.Protocol.Game.QuestClearCoupon.QuestClearCouponResponse>(), response => response.Succeeded);
+        Assert.Equal(accepted ? 1 : 2, shop.Count(2600026));
+        Assert.Equal(accepted, Assert.Single(shop.Sender.Messages.OfType<QuestClearCouponResponse>()).Succeeded);
     }
 
     private static readonly DateTimeOffset Morning = new(2026, 9, 29, 9, 0, 0, TimeSpan.FromHours(8));
