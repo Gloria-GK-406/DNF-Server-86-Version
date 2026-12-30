@@ -43,7 +43,7 @@ public sealed class CharacterIdentityReadTests
 
             // Creation stamps a grow type of zero, which is also what a field nothing was read
             // into would hold. Moved to a third number so that all four assertions discriminate.
-            await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
+            await using (var connection = TestSqlite.External($"Data Source={databasePath}"))
             {
                 await connection.OpenAsync(CancellationToken.None);
                 await using var update = connection.CreateCommand();
@@ -64,7 +64,7 @@ public sealed class CharacterIdentityReadTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            Directory.Delete(directory, recursive: true);
+            TestSqlite.DeleteDirectory(directory, recursive: true);
         }
     }
 }

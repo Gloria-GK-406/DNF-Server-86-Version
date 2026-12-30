@@ -136,9 +136,9 @@ public sealed class SkillCarrierShapeTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-skillshape-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
 
-            await using var connection = new SqliteConnection(
+            await using var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             await connection.OpenAsync();
 
@@ -149,7 +149,7 @@ public sealed class SkillCarrierShapeTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {

@@ -76,7 +76,7 @@ public sealed class SaoTowerEntranceEventTests
             { ["Database:Path"] = Path.Combine(directory, "test.db") }).Build();
             var services = new ServiceCollection().AddLogging();
             new InfrastructureModule().ConfigureServices(services, configuration);
-            new PersistenceModule().ConfigureServices(services, configuration);
+            TestSqlite.Configure(services, configuration);
             new ApplicationModule().ConfigureServices(services, configuration);
             var items = new Inventory.OpeningContent();
             services.AddSingleton<Dfo.Server.Abstractions.Content.IItemPlacementDefinitionSource>(items);

@@ -117,6 +117,7 @@ public sealed class CreatureAndEffectProtocolCommandFlowTests(ITestOutputHelper 
     [Theory] [InlineData(0, false)] [InlineData(0, true)] [InlineData(1, false)] [InlineData(1, true)] [InlineData(2, false)] [InlineData(2, true)]
     public async Task Actual_action_or_native_commit_failure_rolls_back_without_success_and_fresh_retry_succeeds(int protocol, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var transactions = new SqliteTransactionProbe();
         using var f = await Create(protocol, configure: transactions.Configure); var before = f.Scalar("SELECT sum(count) FROM item_slots");
         var table = protocol == 2 ? "item_slots" : "items";

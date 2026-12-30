@@ -81,8 +81,8 @@ public sealed class PrePublicationStageTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-refill-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(path, world.Scope);
-            await using (var connection = new SqliteConnection(database.ConnectionString))
+            var database = TestSqlite.Open(path, world.Scope);
+            await using (var connection = TestSqlite.External(database.ConnectionString))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -159,7 +159,7 @@ public sealed class PrePublicationStageTests
         {
             using var pool = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             SqliteConnection.ClearPool(pool);
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     }
 

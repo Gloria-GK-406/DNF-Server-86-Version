@@ -39,7 +39,7 @@ internal sealed class TimerSourceHost : IAsyncDisposable
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         new InfrastructureModule().ConfigureServices(services, configuration);
-        new PersistenceModule().ConfigureServices(services, configuration);
+        TestSqlite.Configure(services, configuration);
         new ApplicationModule().ConfigureServices(services, configuration);
         new Dfo.Server.Networking.NetworkingModule().ConfigureServices(services, configuration);
         new ProtocolModule().ConfigureServices(services, configuration);

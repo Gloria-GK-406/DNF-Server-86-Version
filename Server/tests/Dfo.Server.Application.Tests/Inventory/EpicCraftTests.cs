@@ -48,6 +48,7 @@ public sealed class EpicCraftTests
     {
         await TestGameplay.RunAsync(async () =>
         {
+            using var commitMode = TestSqlite.NativeCommit();
             using var f = Fixture(); await Seed(f);
             f.Sql("CREATE TABLE craft_commit_probe(account_id INTEGER REFERENCES accounts(account_id) DEFERRABLE INITIALLY DEFERRED)");
             await using (var tx = ((DomainTransactionScope)f.Services.GetRequiredService<IDomainTransactionAccessor>()).Begin())

@@ -16,7 +16,7 @@ public sealed class ReadOnlyCommandTransactionTests : IAsyncDisposable
     public ReadOnlyCommandTransactionTests()
     {
         var services = new ServiceCollection().AddLogging().AddCommandDispatching();
-        services.AddSingleton(sp => new SqliteDatabase(path, sp.GetRequiredService<IDomainTransactionAccessor>()));
+        services.AddSingleton(sp => TestSqlite.Open(path, sp.GetRequiredService<IDomainTransactionAccessor>()));
         services.AddFixtureCommand<QueryCommand, long, QueryHandler>(FixtureUnitKind.ReadOnly);
         provider = services.AddSessionSafetyStandIns().BuildServiceProvider();
         database = provider.GetRequiredService<SqliteDatabase>();
@@ -126,7 +126,7 @@ public sealed class ReadOnlyCommandTransactionTests : IAsyncDisposable
 
     private void Execute(string sql)
     {
-        using var connection = new SqliteConnection(database.ConnectionString);
+        using var connection = TestSqlite.External(database.ConnectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -135,7 +135,7 @@ public sealed class ReadOnlyCommandTransactionTests : IAsyncDisposable
 
     private long Scalar(string sql)
     {
-        using var connection = new SqliteConnection(database.ConnectionString);
+        using var connection = TestSqlite.External(database.ConnectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -165,6 +165,6 @@ public sealed class ReadOnlyCommandTransactionTests : IAsyncDisposable
         await provider.DisposeAsync();
         SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { "", "-wal", "-shm" })
-            File.Delete(path + suffix);
+            TestSqlite.DeleteFile(path + suffix);
     }
 }

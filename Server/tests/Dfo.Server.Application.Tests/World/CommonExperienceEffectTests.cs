@@ -188,6 +188,7 @@ public sealed class CommonExperienceEffectTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => second);
         Assert.False(admitted.Entered.Task.IsCompleted);
         Assert.Single(calculation.Calls);
+        await TestSqlite.WaitForCommitAsync(shop.Services);
         Assert.Equal(30, shop.Scalar("SELECT exp FROM characters WHERE character_id=1"));
         var safety = shop.Services.GetRequiredService<SelectedSessionSafety>();
         Assert.True(shop.Services.GetRequiredService<Dfo.Server.Abstractions.Sessions.ISelectedSessionDomainService>().StandingOf(shop.Session)?.Fenced == true);

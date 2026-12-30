@@ -230,7 +230,7 @@ public sealed class CurrentCharacterStateTests
                 { ["Database:Path"] = Path }).Build();
             var services = new ServiceCollection().AddLogging();
             new InfrastructureModule().ConfigureServices(services, configuration);
-            new PersistenceModule().ConfigureServices(services, configuration);
+            TestSqlite.Configure(services, configuration);
             new ApplicationModule().ConfigureServices(services, configuration);
             services.AddSingleton(Dfo.Server.Protocol.Game.DropMaterialization.DropMaterializationProtocolCapabilities.Limits);
             Services = services.BuildServiceProvider();
@@ -272,7 +272,7 @@ public sealed class CurrentCharacterStateTests
             if (ownsPath)
             {
                 SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path}"));
-                File.Delete(Path);
+                TestSqlite.DeleteFile(Path);
             }
         }
     }

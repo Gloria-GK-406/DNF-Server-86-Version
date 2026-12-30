@@ -130,7 +130,7 @@ public sealed class CharacterBodyCreationTests
             SqliteConnection.ClearAllPools();
             try
             {
-                Directory.Delete(directory, recursive: true);
+                TestSqlite.DeleteDirectory(directory, recursive: true);
             }
             catch (IOException)
             {
@@ -141,7 +141,7 @@ public sealed class CharacterBodyCreationTests
 
     private static async Task<long> ScalarAsync(string path, string statement)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = statement;

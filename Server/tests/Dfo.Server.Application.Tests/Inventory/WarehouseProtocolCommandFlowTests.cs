@@ -52,6 +52,7 @@ public sealed class WarehouseProtocolCommandFlowTests(ITestOutputHelper output)
     [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
     public async Task Old_and_new_wire_keep_actual_action_SQL_or_native_Commit_assets_ack_silence_and_original_entry_retry(bool main, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace = new Trace(); using var f = Fixture(trace); await Seed(f, main); var before = await Assets(f); f.Sql(Ddl(main, native));
         var input = Input(main ? (ushort)0x01AF : (ushort)0x0133, main ? 65 : 100); var body = EffectRequestTransport.Body(input);
         await EffectRequestTransport.Send(f, input); var attempt = Assert.Single(trace.Attempts); Assert.Equal(1, attempt.ForeignKeys);

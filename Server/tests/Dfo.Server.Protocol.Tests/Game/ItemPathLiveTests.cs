@@ -88,7 +88,7 @@ public sealed class ItemPathLiveTests
                 ["Game:EndpointHost"] = "192.0.2.20",
             });
             new InfrastructureModule().ConfigureServices(builder.Services, builder.Configuration);
-            new PersistenceModule().ConfigureServices(builder.Services, builder.Configuration);
+            TestSqlite.Configure(builder.Services, builder.Configuration);
             new ApplicationModule().ConfigureServices(builder.Services, builder.Configuration);
             new NetworkingModule().ConfigureServices(builder.Services, builder.Configuration);
             new ProtocolModule().ConfigureServices(builder.Services, builder.Configuration);
@@ -146,7 +146,7 @@ public sealed class ItemPathLiveTests
             SqliteConnection.ClearAllPools();
             try
             {
-                Directory.Delete(directory, recursive: true);
+                TestSqlite.DeleteDirectory(directory, recursive: true);
             }
             catch (IOException)
             {
@@ -282,7 +282,7 @@ public sealed class ItemPathLiveTests
 
     private static SqliteConnection Open(string path)
     {
-        var connection = new SqliteConnection(
+        var connection = TestSqlite.External(
             new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         connection.Open();
         return connection;

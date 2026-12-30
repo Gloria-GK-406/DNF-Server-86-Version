@@ -313,7 +313,7 @@ public sealed class CreatureStateFollowsTheIdentityTests
     private static async Task<long?> IdentityAtAsync(
         string path, ContainerId containerId, int slot)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =
@@ -367,7 +367,7 @@ public sealed class CreatureStateFollowsTheIdentityTests
         string path, int identity, int listType, int slot, int which, int? condition = null)
     {
         var facts = Facts(which);
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -399,7 +399,7 @@ public sealed class CreatureStateFollowsTheIdentityTests
     /// <summary>A row of the same table that is not a creature: none of the eight columns set.</summary>
     private static async Task InsertOrdinaryItemAsync(string path, int identity, int slot)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -421,7 +421,7 @@ public sealed class CreatureStateFollowsTheIdentityTests
         try
         {
             var side = new CharacterSide(path);
-            await using (var connection = new SqliteConnection($"Data Source={path}"))
+            await using (var connection = TestSqlite.External($"Data Source={path}"))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -446,7 +446,7 @@ public sealed class CreatureStateFollowsTheIdentityTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {

@@ -156,6 +156,7 @@ public sealed class EquipmentQualityTests
     {
         await TestGameplay.RunAsync(async () =>
         {
+            using var commitMode = TestSqlite.NativeCommit();
             using var f = Fixture(new Content { Rarity = 3 });
             await f.SeedCore(9, Equipment with { SealFlag = 0, TradeRestriction = 0 });
             await f.Seed(65, 14, 30); var before = f.StoredCore(9);
@@ -233,6 +234,7 @@ public sealed class EquipmentQualityTests
     {
         await TestGameplay.RunAsync(async () =>
         {
+            using var commitMode = TestSqlite.NativeCommit();
             using var f = Fixture(); await Seed(f); var before = f.StoredCore(9);
             f.Sql("CREATE TABLE quality_commit_probe(account_id INTEGER REFERENCES accounts(account_id) DEFERRABLE INITIALLY DEFERRED)");
             await using (var tx = ((DomainTransactionScope)f.Services.GetRequiredService<IDomainTransactionAccessor>()).Begin())

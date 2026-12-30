@@ -64,6 +64,7 @@ public sealed class OpeningProtocolCommandFlowTests(ITestOutputHelper output)
     [InlineData(true)]
     public async Task Real_action_SQL_and_native_Commit_failures_keep_the_protocol_rollback_ack_and_same_entry_retry(bool nativeCommit)
     {
+        using var commitMode = TestSqlite.NativeCommit(nativeCommit);
         var trace = new Trace();
         using var opening = new OpeningFixture(services => Configure(services, trace));
         var f = opening.Host;
@@ -255,6 +256,7 @@ public sealed class OpeningProtocolCommandFlowTests(ITestOutputHelper output)
     [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
     public async Task Real_commit_or_action_cause_and_an_independent_post_current_fault_preserve_both_occurrences(bool nativeCommit, bool sameObject)
     {
+        using var commitMode = TestSqlite.NativeCommit(nativeCommit);
         var trace = new Trace { FaultCurrent = true, AfterCommit = nativeCommit, SameObject = sameObject };
         using var opening = new OpeningFixture(services => Configure(services, trace)); var f = opening.Host;
         if (nativeCommit)

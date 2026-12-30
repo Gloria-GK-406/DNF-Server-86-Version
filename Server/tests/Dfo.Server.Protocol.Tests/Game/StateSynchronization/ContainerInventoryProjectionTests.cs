@@ -94,7 +94,7 @@ public sealed class ContainerInventoryProjectionTests
         {
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), $"dfo-projection-{Guid.NewGuid():N}.db");
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             var storage = new SqliteStorage(path);
             await using var connection = Open(path);
             await using var command = connection.CreateCommand();
@@ -156,14 +156,14 @@ public sealed class ContainerInventoryProjectionTests
         public ValueTask DisposeAsync()
         {
             SqliteConnection.ClearAllPools();
-            try { File.Delete(Path); }
+            try { TestSqlite.DeleteFile(Path); }
             catch (IOException) { }
             return ValueTask.CompletedTask;
         }
 
         private static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             connection.Open();
             return connection;

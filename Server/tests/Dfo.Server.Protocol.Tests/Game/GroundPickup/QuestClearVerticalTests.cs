@@ -56,7 +56,7 @@ public sealed class QuestClearVerticalTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-pickup-clear-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharactersAndQuestAsync(path);
             var itemStore = new SqliteItemDomainStore(path, TestRequired.NoContentsEvents);
             await SeedItemsAsync(itemStore);
@@ -231,7 +231,7 @@ public sealed class QuestClearVerticalTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {
@@ -252,7 +252,7 @@ public sealed class QuestClearVerticalTests
 
     private static async Task SeedCharactersAndQuestAsync(string path)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -285,7 +285,7 @@ public sealed class QuestClearVerticalTests
 
     private static async Task<int> TriggerAsync(string path)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =

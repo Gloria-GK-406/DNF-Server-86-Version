@@ -75,7 +75,7 @@ public sealed class CreatureKindAgreesWithTheArchiveTests
             try
             {
                 var scope = TestRequired.TransactionScope();
-                _ = new SqliteDatabase(path, scope);
+                _ = TestSqlite.Open(path, scope);
                 var store = new SqliteItemDomainStore(path, TestRequired.NoContentsEvents);
                 var pet = ContainerId.ForCharacter(
                     new CharacterId(Character), InventoryContainerType.Pet);
@@ -107,7 +107,7 @@ public sealed class CreatureKindAgreesWithTheArchiveTests
                 Assert.Equal(fromTheArchive!.ItemKind, stored.Snapshot.ToCore().ItemKind);
                 Assert.True(stored.Snapshot.ToCore().Value > 0);
                 await lease.CommitAsync(CancellationToken.None);
-                using (var database = new Microsoft.Data.Sqlite.SqliteConnection(
+                using (var database = TestSqlite.External(
                     SqliteTestPools.ConnectionString(path)))
                 {
                     database.Open();

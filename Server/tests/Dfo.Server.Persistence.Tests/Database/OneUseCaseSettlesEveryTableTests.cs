@@ -38,7 +38,7 @@ public sealed class OneUseCaseSettlesEveryTableTests : IAsyncDisposable
         this.Execute(
             "INSERT INTO character_stats(character_id,gold_carry_limit,auction_gold_limit) "
             + "VALUES(1,700,800)");
-        this.database = new SqliteDatabase(this.path, this.scope);
+        this.database = TestSqlite.Open(this.path, this.scope);
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class OneUseCaseSettlesEveryTableTests : IAsyncDisposable
 
     private void Execute(string sql)
     {
-        using var connection = new SqliteConnection(this.connectionString);
+        using var connection = TestSqlite.External(this.connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -125,7 +125,7 @@ public sealed class OneUseCaseSettlesEveryTableTests : IAsyncDisposable
 
     private long Scalar(string sql)
     {
-        using var connection = new SqliteConnection(this.connectionString);
+        using var connection = TestSqlite.External(this.connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -139,7 +139,7 @@ public sealed class OneUseCaseSettlesEveryTableTests : IAsyncDisposable
         {
             try
             {
-                File.Delete(this.path + suffix);
+                TestSqlite.DeleteFile(this.path + suffix);
             }
             catch (IOException)
             {

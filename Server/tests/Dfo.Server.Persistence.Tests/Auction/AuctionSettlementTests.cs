@@ -181,7 +181,7 @@ public sealed partial class AuctionCustodyAndStoreTests
 
     private AuctionHouseDomainService SettlementHouse()
     {
-        var database = new SqliteDatabase(path, scope);
+        var database = TestSqlite.Open(path, scope);
         var owners = new SqliteCharacterTable(database, TimeProvider.System);
         var events = new DiscardingEventService();
         var clock = new SettlementClock();
@@ -217,7 +217,7 @@ public sealed partial class AuctionCustodyAndStoreTests
 
     private long Scalar(string sql)
     {
-        using var connection = new SqliteConnection($"Data Source={path}");
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -226,7 +226,7 @@ public sealed partial class AuctionCustodyAndStoreTests
 
     private void Execute(string sql)
     {
-        using var connection = new SqliteConnection($"Data Source={path}");
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;

@@ -259,14 +259,14 @@ public sealed class OneDatabaseOneParticipantTests
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), $"dfo-onedb-{Guid.NewGuid():N}.db");
             // The repositories own the schema; the stores only write into it.
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             return path;
         }
 
         private static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 SqliteTestPools.ConnectionString(path));
             connection.Open();
             return connection;

@@ -138,7 +138,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -180,7 +180,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -233,7 +233,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -287,7 +287,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -333,7 +333,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -384,7 +384,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -436,7 +436,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -476,7 +476,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
+            TestSqlite.DeleteFile(databasePath);
         }
     }
 
@@ -648,7 +648,7 @@ public sealed class SqliteInventoryEntryRepositoryTests
         string commandText,
         params (string Name, object Value)[] parameters)
     {
-        await using var connection = new SqliteConnection($"Data Source={databasePath}");
+        await using var connection = TestSqlite.External($"Data Source={databasePath}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = commandText;

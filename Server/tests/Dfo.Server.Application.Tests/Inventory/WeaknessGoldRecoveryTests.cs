@@ -163,6 +163,7 @@ public sealed class WeaknessGoldRecoveryTests
         shop.Sql("INSERT INTO account_premiums(account_id,premium_type,end_time) VALUES(1,585,4000000000)");
         var state = await Weaken(shop);
         await Task.WhenAll(Recover(shop, 1).AsTask(), Recover(shop, 1).AsTask());
+        await TestSqlite.WaitForCommitAsync(shop.Services);
         Assert.Equal(100, state.Value);
         Assert.Equal(1, shop.Scalar("SELECT value FROM character_daily_counters WHERE counter_key='premium_free_weakness_used'"));
         Assert.Equal(18, Assert.IsType<RecoverStaminaResponse>(shop.Sender.Messages.Last()).ErrorCode);
@@ -228,6 +229,7 @@ public sealed class WeaknessGoldRecoveryTests
         using var shop = new ShopFixture();
         var state = await Weaken(shop);
         await Task.WhenAll(Recover(shop).AsTask(), Recover(shop).AsTask());
+        await TestSqlite.WaitForCommitAsync(shop.Services);
         Assert.Equal(43470, shop.Gold);
         Assert.Equal(100, state.Value);
         Assert.Equal(new byte[] { 0, 18 }, shop.Sender.Messages.OfType<RecoverStaminaResponse>().Select(item => item.ErrorCode));

@@ -37,7 +37,7 @@ internal sealed class AuthenticationFixture : IDisposable
         services.AddKeyedSingleton<TimeProvider>(InfrastructureTime.Key, Clock);
         services.AddSingleton<IPasswordCredentialRuleService>(passwords ?? new PasswordCredentialService(100));
         new ApplicationModule().ConfigureServices(services, configuration);
-        new PersistenceModule().ConfigureServices(services, configuration);
+        TestSqlite.Configure(services, configuration);
         // Without the content sources the real initialization cannot be built; registration here applies the defaults,
         // which grant nothing.
         services.AddSingleton<Dfo.Server.Abstractions.Initialization.IInitializationDomainService>(new DefaultInitialization());
@@ -87,7 +87,7 @@ internal sealed class AuthenticationFixture : IDisposable
     {
         Services.Dispose();
         SqliteConnection.ClearAllPools();
-        Directory.Delete(DirectoryPath, true);
+        TestSqlite.DeleteDirectory(DirectoryPath, true);
     }
 
     internal sealed class FrozenClock : TimeProvider

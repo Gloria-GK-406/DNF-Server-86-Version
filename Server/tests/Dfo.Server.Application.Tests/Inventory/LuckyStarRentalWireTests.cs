@@ -125,7 +125,7 @@ public sealed class LuckyStarRentalWireTests
     internal static string[] DatabaseRows(ShopFixture f)
     {
         var connectionString = (string)typeof(ShopFixture).GetProperty("ConnectionString", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(f)!;
-        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(connectionString);
+        using var connection = TestSqlite.External(connectionString);
         connection.Open();
         using var tables = connection.CreateCommand();
         tables.CommandText = "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name";

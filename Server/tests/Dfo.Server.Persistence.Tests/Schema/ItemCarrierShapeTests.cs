@@ -419,9 +419,9 @@ public sealed class ItemCarrierShapeTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-items-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
 
-            await using var connection = new SqliteConnection(
+            await using var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             await connection.OpenAsync();
 
@@ -432,7 +432,7 @@ public sealed class ItemCarrierShapeTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {

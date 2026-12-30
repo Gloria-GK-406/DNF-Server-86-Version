@@ -349,6 +349,13 @@ public sealed class DarkElfRuinsTests
                 await domain.RecoverRewardsAsync(reconnected, default);
                 await tx.CommitAsync(default);
             }
+        });
+        // The restarted host reads through a separate connection, after the recovery job publishes.
+        await TestGameplay.RunAsync(restarted.Services, async () =>
+        {
+            var store = restarted.Services.GetRequiredService<IDarkElfRuinsDomainStore>();
+            var peerReward = (await store.RewardAsync(reconnected.CharacterId, runId.Value, default))!;
+            Assert.True(peerReward.Claimed);
             Assert.Empty(await store.PendingRewardsAsync(reconnected.CharacterId, default));
             Assert.Equal(peerReward.Daily.Count, await Count(restarted, peerReward.Daily.ItemId, reconnected.CharacterId));
         });

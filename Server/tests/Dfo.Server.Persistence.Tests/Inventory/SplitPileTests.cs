@@ -228,13 +228,13 @@ public sealed class SplitPileTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-split-{Guid.NewGuid():N}.db");
 
         // The repositories own the schema; everything here only writes into it.
-        _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+        _ = TestSqlite.Open(path, TestRequired.TransactionScope());
         return path;
     }
 
     private static SqliteConnection Open(string path)
     {
-        var connection = new SqliteConnection(
+        var connection = TestSqlite.External(
             new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         connection.Open();
         return connection;
@@ -245,7 +245,7 @@ public sealed class SplitPileTests
         SqliteConnection.ClearAllPools();
         try
         {
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
         catch (IOException)
         {

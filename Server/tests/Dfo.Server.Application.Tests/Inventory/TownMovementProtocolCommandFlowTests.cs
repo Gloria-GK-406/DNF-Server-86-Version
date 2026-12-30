@@ -139,6 +139,7 @@ public sealed class TownMovementProtocolCommandFlowTests
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Action_or_native_commit_failure_keeps_old_membership_and_position_without_frames(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         await using var delivery = new RemainingOpeningProtocolCommandFlowTests.SenderProbe();
         var transactions = new SqliteTransactionProbe();
         using var f=Fixture(delivery, transactions.Configure);var physical=delivery.Add(f.Connection);

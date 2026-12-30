@@ -34,7 +34,7 @@ public sealed class SqliteCharacterLifecycleTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            Directory.Delete(directory, recursive: true);
+            TestSqlite.DeleteDirectory(directory, recursive: true);
         }
     }
 
@@ -147,7 +147,7 @@ public sealed class SqliteCharacterLifecycleTests
         return RunAndCleanUpAsync(directory, async () =>
         {
             var repository = new CharacterSide(databasePath).PerCall;
-            await using (var connection = new SqliteConnection(
+            await using (var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString()))
             {
                 await connection.OpenAsync(CancellationToken.None);
@@ -496,7 +496,7 @@ public sealed class SqliteCharacterLifecycleTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            Directory.Delete(directory, recursive: true);
+            TestSqlite.DeleteDirectory(directory, recursive: true);
         }
     }
 

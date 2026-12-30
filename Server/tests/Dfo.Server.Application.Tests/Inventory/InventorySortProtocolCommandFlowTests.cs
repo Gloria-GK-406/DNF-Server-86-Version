@@ -78,6 +78,7 @@ public sealed class InventorySortProtocolCommandFlowTests(ITestOutputHelper outp
     [InlineData(false)] [InlineData(true)]
     public async Task Actual_sort_SQL_action_and_native_Commit_failures_keep_cause_full_rollback_then_same_sequence_reexecutes(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace=new Trace{Native=native,ObserveSql=true};using var f=Fixture(trace);await Seed(f);var before=await Assets(f);
         var ddl=native
             ? "CREATE TABLE sort_parent(id INTEGER PRIMARY KEY); CREATE TABLE sort_child(id INTEGER REFERENCES sort_parent(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER sort_fault AFTER INSERT ON item_slots WHEN NEW.owner_scope='character' AND NEW.owner_id=1 AND NEW.list_type=0 BEGIN INSERT INTO sort_child VALUES(404); END;"

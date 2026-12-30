@@ -56,6 +56,7 @@ public sealed class SettingsProtocolCommandFlowTests
     [InlineData(4, false)] [InlineData(4, true)] [InlineData(5, false)] [InlineData(5, true)]
     public async Task Action_SQL_and_native_commit_errors_propagate_without_ACK_and_restore_all_saved_fields(int protocol, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace = new Trace(); using var f = Create(protocol, trace); var before = await Assets(f);
         f.Sql(native ? "CREATE TABLE task54_parent(id INTEGER PRIMARY KEY); CREATE TABLE task54_fault(id INTEGER REFERENCES task54_parent(id) DEFERRABLE INITIALLY DEFERRED)"
             : "CREATE TABLE task54_fault(id INTEGER); CREATE TRIGGER task54_abort BEFORE INSERT ON task54_fault BEGIN SELECT RAISE(ABORT,'TASK54 action'); END");

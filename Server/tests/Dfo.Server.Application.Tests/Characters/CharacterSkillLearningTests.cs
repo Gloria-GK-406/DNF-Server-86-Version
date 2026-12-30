@@ -595,7 +595,7 @@ internal sealed class LearningFixture : IAsyncDisposable
             { ["Database:Path"] = Path }).Build();
         var services = new ServiceCollection().AddLogging();
         new InfrastructureModule().ConfigureServices(services, configuration);
-        new PersistenceModule().ConfigureServices(services, configuration);
+        TestSqlite.Configure(services, configuration);
         new ApplicationModule().ConfigureServices(services, configuration);
         services.AddSingleton(Dfo.Server.Protocol.Game.DropMaterialization.DropMaterializationProtocolCapabilities.Limits);
         services.AddSingleton<ISelectedCharacterCurrentViewDomainService>(provider =>
@@ -715,7 +715,7 @@ internal sealed class LearningFixture : IAsyncDisposable
 
     public int Scalar(string sql)
     {
-        using var db = new SqliteConnection(ConnectionString);
+        using var db = TestSqlite.External(ConnectionString);
         db.Open();
         using var command = db.CreateCommand();
         command.CommandText = sql;
@@ -723,7 +723,7 @@ internal sealed class LearningFixture : IAsyncDisposable
     }
     public void Sql(string sql)
     {
-        using var db = new SqliteConnection(ConnectionString);
+        using var db = TestSqlite.External(ConnectionString);
         db.Open();
         using var command = db.CreateCommand();
         command.CommandText = sql;

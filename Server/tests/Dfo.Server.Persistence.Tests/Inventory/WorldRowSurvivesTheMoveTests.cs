@@ -409,7 +409,7 @@ public sealed class WorldRowSurvivesTheMoveTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-worldrow-{Guid.NewGuid():N}.db");
         // The repositories own the schema; this store only writes into it.
-        _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+        _ = TestSqlite.Open(path, TestRequired.TransactionScope());
         await using (var connection = Open(path))
         {
             await using var character = connection.CreateCommand();
@@ -423,7 +423,7 @@ public sealed class WorldRowSurvivesTheMoveTests
 
     private static SqliteConnection Open(string path)
     {
-        var connection = new SqliteConnection(
+        var connection = TestSqlite.External(
             new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         connection.Open();
         return connection;
@@ -436,7 +436,7 @@ public sealed class WorldRowSurvivesTheMoveTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(this.Path);
+                TestSqlite.DeleteFile(this.Path);
             }
             catch (IOException)
             {

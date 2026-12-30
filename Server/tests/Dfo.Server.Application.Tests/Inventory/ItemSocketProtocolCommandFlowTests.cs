@@ -35,6 +35,7 @@ public sealed class ItemSocketProtocolCommandFlowTests(ITestOutputHelper output)
     [InlineData(false)] [InlineData(true)]
     public async Task Old_and_new_socket_wire_keep_action_SQL_or_native_Commit_failure_ack_and_original_entry_retry(bool nativeCommit)
     {
+        using var commitMode = TestSqlite.NativeCommit(nativeCommit);
         var trace = new Trace(); using var f = Fixture(trace); var protocol = nativeCommit ? 1 : 2; await Seed(f, protocol);
         var before = await Assets(f, protocol); f.Sql(nativeCommit ? NativeDdl : ActionDdl);
         var input = Input(protocol); var body = EffectRequestTransport.Body(input); await EffectRequestTransport.Send(f, input);

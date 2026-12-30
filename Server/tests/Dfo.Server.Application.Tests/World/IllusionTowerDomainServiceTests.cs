@@ -671,6 +671,7 @@ public sealed partial class IllusionTowerDomainServiceTests
         using var f = Fixture();
         await f.Seed(65, 4183, 2);
         var results = await Task.WhenAll(TestGameplay.RunAsync(f.Services, () => Enter(f).AsTask()), TestGameplay.RunAsync(f.Services, () => Enter(f).AsTask()));
+        await TestSqlite.WaitForCommitAsync(f.Services);
         Assert.Single(results, x => x.Rejection is null);
         Assert.Single(results, x => x.Rejection == "AlreadyInDungeon");
         Assert.Equal(1, f.Count(4183));

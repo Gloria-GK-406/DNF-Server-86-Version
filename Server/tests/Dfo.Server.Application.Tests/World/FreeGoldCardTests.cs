@@ -159,6 +159,7 @@ public sealed class FreeGoldCardTests
         using var shop = Fixture();
         Open(shop);
         var results = await Task.WhenAll(Flip(shop).AsTask(), Flip(shop).AsTask());
+        await TestSqlite.WaitForCommitAsync(shop.Services);
         Assert.Single(results, x => x.Status == SelectCardStatus.Flipped);
         Assert.Equal(1, shop.Scalar("SELECT value FROM character_daily_counters WHERE character_id=1 AND counter_key='premium_free_gold_card_used'"));
         shop.Select(2);

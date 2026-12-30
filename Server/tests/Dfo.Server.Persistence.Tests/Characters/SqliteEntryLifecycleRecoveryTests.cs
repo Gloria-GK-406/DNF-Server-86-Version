@@ -51,7 +51,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal([200], profile[1].Skills.Select(value => (int)value.SkillId));
             Assert.Equal([1, 2], Assert.Single(profile[0].Skills).ExtraValues);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal(0, retry.CommittedCount);
             Assert.Equal(5L, await ScalarAsync(path, "SELECT lucky_star FROM accounts WHERE account_id=3"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal("{\"granted\":false,\"newTotal\":999}", await ScalarStringAsync(path,
                 "SELECT result_json FROM dungeon_persistent_effect_outbox"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal(1L, await ScalarAsync(path,
                 "SELECT attempt_count FROM dungeon_persistent_effect_outbox"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal(2L, await ScalarAsync(path,
                 "SELECT COUNT(*) FROM dungeon_persistent_effect_outbox WHERE state=4"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
                     new Dictionary<int, byte>(), token)));
             Assert.Equal(4L, await ScalarAsync(path, "SELECT level FROM character_skills"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal(4L, await ScalarAsync(path, "SELECT state FROM dungeon_persistent_effect_outbox WHERE source_event_id='bad'"));
             Assert.Equal(2L, await ScalarAsync(path, "SELECT state FROM dungeon_persistent_effect_outbox WHERE source_event_id='xp'"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal("{\"rawGain\":25,\"honorExpGain\":15,\"normalExpGain\":10,\"previousLevel\":85,\"previousExp\":84990,\"newLevel\":86,\"newExp\":85000,\"normalizedMaxLevelExp\":false,\"persisted\":true,\"growthCapsuleExpGain\":15,\"totalHonorExp\":20,\"totalGrowthCapsuleExp\":17}",
                 await ScalarStringAsync(path, "SELECT result_json FROM dungeon_persistent_effect_outbox"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>
@@ -328,7 +328,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal("{\"rawGain\":25,\"honorExpGain\":25,\"normalExpGain\":0,\"previousLevel\":86,\"previousExp\":85001,\"newLevel\":86,\"newExp\":85000,\"normalizedMaxLevelExp\":true,\"persisted\":true,\"growthCapsuleExpGain\":25,\"totalHonorExp\":30,\"totalGrowthCapsuleExp\":27}",
                 await ScalarStringAsync(path, "SELECT result_json FROM dungeon_persistent_effect_outbox"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <remarks>
@@ -352,7 +352,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal(5L, await ScalarAsync(path, "SELECT honor_exp FROM accounts WHERE account_id=3"));
             Assert.Equal(2L, await ScalarAsync(path, "SELECT growth_capsule_exp FROM accounts WHERE account_id=3"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>SQLITE_BUSY: another connection holds what this one wants.</summary>
@@ -400,7 +400,7 @@ public sealed class SqliteEntryLifecycleRecoveryTests
             Assert.Equal("Dungeon persistent effect mutation did not affect its exact owner.",
                 await ScalarStringAsync(path, "SELECT last_error FROM dungeon_persistent_effect_outbox"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>One recovery, in one use case, the way the entry command runs it.</summary>
@@ -479,21 +479,21 @@ public sealed class SqliteEntryLifecycleRecoveryTests
     }
     private static async Task ExecuteAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand(); command.CommandText = sql;
         await command.ExecuteNonQueryAsync();
     }
     private static async Task<long> ScalarAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand(); command.CommandText = sql;
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
     private static async Task<string> ScalarStringAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}"); await connection.OpenAsync();
+        await using var connection = TestSqlite.External($"Data Source={path}"); await connection.OpenAsync();
         await using var command = connection.CreateCommand(); command.CommandText = sql;
         return Convert.ToString(await command.ExecuteScalarAsync())!;
     }

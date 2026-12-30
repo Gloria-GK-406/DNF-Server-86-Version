@@ -52,6 +52,7 @@ public sealed class EquipmentQualityProtocolCommandFlowTests(ITestOutputHelper o
     [InlineData(true, false)] [InlineData(true, true)]
     public async Task Actual_action_SQL_and_native_Commit_keep_failure_ack_cause_assets_and_original_entry_retry(bool grade, bool nativeCommit)
     {
+        using var commitMode = TestSqlite.NativeCommit(nativeCommit);
         var trace = new Trace(); using var f = Fixture(grade, trace); await Seed(f, grade);
         var before = Assets(f); f.Sql(nativeCommit ? NativeDdl : ActionDdl);
         var request = Input(grade); var body = EffectRequestTransport.Body(request);

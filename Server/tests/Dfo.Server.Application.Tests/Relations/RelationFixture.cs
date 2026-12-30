@@ -37,7 +37,7 @@ internal sealed class RelationFixture : IAsyncDisposable
             { ["Database:Path"] = Path }).Build();
         var services = new ServiceCollection().AddLogging();
         new InfrastructureModule().ConfigureServices(services, configuration);
-        new PersistenceModule().ConfigureServices(services, configuration);
+        TestSqlite.Configure(services, configuration);
         new ApplicationModule().ConfigureServices(services, configuration);
         services.AddSingleton<TimeProvider>(Clock);
         Services = services.BuildServiceProvider();
@@ -89,7 +89,7 @@ internal sealed class RelationFixture : IAsyncDisposable
 
     public int Scalar(string sql)
     {
-        using var db = new SqliteConnection(ConnectionString);
+        using var db = TestSqlite.External(ConnectionString);
         db.Open();
         using var command = db.CreateCommand();
         command.CommandText = sql;
@@ -98,7 +98,7 @@ internal sealed class RelationFixture : IAsyncDisposable
 
     public void Sql(string sql)
     {
-        using var db = new SqliteConnection(ConnectionString);
+        using var db = TestSqlite.External(ConnectionString);
         db.Open();
         using var command = db.CreateCommand();
         command.CommandText = sql;
@@ -109,7 +109,7 @@ internal sealed class RelationFixture : IAsyncDisposable
     {
         await Services.DisposeAsync();
         using (var connection = new SqliteConnection(ConnectionString)) SqliteConnection.ClearPool(connection);
-        try { File.Delete(Path); }
+        try { TestSqlite.DeleteFile(Path); }
         catch (IOException) { /* A file the runtime still holds is left for the temp directory to reap. */ }
     }
 

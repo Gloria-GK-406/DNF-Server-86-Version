@@ -33,6 +33,7 @@ public sealed partial class BossTowerDomainServiceTests
     [InlineData("scope")]
     public async Task Departure_source_keeps_a_later_actual_ready_cohort_after_the_first_real_command_fails(string failure)
     {
+        using var commitMode = TestSqlite.NativeCommit(failure == "commit");
         var trace = new TowerReturnSourceTrace { FailureMode = failure };
         var log = new RecordingExecutionLogger<BossTowerReturnSweepService>();
         using var f = Fixture(configure: services =>

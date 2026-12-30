@@ -98,7 +98,7 @@ public sealed class CreatureIdentityFitsTheWireTests
                     ItemSnapshot.FromCore(Core(), false,
                         creature: new InventoryCreatureDetailState(1, 0, 0, 0, 0, 0, [], 0)), token)));
             Assert.Equal(19, refusal.SqliteErrorCode);
-            await using var connection = new SqliteConnection(database.ConnectionString);
+            await using var connection = TestSqlite.External(database.ConnectionString);
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT count(*) FROM items";
@@ -166,7 +166,7 @@ public sealed class CreatureIdentityFitsTheWireTests
     /// </remarks>
     private static async Task WindTheSequenceToAsync(string path, int mark)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -204,7 +204,7 @@ public sealed class CreatureIdentityFitsTheWireTests
         try
         {
             var scope = TestRequired.TransactionScope();
-            var database = new SqliteDatabase(path, scope);
+            var database = TestSqlite.Open(path, scope);
             await body(path, database, scope);
         }
         finally
@@ -212,7 +212,7 @@ public sealed class CreatureIdentityFitsTheWireTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {

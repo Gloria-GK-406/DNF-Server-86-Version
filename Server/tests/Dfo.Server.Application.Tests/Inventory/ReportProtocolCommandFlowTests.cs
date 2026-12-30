@@ -49,6 +49,7 @@ public sealed class ReportProtocolCommandFlowTests(ITestOutputHelper output)
     [Theory] [InlineData(0, false)] [InlineData(0, true)] [InlineData(1, false)] [InlineData(1, true)] [InlineData(2, false)] [InlineData(2, true)]
     public async Task Real_action_and_native_commit_errors_rollback_assets_and_run_marker_without_ACK(int protocol, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace = new Trace { SqlFault = true }; using var f = await Create(protocol, trace);
         f.Sql(native ? "CREATE TABLE task55_parent(id INTEGER PRIMARY KEY); CREATE TABLE task55_fault(id INTEGER REFERENCES task55_parent(id) DEFERRABLE INITIALLY DEFERRED)"
             : "CREATE TABLE task55_fault(id INTEGER); CREATE TRIGGER task55_abort BEFORE INSERT ON task55_fault BEGIN SELECT RAISE(ABORT,'TASK55 action'); END");

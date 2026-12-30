@@ -577,7 +577,7 @@ public sealed partial class MailboxCoreIntegrationTests
                 { ["Database:Path"] = path, ["Game:DailyResetTime"] = "06:00:00" }).Build();
             var services = new ServiceCollection().AddLogging();
             new InfrastructureModule().ConfigureServices(services, config);
-            new PersistenceModule().ConfigureServices(services, config);
+            TestSqlite.Configure(services, config);
             new ApplicationModule().ConfigureServices(services, config);
             services.AddSingleton<INotificationBus>(new RecordingMailNotifications());
             services.AddSingleton<IItemPlacementDefinitionSource>(new MailPlacements());
@@ -643,7 +643,7 @@ public sealed partial class MailboxCoreIntegrationTests
             core[0] = 1;
             BinaryPrimitives.WriteInt32LittleEndian(core.AsSpan(1, 4), itemId);
             core[21] = 0x7f;
-            using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+            using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
@@ -661,7 +661,7 @@ public sealed partial class MailboxCoreIntegrationTests
 
         public string EquipmentCore(int uid)
         {
-            using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+            using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = "SELECT hex(item_core) FROM items WHERE item_uid=@uid";
@@ -695,7 +695,7 @@ public sealed partial class MailboxCoreIntegrationTests
         public int InboxRows(CharacterId owner) => Scalar($"SELECT COUNT(*) FROM mailbox_recipients WHERE character_id={owner.Value}");
         public int Scalar(string sql)
         {
-            using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+            using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -703,7 +703,7 @@ public sealed partial class MailboxCoreIntegrationTests
         }
         public void Sql(string sql)
         {
-            using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+            using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;

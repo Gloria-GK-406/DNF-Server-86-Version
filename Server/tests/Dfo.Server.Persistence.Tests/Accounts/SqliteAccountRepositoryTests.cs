@@ -29,7 +29,7 @@ public sealed class SqliteAccountRepositoryTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            Directory.Delete(directory, recursive: true);
+            TestSqlite.DeleteDirectory(directory, recursive: true);
         }
     }
 }

@@ -15,7 +15,7 @@ public sealed class CharacterDungeonDifficultyTests : IDisposable
 {
     private readonly string path = Path.Combine(Path.GetTempPath(), $"difficulty-{Guid.NewGuid():N}.db");
     private readonly DomainTransactionScope scope = new(logger: Microsoft.Extensions.Logging.Abstractions.NullLogger<Dfo.Server.Application.Transactions.DomainTransaction>.Instance, outboxes: TestRequired.Outboxes());
-    private CharacterDungeonDifficultyDomainService Service => new(new SqliteCharacterDungeonPermissionTable(new SqliteDatabase(path, scope)), new DungeonDifficultyRuleService(TestRequired.Admissions(new Definitions())));
+    private CharacterDungeonDifficultyDomainService Service => new(new SqliteCharacterDungeonPermissionTable(TestSqlite.Open(path, scope)), new DungeonDifficultyRuleService(TestRequired.Admissions(new Definitions())));
 
     public CharacterDungeonDifficultyTests()
     {
@@ -71,7 +71,7 @@ public sealed class CharacterDungeonDifficultyTests : IDisposable
             Assert.Single(await service.GetRecordedAsync(new(3),default));
             await query.CommitAsync(default);
         }
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM account_dungeon_permissions;";
@@ -91,7 +91,7 @@ public sealed class CharacterDungeonDifficultyTests : IDisposable
                 await service.UnlockAsync(new CharacterId(1), 150, DungeonDifficulty.Tier3, default);
                 await transaction.CommitAsync(default);
             }
-            var rows = await new SqliteCharacterDungeonPermissionTable(new SqliteDatabase(path, scope)).ReadAsync(new CharacterId(1), default);
+            var rows = await new SqliteCharacterDungeonPermissionTable(TestSqlite.Open(path, scope)).ReadAsync(new CharacterId(1), default);
             Assert.Equal(4, rows.Count);
             Assert.Equal(3, rows.Where(row => row.DungeonId == 150).Max(row => row.ClearState));
             Assert.Equal(2, rows.Single(row => row.DungeonId == 151).ClearState);
@@ -105,7 +105,7 @@ public sealed class CharacterDungeonDifficultyTests : IDisposable
         await TestGameplay.RunAsync(async () =>
         {
             var service = new CharacterDungeonDifficultyDomainService(
-                new SqliteCharacterDungeonPermissionTable(new SqliteDatabase(path, scope)),
+                new SqliteCharacterDungeonPermissionTable(TestSqlite.Open(path, scope)),
                 new DungeonDifficultyRuleService(TestRequired.Admissions(new Definitions())));
             await using (scope.Begin())
                 Assert.Equal(DungeonDifficulty.Adventure,
@@ -141,13 +141,13 @@ public sealed class CharacterDungeonDifficultyTests : IDisposable
         var service = Service;
         await Execute($"INSERT INTO character_dungeon_permissions VALUES(1,0,150,{raw});");
         await Assert.ThrowsAsync<InvalidDataException>(async () => await service.GetMaximumAsync(new CharacterId(1), 150, default));
-        var rows = await new SqliteCharacterDungeonPermissionTable(new SqliteDatabase(path, scope)).ReadAsync(new CharacterId(1), default);
+        var rows = await new SqliteCharacterDungeonPermissionTable(TestSqlite.Open(path, scope)).ReadAsync(new CharacterId(1), default);
         Assert.Equal(raw, Assert.Single(rows).ClearState);
     }
 
     private async Task Execute(string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -157,6 +157,6 @@ public sealed class CharacterDungeonDifficultyTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        File.Delete(path);
+        TestSqlite.DeleteFile(path);
     }
 }

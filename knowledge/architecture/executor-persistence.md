@@ -36,7 +36,10 @@ updated: 2026-12-26
 ## 启用方式
 
 - 宿主配置 `Database:ResidentConnections`（默认 `true`）同时打开常驻连接与账本：`SqliteResidentConnections` 为数据库文件建 `SqliteLedger`，读缓存挂在账本上。
-- 配置关闭时（多数自动测试的默认）每个用例新开连接、各自提交，没有账本和读缓存。两条路径的语义差异只有在账本模式下跑全量测试才能发现：同类批事务加保存点的实验实现曾有两处缺陷（被拒的提交没撤回保存点、只读用例各语句不共享快照），都是把持久化测试全集切到该模式后才暴露的。目前没有一键切换的测试开关，账本、读缓存与常驻行只被各自的专项测试覆盖（#109）。
+- 配置关闭时（多数自动测试的默认）每个用例新开连接、各自提交，没有账本和读缓存。两条路径的语义差异只有在账本模式下跑全量测试才能发现：同类批事务加保存点的实验实现曾有两处缺陷（被拒的提交没撤回保存点、只读用例各语句不共享快照），都是把持久化测试全集切到该模式后才暴露的。
+- 在测试进程启动前设置 `DFO_TEST_SQLITE_SESSION=1`，Persistence、Application、Protocol 三套通过共享的 `Server/tests/Support/SqliteSessionVerification.cs` 启用常驻连接。未设置或值不为 `1` 时保留原默认。宿主不读取此变量。显式指定的连接策略优先。
+- 新建 SQLite 夹具用 `TestSqlite.Open` 或 `TestSqlite.Configure`，临时库由创建它的夹具负责释放。并发命令完成后若执行器仍在合批，先在执行器外等 `WaitForCommitAsync`。同一测试作业内跨连接检查已结算结果用 `TestSqlite.External`，它只在没有外层用例时提交批次。验证提交前不可见性时直接用原生连接观察。删库前释放服务容器并用 `SqliteTestPools.ClearOwned` 或 `TestSqlite.DeleteFile` / `DeleteDirectory` 清理该库的连接。
+- 专门注入延迟外键冲突、断言单用例原生 COMMIT 错误的测试在建库时显式使用 `TestSqlite.NativeCommit`。账本在作业末提交整个批次，失败时会终止进程。该路径由 `SqliteLedgerTests` 的 `deferred` 子进程检查退出、错误和回滚。保留 `OnLost` 及原有失败断言。
 
 ## 账本批事务（`SqliteLedger`）
 

@@ -160,7 +160,7 @@ public sealed class ItemPathFrameTests
         {
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), $"dfo-itemframe-{Guid.NewGuid():N}.db");
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             var storage = new Storage(path);
             await using var connection = Open(path);
             await using (var character = connection.CreateCommand())
@@ -224,7 +224,7 @@ public sealed class ItemPathFrameTests
 
         private static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             connection.Open();
             return connection;
@@ -243,7 +243,7 @@ public sealed class ItemPathFrameTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(this.Path);
+                TestSqlite.DeleteFile(this.Path);
             }
             catch (IOException)
             {

@@ -38,7 +38,7 @@ public sealed class SqliteItemDomainStoreTests
         await using var store = await NewStoreAsync((65, Potion(2)));
         await using (var connection = Open(store.Path))
             await InsertItemAsync(connection, 256, Stone(1), 241);
-        var table = new SqliteCharacterItemTable(new SqliteDatabase(store.Path, TestRequired.TransactionScope()));
+        var table = new SqliteCharacterItemTable(TestSqlite.Open(store.Path, TestRequired.TransactionScope()));
         var ordinary = await table.ReadByCharacterAsync(new(60), default);
         Assert.Single(ordinary);
         Assert.Equal(65, ordinary[0].SlotIndex);
@@ -131,7 +131,7 @@ public sealed class SqliteItemDomainStoreTests
             await InsertAccountItemAsync(connection, 12, 0, Potion(5));
             await InsertAccountItemAsync(connection, 0, 1, Stone(7));
         }
-        var table = new SqliteAccountCargoItemTable(new SqliteDatabase(store.Path, TestRequired.TransactionScope()));
+        var table = new SqliteAccountCargoItemTable(TestSqlite.Open(store.Path, TestRequired.TransactionScope()));
         var row = Assert.Single(await table.ReadByAccountAsync(new AccountId(6), CancellationToken.None));
         Assert.Equal(12, row.ListType);
         Assert.Equal(Potion(5), row.Core);
@@ -558,8 +558,8 @@ public sealed class SqliteItemDomainStoreTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-itemstore-{Guid.NewGuid():N}.db");
         // The repositories own the schema; this store only writes into it.
-        _ = new SqliteDatabase(path, TestRequired.TransactionScope());
-        _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+        _ = TestSqlite.Open(path, TestRequired.TransactionScope());
+        _ = TestSqlite.Open(path, TestRequired.TransactionScope());
         await using (var connection = Open(path))
         {
             await using var character = connection.CreateCommand();
@@ -708,7 +708,7 @@ public sealed class SqliteItemDomainStoreTests
 
     private static SqliteConnection Open(string path)
     {
-        var connection = new SqliteConnection(
+        var connection = TestSqlite.External(
             new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         connection.Open();
         return connection;
@@ -721,7 +721,7 @@ public sealed class SqliteItemDomainStoreTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(this.Path);
+                TestSqlite.DeleteFile(this.Path);
             }
             catch (IOException)
             {

@@ -139,6 +139,7 @@ public sealed class QuestProtocolCommandFlowTests(ITestOutputHelper output)
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Finish_action_late_SQL_is_ACK22_but_native_commit_is_never_a_business_refusal(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace=new Trace();using var f=await Create(3,trace);var before=Assets(f);
         f.Sql(native?"CREATE TABLE task51_parent(id INTEGER PRIMARY KEY); CREATE TABLE task51_child(id INTEGER REFERENCES task51_parent(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER task51_fail AFTER UPDATE OF exp ON characters BEGIN INSERT INTO task51_child VALUES(404); END":"CREATE TRIGGER task51_fail BEFORE UPDATE OF exp ON characters BEGIN SELECT RAISE(ABORT,'TASK51 late action'); END");
         var failure=await Record.ExceptionAsync(()=>Send(f,3).AsTask());var attempt=Assert.Single(trace.Domain.Attempts);

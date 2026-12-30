@@ -48,7 +48,7 @@ public sealed class GuildDomainTests : IDisposable
 
     public GuildDomainTests()
     {
-        var database = new SqliteDatabase(path, scope);
+        var database = TestSqlite.Open(path, scope);
         store = new SqliteGuildDomainStore(database);
         points = new(database);
         warehouse = new(database);
@@ -222,7 +222,7 @@ public sealed class GuildDomainTests : IDisposable
     public async Task Same_second_rejoin_keeps_guild_history_and_dedupe_keys_but_starts_a_new_personal_ledger()
     {
         var guild = (await Write(() => guilds.CreateAsync(new(11), "Iris", "", default))).Guild!.Value;
-        var database = new SqliteDatabase(path, scope);
+        var database = TestSqlite.Open(path, scope);
         var monthly = new SqliteGuildMonthlyContributionStore(database);
         var daily = new SqliteGuildContributionStore(database);
         var actor = new CharacterId(13);
@@ -277,7 +277,7 @@ public sealed class GuildDomainTests : IDisposable
     public async Task Guild_gift_limits_each_direction_by_local_day_and_preserves_unclaimed_gifts()
     {
         clock.Now = TimeZoneInfo.ConvertTimeToUtc(new DateTime(2026, 11, 26, 23, 59, 59), clock.LocalTimeZone);
-        var database = new SqliteDatabase(path, scope);
+        var database = TestSqlite.Open(path, scope);
         var gifts = new GuildGiftDomainService(store, points, new SqliteGuildAllianceStore(database), new SqliteGuildGiftStore(database),
             benefits, new(economy), clock);
         var first = (await Write(() => guilds.CreateAsync(new(11), "Iris", "", default))).Guild!.Value;
@@ -1214,7 +1214,7 @@ public sealed class GuildDomainTests : IDisposable
         await Write(() => guilds.ApproveAsync(new(11), new(13), default));
         var actor = SelectedSessionIdentity.Create(new(1), new(11), new("leader"), 1, 10001);
         var alt = SelectedSessionIdentity.Create(actor.AccountId, new(13), new("alt"), 2, 10001);
-        var database = new SqliteDatabase(path, scope);
+        var database = TestSqlite.Open(path, scope);
         var packets = new SqliteGuildRedPacketStore(database);
         var wallets = new AccountWalletDomainService(new SqliteAccountTable(database), new AccountWalletRuleService(), scope);
         var config = new GuildRedPacketRules(new Dictionary<int, GuildRedPacketProduct>(), 1, 100, 1);
@@ -1449,7 +1449,7 @@ public sealed class GuildDomainTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        File.Delete(path);
+        TestSqlite.DeleteFile(path);
     }
 
     private sealed class GuildTestClock : TimeProvider

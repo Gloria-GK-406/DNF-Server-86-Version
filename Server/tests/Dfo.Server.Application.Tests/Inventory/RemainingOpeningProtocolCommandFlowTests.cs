@@ -37,6 +37,7 @@ public sealed class RemainingOpeningProtocolCommandFlowTests(ITestOutputHelper o
     [InlineData(3, false)] [InlineData(3, true)]
     public async Task Actual_action_and_native_commit_rollback_preserve_assets_ack_and_original_entry_retry(int protocol, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         using var f = await Fixture.Create(protocol);
         var before = Assets(f.Host);
         f.Host.Sql(native

@@ -398,7 +398,7 @@ public sealed class SkillCarrierTests
 
     private static async Task ExecuteAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -407,7 +407,7 @@ public sealed class SkillCarrierTests
 
     private static async Task<long> ScalarAsync(string path, string statement)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = statement;
@@ -423,7 +423,7 @@ public sealed class SkillCarrierTests
     private static async Task<IReadOnlyList<(int Slot, int SkillId, int Level)>> SkillsAsync(
         string path, CharacterId characterId, string mode)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =
@@ -454,7 +454,7 @@ public sealed class SkillCarrierTests
             SqliteConnection.ClearAllPools();
             try
             {
-                Directory.Delete(directory, recursive: true);
+                TestSqlite.DeleteDirectory(directory, recursive: true);
             }
             catch (IOException)
             {

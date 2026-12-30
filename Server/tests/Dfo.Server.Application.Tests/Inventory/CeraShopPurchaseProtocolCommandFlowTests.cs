@@ -51,6 +51,7 @@ public sealed class CeraShopPurchaseProtocolCommandFlowTests(ITestOutputHelper o
     [Theory] [InlineData("action")] [InlineData("commit")]
     public async Task Real_storage_failure_rolls_back_complete_assets_then_returns_original_rejection(string mode)
     {
+        using var commitMode = TestSqlite.NativeCommit(mode == "commit");
         var t = new Trace(mode); using var f = Fixture(t); ConfigureFailure(f, mode); var before = await Assets(f);
         await CeraPurchaseWire.SendAsync(f.Host, Input(mode));
         var tx = Assert.Single(t.Transactions); Assert.Equal(DomainTransactionCompletion.ConfirmedRollback, tx.Completion);

@@ -30,7 +30,7 @@ public sealed class EpicBookTests
                 await tx.CommitAsync(default);
             }
             var reopened = new EpicBookDomainService(new EpicBookRuleService(new Catalog()),
-                new SqliteEpicBookDomainStore(new SqliteDatabase(fixture.Path, fixture.Scope)), fixture.Scope);
+                new SqliteEpicBookDomainStore(TestSqlite.Open(fixture.Path, fixture.Scope)), fixture.Scope);
             await using (var tx = fixture.Scope.Begin(readOnly: true))
             {
                 Assert.Equal(int.MaxValue, Assert.Single(await reopened.GetBalancesAsync(new(1), default)).Count);
@@ -122,7 +122,7 @@ public sealed class EpicBookTests
         private readonly SqliteConnection connection;
         public Fixture()
         {
-            var database = new SqliteDatabase(Path, Scope);
+            var database = TestSqlite.Open(Path, Scope);
             Book = new(new EpicBookRuleService(new Catalog()), new SqliteEpicBookDomainStore(database), Scope);
             connection = new($"Data Source={Path}"); connection.Open();
             Sql("INSERT INTO accounts(account_id,m_id) VALUES(1,'epic1'),(2,'epic2');"
@@ -130,7 +130,7 @@ public sealed class EpicBookTests
         }
         public void Legacy(string scope, int owner, int list, int slot, int id, int count)
         {
-            using var command = connection.CreateCommand();
+            TestSqlite.BeforeExternalSql(connection); using var command = connection.CreateCommand();
             command.CommandText = "INSERT INTO items(item_core) VALUES(@core);"
                 + "INSERT INTO item_slots(owner_scope,owner_id,list_type,slot_index,kind,id,core_uid,count) "
                 + "VALUES(@scope,@owner,@list,@slot,'template',@id,last_insert_rowid(),@count)";
@@ -140,8 +140,8 @@ public sealed class EpicBookTests
             command.Parameters.AddWithValue("@id", id); command.Parameters.AddWithValue("@count", count);
             command.ExecuteNonQuery();
         }
-        public void Sql(string sql) { using var command = connection.CreateCommand(); command.CommandText = sql; command.ExecuteNonQuery(); }
-        public long Scalar(string sql) { using var command = connection.CreateCommand(); command.CommandText = sql; return Convert.ToInt64(command.ExecuteScalar()); }
-        public void Dispose() { connection.Dispose(); SqliteConnection.ClearAllPools(); File.Delete(Path); }
+        public void Sql(string sql) { TestSqlite.BeforeExternalSql(connection); using var command = connection.CreateCommand(); command.CommandText = sql; command.ExecuteNonQuery(); }
+        public long Scalar(string sql) { TestSqlite.BeforeExternalSql(connection); using var command = connection.CreateCommand(); command.CommandText = sql; return Convert.ToInt64(command.ExecuteScalar()); }
+        public void Dispose() { connection.Dispose(); SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(Path); }
     }
 }

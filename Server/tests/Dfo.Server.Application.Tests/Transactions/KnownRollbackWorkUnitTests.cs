@@ -19,8 +19,9 @@ public sealed class KnownRollbackWorkUnitTests(ITestOutputHelper output)
     [Fact]
     public async Task Real_native_commit_rollback_returns_original_cause_after_cleanup_and_allows_a_later_unit()
     {
+        using var commitMode = TestSqlite.NativeCommit();
         var path = Path.Combine(Path.GetTempPath(), "opening-result-" + Guid.NewGuid().ToString("N") + ".db");
-        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => new SqliteDatabase(path, p.GetRequiredService<IDomainTransactionAccessor>())));
+        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => TestSqlite.Open(path, p.GetRequiredService<IDomainTransactionAccessor>())));
         var db = world.Services.GetRequiredService<SqliteDatabase>();
         await db.ReadAsync(async (cmd, ct) => { cmd.CommandText = "CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);"; return await cmd.ExecuteNonQueryAsync(ct); }, default);
         DomainTransaction? failed = null;
@@ -95,7 +96,7 @@ public sealed class KnownRollbackWorkUnitTests(ITestOutputHelper output)
     public async Task Real_detached_SQLite_custody_guard_never_becomes_a_result_even_if_action_catches_it(bool caughtInAction)
     {
         var path = Path.Combine(Path.GetTempPath(), "opening-custody-" + Guid.NewGuid().ToString("N") + ".db");
-        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => new SqliteDatabase(path, p.GetRequiredService<IDomainTransactionAccessor>())));
+        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => TestSqlite.Open(path, p.GetRequiredService<IDomainTransactionAccessor>())));
         var db = world.Services.GetRequiredService<SqliteDatabase>();
         var store = new SqliteItemDomainStore(path, TestRequired.NoContentsEvents); Exception? guard = null; var returned = 0;
         DomainTransaction? transaction = null;
@@ -197,7 +198,7 @@ public sealed class KnownRollbackWorkUnitTests(ITestOutputHelper output)
     public async Task A_real_SQLite_Prepare_Flush_failure_returns_its_cause_and_rolls_back_prior_actual_asset_writes()
     {
         var path = Path.Combine(Path.GetTempPath(), "prepare-result-" + Guid.NewGuid().ToString("N") + ".db");
-        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => new SqliteDatabase(path, p.GetRequiredService<IDomainTransactionAccessor>())));
+        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => TestSqlite.Open(path, p.GetRequiredService<IDomainTransactionAccessor>())));
         var db = world.Services.GetRequiredService<SqliteDatabase>();
         await db.ReadAsync(async (cmd, ct) => { cmd.CommandText = "CREATE TABLE prior_asset(id INTEGER); CREATE TABLE flush_target(id INTEGER CHECK(id>0));"; return await cmd.ExecuteNonQueryAsync(ct); }, default);
         world.Settings.Action = async context =>
@@ -227,8 +228,9 @@ public sealed class KnownRollbackWorkUnitTests(ITestOutputHelper output)
     [InlineData(false)] [InlineData(true)]
     public async Task An_unawaited_result_is_drained_and_unfinished_guard_prevents_native_commit_while_preserving_cleanup(bool failRollback)
     {
+        using var commitMode = TestSqlite.NativeCommit();
         var path = Path.Combine(Path.GetTempPath(), "drained-result-" + Guid.NewGuid().ToString("N") + ".db");
-        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => new SqliteDatabase(path, p.GetRequiredService<IDomainTransactionAccessor>())));
+        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => TestSqlite.Open(path, p.GetRequiredService<IDomainTransactionAccessor>())));
         var db = world.Services.GetRequiredService<SqliteDatabase>();
         await db.ReadAsync(async (cmd, ct) => { cmd.CommandText = "CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);"; return await cmd.ExecuteNonQueryAsync(ct); }, default);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -316,7 +318,7 @@ public sealed class KnownRollbackWorkUnitTests(ITestOutputHelper output)
     public async Task New_result_cannot_recover_a_nonfallible_violation_after_real_SQLite_commit()
     {
         var path = Path.Combine(Path.GetTempPath(), "durable-result-" + Guid.NewGuid().ToString("N") + ".db");
-        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => new SqliteDatabase(path, p.GetRequiredService<IDomainTransactionAccessor>())));
+        await using var world = new CommandWorld(configure: services => services.AddSingleton(p => TestSqlite.Open(path, p.GetRequiredService<IDomainTransactionAccessor>())));
         var db = world.Services.GetRequiredService<SqliteDatabase>();
         await db.ReadAsync(async (cmd, ct) => { cmd.CommandText = "CREATE TABLE durable_asset(id INTEGER)"; return await cmd.ExecuteNonQueryAsync(ct); }, default);
         var violation = new IOException("controlled nonfallible violation"); var returned = 0;

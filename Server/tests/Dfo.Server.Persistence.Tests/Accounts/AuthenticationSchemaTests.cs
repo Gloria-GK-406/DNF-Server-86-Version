@@ -33,6 +33,6 @@ public sealed class AuthenticationSchemaTests
             query.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='login_tickets'";
             Assert.Equal(0L, await query.ExecuteScalarAsync());
         }
-        finally { SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteDirectory(directory, true); }
     }
 }

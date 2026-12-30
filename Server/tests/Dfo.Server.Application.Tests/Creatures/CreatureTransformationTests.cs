@@ -140,7 +140,7 @@ public sealed class CreatureTransformationTests
         try
         {
             CharacterDatabaseSchema.Ensure(SqliteTestPools.ConnectionString(path));
-            await using (var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path)))
+            await using (var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path)))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -188,7 +188,7 @@ public sealed class CreatureTransformationTests
             }
 
             await TestUseCase.RunAsync(scope, () => runtime.AdvanceAsync(Session, default));
-            await using (var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path)))
+            await using (var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path)))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();

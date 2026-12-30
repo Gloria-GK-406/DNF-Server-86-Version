@@ -211,9 +211,9 @@ public sealed class CharacterBodyShapeTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-body-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
 
-            await using var connection = new SqliteConnection(
+            await using var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             await connection.OpenAsync();
 
@@ -258,9 +258,9 @@ public sealed class CharacterBodyShapeTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-decl-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
 
-            await using var connection = new SqliteConnection(
+            await using var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
@@ -281,7 +281,7 @@ public sealed class CharacterBodyShapeTests
         SqliteConnection.ClearAllPools();
         try
         {
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
         catch (IOException)
         {

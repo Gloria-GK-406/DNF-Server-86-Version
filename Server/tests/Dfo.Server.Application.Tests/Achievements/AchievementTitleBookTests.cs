@@ -533,7 +533,7 @@ public sealed partial class AchievementTitleBookTests(ITestOutputHelper output)
             var services=new ServiceCollection().AddLogging();
             new ApplicationModule().ConfigureServices(services,config);
             new InfrastructureModule().ConfigureServices(services,config);
-            new PersistenceModule().ConfigureServices(services,config);
+            TestSqlite.Configure(services,config);
             if(definitions is not null)services.AddSingleton(definitions);
             if(wear is not null)services.AddSingleton(wear);
             if(facts is not null)services.AddSingleton(facts);
@@ -549,10 +549,10 @@ public sealed partial class AchievementTitleBookTests(ITestOutputHelper output)
         public async ValueTask WriteAsync(Func<ValueTask> action) {await TestGameplay.RunAsync(Services, async () => {await using var tx=Scope.Begin(); await action(); await tx.CommitAsync(default);});}
         public async ValueTask<T> WriteAsync<T>(Func<ValueTask<T>> action) {return await TestGameplay.RunAsync(Services, async () => {await using var tx=Scope.Begin(); var result=await action(); await tx.CommitAsync(default); return result;});}
         public async ValueTask DrainAsync() {var dispatcher=Services.GetRequiredService<DomainEventDispatcher>(); for(var i=0;i<8;i++) if(await dispatcher.DrainOnceAsync()==0) break;}
-        public IReadOnlyList<long> ItemUids(int itemId) {using var connection=new SqliteConnection("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText="SELECT item_uid,item_core FROM items";using var reader=command.ExecuteReader();var result=new List<long>();while(reader.Read())if(BinaryPrimitives.ReadInt32LittleEndian(((byte[])reader[1]).AsSpan(1))==itemId)result.Add(reader.GetInt64(0));return result;}
-        public string ItemsAndPositions() {using var connection=new SqliteConnection("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText="SELECT i.item_uid,hex(i.item_core),s.owner_scope,s.owner_id,s.list_type,s.slot_index,s.count FROM items i LEFT JOIN item_slots s ON s.core_uid=i.item_uid ORDER BY i.item_uid";using var reader=command.ExecuteReader();var rows=new List<string>();while(reader.Read())rows.Add(string.Join('|',Enumerable.Range(0,reader.FieldCount).Select(reader.GetValue)));return string.Join('\n',rows);}
-        public long Scalar(string sql) {using var connection=new SqliteConnection("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText=sql;return Convert.ToInt64(command.ExecuteScalar());}
-        public void Sql(string sql) {using var connection=new SqliteConnection("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText=sql;command.ExecuteNonQuery();}
-        public async ValueTask DisposeAsync() {await Services.DisposeAsync();if(!owns)return;using var connection=new SqliteConnection("Data Source="+Path);SqliteConnection.ClearPool(connection);foreach(var suffix in new[]{"","-wal","-shm"})File.Delete(Path+suffix);}
+        public IReadOnlyList<long> ItemUids(int itemId) {using var connection=TestSqlite.External("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText="SELECT item_uid,item_core FROM items";using var reader=command.ExecuteReader();var result=new List<long>();while(reader.Read())if(BinaryPrimitives.ReadInt32LittleEndian(((byte[])reader[1]).AsSpan(1))==itemId)result.Add(reader.GetInt64(0));return result;}
+        public string ItemsAndPositions() {using var connection=TestSqlite.External("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText="SELECT i.item_uid,hex(i.item_core),s.owner_scope,s.owner_id,s.list_type,s.slot_index,s.count FROM items i LEFT JOIN item_slots s ON s.core_uid=i.item_uid ORDER BY i.item_uid";using var reader=command.ExecuteReader();var rows=new List<string>();while(reader.Read())rows.Add(string.Join('|',Enumerable.Range(0,reader.FieldCount).Select(reader.GetValue)));return string.Join('\n',rows);}
+        public long Scalar(string sql) {using var connection=TestSqlite.External("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText=sql;return Convert.ToInt64(command.ExecuteScalar());}
+        public void Sql(string sql) {using var connection=TestSqlite.External("Data Source="+Path);connection.Open();using var command=connection.CreateCommand();command.CommandText=sql;command.ExecuteNonQuery();}
+        public async ValueTask DisposeAsync() {await Services.DisposeAsync();if(!owns)return;using var connection=new SqliteConnection("Data Source="+Path);SqliteConnection.ClearPool(connection);foreach(var suffix in new[]{"","-wal","-shm"})TestSqlite.DeleteFile(Path+suffix);}
     }
 }

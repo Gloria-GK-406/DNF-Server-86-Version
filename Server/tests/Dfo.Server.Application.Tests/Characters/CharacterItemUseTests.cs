@@ -469,9 +469,9 @@ public sealed class CharacterItemUseTests
             var databasePath = Path.Combine(directory, "characters.db");
             try
             {
-                var database = new SqliteDatabase(
+                var database = TestSqlite.Open(
                     databasePath, TestRequired.TransactionScope());
-                await using (var connection = new SqliteConnection(database.ConnectionString))
+                await using (var connection = TestSqlite.External(database.ConnectionString))
                 {
                     await connection.OpenAsync(CancellationToken.None);
                     await using var insert = connection.CreateCommand();

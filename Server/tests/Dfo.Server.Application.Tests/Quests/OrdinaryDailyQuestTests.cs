@@ -45,7 +45,7 @@ public sealed class OrdinaryDailyQuestTests
         Assert.Equal(1, shop.Count(Reward));
 
         var path = new SqliteConnectionStringBuilder(shop.Services.GetRequiredService<SqliteDatabase>().ConnectionString).DataSource;
-        using var reopened = new SqliteDatabase(path, shop.Services.GetRequiredService<IDomainTransactionAccessor>());
+        using var reopened = TestSqlite.Open(path, shop.Services.GetRequiredService<IDomainTransactionAccessor>());
         var freshDailies = new OrdinaryDailyQuestDomainService(new SqliteCharacterDailyCounterTable(reopened),
             shop.Services.GetRequiredService<IDailyResetRuleService>(), clock,
             shop.Services.GetRequiredService<QuestRuleParticipants>());

@@ -64,6 +64,7 @@ public sealed class SellItemProtocolCommandFlowTests(ITestOutputHelper output)
     [InlineData(false)] [InlineData(true)]
     public async Task Real_SQL_action_and_native_Commit_failures_keep_cause_full_rollback_and_same_sequence_retry(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace=new Trace{Native=native,ObserveSql=true};using var f=Fixture(trace);await f.Seed(65,5000,10);var before=await Assets(f);
         var ddl=native?"CREATE TABLE sale_parent(id INTEGER PRIMARY KEY);CREATE TABLE sale_child(id INTEGER REFERENCES sale_parent(id) DEFERRABLE INITIALLY DEFERRED);CREATE TRIGGER sale_fault AFTER UPDATE OF count ON item_slots WHEN NEW.owner_scope='character' AND NEW.owner_id=1 AND NEW.list_type=0 AND NEW.slot_index=65 BEGIN INSERT INTO sale_child VALUES(404);END;":"CREATE TRIGGER sale_fault BEFORE UPDATE OF count ON item_slots WHEN NEW.owner_scope='character' AND NEW.owner_id=1 AND NEW.list_type=0 AND NEW.slot_index=65 BEGIN SELECT RAISE(ABORT,'sale action SQL failure');END;";
         f.Sql(ddl);var thrown=await Record.ExceptionAsync(()=>SellWire.Send(f,65,1,7,trace:trace,observations:trace.Inputs).AsTask());var cause=Assert.IsType<SqliteException>(thrown);Assert.Equal(19,cause.SqliteErrorCode);Assert.Equal(native?787:1811,cause.SqliteExtendedErrorCode);

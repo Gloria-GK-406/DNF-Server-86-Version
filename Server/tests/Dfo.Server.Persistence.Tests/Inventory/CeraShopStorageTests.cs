@@ -34,7 +34,7 @@ public sealed class CeraShopStorageTests
                 Assert.True(await table.TrySetAsync(new(1), 32, 100, 1, 200, 0, default));
                 await transaction.CommitAsync(default);
             }
-            var reopened = new SqliteCharacterPurchaseRestrictionTable(new SqliteDatabase(
+            var reopened = new SqliteCharacterPurchaseRestrictionTable(TestSqlite.Open(
                 new SqliteConnectionStringBuilder(fixture.Database.ConnectionString).DataSource, fixture.Scope));
             var stored = Assert.Single(await reopened.ReadAsync(new(1), default));
             Assert.Equal((200, 0), (stored.EndsAtUnixSeconds, stored.RemainingCount));
@@ -146,7 +146,7 @@ public sealed class CeraShopStorageTests
 
         public void Sql(string sql)
         {
-            using var connection = new SqliteConnection(Database.ConnectionString);
+            using var connection = TestSqlite.External(Database.ConnectionString);
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -155,7 +155,7 @@ public sealed class CeraShopStorageTests
 
         public int Scalar(string sql)
         {
-            using var connection = new SqliteConnection(Database.ConnectionString);
+            using var connection = TestSqlite.External(Database.ConnectionString);
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -165,9 +165,9 @@ public sealed class CeraShopStorageTests
         public void Dispose()
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(path);
-            File.Delete(path + "-wal");
-            File.Delete(path + "-shm");
+            TestSqlite.DeleteFile(path);
+            TestSqlite.DeleteFile(path + "-wal");
+            TestSqlite.DeleteFile(path + "-shm");
         }
     }
 }

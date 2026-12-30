@@ -18,11 +18,11 @@ public sealed class SqliteAntonRaidRewardLedgerTests
         try
         {
             var scope = TestRequired.TransactionScope();
-            var database = new SqliteDatabase(path, scope);
+            var database = TestSqlite.Open(path, scope);
             var ledger = new SqliteAntonRaidRewardLedger(database);
             var key = new AntonRaidRewardKey(Guid.NewGuid(), 0, new CharacterId(4), AntonRaidRewardKind.PartyCard);
             var period = new DateOnly(2026, 11, 19);
-            using (var connection = new SqliteConnection(connectionString))
+            using (var connection = TestSqlite.External(connectionString))
             {
                 connection.Open();
                 using var seed = connection.CreateCommand();
@@ -49,7 +49,7 @@ public sealed class SqliteAntonRaidRewardLedgerTests
                 await write.CommitAsync(default);
             }
 
-            var restarted = new SqliteAntonRaidRewardLedger(new SqliteDatabase(path, scope));
+            var restarted = new SqliteAntonRaidRewardLedger(TestSqlite.Open(path, scope));
             await using (var write = scope.Begin())
             {
                 Assert.False(await restarted.TryClaimAsync(key, default));
@@ -60,7 +60,7 @@ public sealed class SqliteAntonRaidRewardLedgerTests
                 Assert.True(await restarted.TryCountQuestClearAsync(key.Character, 12830, 0, period.AddDays(1), default));
             }
 
-            using var check = new SqliteConnection(connectionString);
+            using var check = TestSqlite.External(connectionString);
             check.Open();
             using var count = check.CreateCommand();
             count.CommandText = "SELECT SUM(qty) FROM test_raid_grant";
@@ -68,9 +68,9 @@ public sealed class SqliteAntonRaidRewardLedgerTests
         }
         finally
         {
-            using var cleanup = new SqliteConnection(connectionString);
+            using var cleanup = TestSqlite.External(connectionString);
             SqliteConnection.ClearPool(cleanup);
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     });
 

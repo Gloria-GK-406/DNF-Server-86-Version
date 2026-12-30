@@ -39,6 +39,18 @@ updated: 2026-12-13
 - **测试边界**：
   - 仅纯规则、编解码、内存替身与架构守护测试标记 `Category=Unit`；真实 SQLite、Socket、Host 与 PVF 测试在 Release 全量运行。
   - 修改玩法状态的测试必须经 `Server/tests/Support/TestGameplay.cs` 进入执行器；缺失 `PVF_ARCHIVE_PATH` 时 PVF 测试会显式跳过，须核对跳过数而非误当全绿。
+  - 改动账本、SQLite 事务参与者、读缓存或常驻连接时，固定同一份 PVF，按默认方式和[账本模式](executor-persistence.md#启用方式)各跑以下三套完整测试。逐项比较失败、跳过及原因，保留 TRX。`SqliteLedgerTests.VerificationModeUsesTheLedgerAndPublishesAtJobEnd` 检查开关、计数、提交可见性和释放行为。
+    ```powershell
+    $original = $env:DFO_TEST_SQLITE_SESSION
+    try {
+        foreach ($mode in 'default', 'ledger') {
+            $env:DFO_TEST_SQLITE_SESSION = if ($mode -eq 'ledger') { '1' } else { $null }
+            foreach ($project in 'Persistence', 'Application', 'Protocol') {
+                dotnet test "Server/tests/Dfo.Server.$project.Tests" -c Release --logger "trx;LogFileName=$mode-$project.trx"
+            }
+        }
+    } finally { $env:DFO_TEST_SQLITE_SESSION = $original }
+    ```
   - Unit 覆盖率采集（Coverlet）需先跑无插桩 `Category=Unit`，再排除 IL 白名单守护用例顺序采集，避免共享被插桩程序集。
 - **已知失败归因（须完整核对异常、栈根与隔离复跑）**：
   1. **SQLite 并行释放偶发**：`ObjectDisposedException('SQLitePCL.sqlite3')` 且栈根命中已知表项、隔离复跑即绿。

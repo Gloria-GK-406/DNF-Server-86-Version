@@ -167,7 +167,7 @@ public sealed class CollectionBoxTests
             var services = new ServiceCollection().AddLogging();
             new ApplicationModule().ConfigureServices(services, config);
             new InfrastructureModule().ConfigureServices(services, config);
-            new PersistenceModule().ConfigureServices(services, config);
+            TestSqlite.Configure(services, config);
             if (synthetic) services.AddSingleton<ICollectionBoxDefinitionSource>(new Definitions([
                 new(1,1,1,null,null,[new(0,0,10007322,0)],[]), new(4,1,1,null,null,[new(0,0,10007548,0)],[])]));
             Services = services.BuildServiceProvider();
@@ -190,10 +190,10 @@ public sealed class CollectionBoxTests
                 A21InventoryLayout.ToGameSlot(source).Index, await Items.CreateAsync(snapshot, default), default); });
             return (source,snapshot);
         }
-        public void Sql(string sql) { using var c = new SqliteConnection(SqliteTestPools.ConnectionString(path)); c.Open(); using var q = c.CreateCommand(); q.CommandText=sql; q.ExecuteNonQuery(); }
+        public void Sql(string sql) { using var c = TestSqlite.External(SqliteTestPools.ConnectionString(path)); c.Open(); using var q = c.CreateCommand(); q.CommandText=sql; q.ExecuteNonQuery(); }
         public string Dump()
         {
-            using var c = new SqliteConnection(SqliteTestPools.ConnectionString(path)); c.Open(); using var q = c.CreateCommand();
+            using var c = TestSqlite.External(SqliteTestPools.ConnectionString(path)); c.Open(); using var q = c.CreateCommand();
             q.CommandText="SELECT i.item_uid,hex(i.item_core),s.owner_id,s.list_type,s.slot_index,s.count FROM items i LEFT JOIN item_slots s ON s.core_uid=i.item_uid ORDER BY i.item_uid";
             using var r=q.ExecuteReader(); var rows=new List<string>(); while(r.Read()) rows.Add(string.Join('|', Enumerable.Range(0,r.FieldCount).Select(r.GetValue)));
             r.Close(); q.CommandText="SELECT character_id,selected_box_index FROM character_collectbox_state ORDER BY character_id";

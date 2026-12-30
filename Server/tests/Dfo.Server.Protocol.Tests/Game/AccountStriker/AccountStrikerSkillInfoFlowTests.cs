@@ -385,7 +385,7 @@ public sealed class AccountStrikerSkillInfoFlowTests
             registration.AddSingleton<IGameServerReadiness, NoListener>();
             new ApplicationModule().ConfigureServices(registration, configuration);
             new InfrastructureModule().ConfigureServices(registration, configuration);
-            new PersistenceModule().ConfigureServices(registration, configuration);
+            TestSqlite.Configure(registration, configuration);
             new NetworkingModule().ConfigureServices(registration, configuration);
             new ProtocolModule().ConfigureServices(registration, configuration);
             registration.AddSingleton<IAccountStrikerDefinitionSource>(new StrikerFixtureContent(withSupportEquipment, minimumSupportLevel));
@@ -521,7 +521,7 @@ public sealed class AccountStrikerSkillInfoFlowTests
 
         public async Task ExecuteSqlAsync(string sql)
         {
-            await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            await using var connection = TestSqlite.External(new SqliteConnectionStringBuilder
             {
                 DataSource = path,
                 Pooling = false,
@@ -580,7 +580,7 @@ public sealed class AccountStrikerSkillInfoFlowTests
 
         public async Task<long> ReadNumberAsync(string sql)
         {
-            await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            await using var connection = TestSqlite.External(new SqliteConnectionStringBuilder
                 { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
@@ -591,14 +591,14 @@ public sealed class AccountStrikerSkillInfoFlowTests
         public async ValueTask DisposeAsync()
         {
             await services.DisposeAsync();
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+            using var connection = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             SqliteConnection.ClearPool(connection);
             using var readOnly = new SqliteConnection(new SqliteConnectionStringBuilder(connection.ConnectionString)
             {
                 Mode = SqliteOpenMode.ReadOnly,
             }.ToString());
             SqliteConnection.ClearPool(readOnly);
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
 
         public Task SelectAsync(NetworkConnectionId connection, byte[] body) =>
@@ -606,7 +606,7 @@ public sealed class AccountStrikerSkillInfoFlowTests
 
         public async Task<int?> ReadSelectedSkillAsync(int owner = 11)
         {
-            await using var connection = new SqliteConnection(
+            await using var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();

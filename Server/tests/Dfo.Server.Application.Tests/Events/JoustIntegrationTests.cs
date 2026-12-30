@@ -195,6 +195,7 @@ public sealed class JoustIntegrationTests
                 f.Now=round.StartsAt.AddMinutes(90);await f.AdvanceLifecycle();
                 using var reopened=f.Reopen();reopened.Now=round.StartsAt.AddMinutes(110);
                 await reopened.AdvanceLifecycle();await reopened.AdvanceLifecycle();
+                TestSqlite.BeforeIndependentRead(reopened.Path);
                 var mail=Assert.Single(await TestUseCase.Mailbox(reopened.Services).InboxAsync(new(1)));
                 Assert.Contains(mail.Attachments,a=>a.Asset is MailAsset.Stackable{ItemId:490002916} reward && reward.Count==expected);
                 Assert.Equal(1.1m,Assert.Single(await reopened.Joust.GetHistoryAsync(default)).Odds);
@@ -229,6 +230,7 @@ public sealed class JoustIntegrationTests
             Assert.Equal(round.Forecasts,(await reopened.Services.GetRequiredService<IJoustPersistence>().RoundAsync(round.RoundId,default))!.Forecasts);
             Assert.Equal(1.6m,(await reopened.GetState()).Knights.Single(k=>k.Knight.Index==winner).Odds);
             reopened.Now=round.StartsAt.AddMinutes(110);await reopened.AdvanceLifecycle();await reopened.AdvanceLifecycle();
+            TestSqlite.BeforeIndependentRead(reopened.Path);
             var mail=Assert.Single(await TestUseCase.Mailbox(reopened.Services).InboxAsync(new(1)));
             Assert.Contains(mail.Attachments,a=>a.Asset is MailAsset.Stackable{ItemId:490002916,Count:1600});
             Assert.Contains(mail.Attachments,a=>a.Asset is MailAsset.Stackable{ItemId:490002925,Count:1000});
@@ -691,6 +693,7 @@ public sealed class JoustIntegrationTests
             await f.Run(async()=>{await f.Managed.ChangeAsync(new(2365,2,"disable"),"test",f.Now,default);return true;});
             Assert.Equal("Closed",(await f.Bet("disabled",round.Winners[^1],0,1)).Rejection);
             f.Now=f.Now.AddMinutes(110);using var reopened=f.Reopen();await reopened.AdvanceLifecycle();
+            TestSqlite.BeforeIndependentRead(reopened.Path);
             var mail=Assert.Single(await TestUseCase.Mailbox(reopened.Services).InboxAsync(new(1)));
             Assert.Contains(mail.Attachments,a=>a.Asset is MailAsset.Stackable{ItemId:490002925,Count:100});
             var expectedPrize=(int)decimal.Floor(30*(await f.GetState()).Knights.Single(k=>k.Knight.Index==round.Winners[^1]).Odds);
@@ -730,6 +733,7 @@ public sealed class JoustIntegrationTests
             Assert.Equal(original.Knights.Select(k=>k.Forecast),(await reopened.GetState()).Knights.Select(k=>k.Forecast));
             Assert.Equal(original.Knights.Select(k=>k.Knight.Index),(await reopened.GetState()).Knights.Select(k=>k.Knight.Index));
             f.Now=original.EndsAt!.Value;reopened.Now=f.Now;await reopened.AdvanceLifecycle();var next=await reopened.GetState();Assert.Equal(f.Now,next.StartsAt);
+            TestSqlite.BeforeIndependentRead(reopened.Path);
             Assert.Equal(parameters,(await reopened.Services.GetRequiredService<IJoustPersistence>().RoundAsync(next.RoundId!,default))!.Schedule.Parameters);
         });
     }
@@ -1115,7 +1119,7 @@ public sealed class JoustIntegrationTests
             this.directory=directory;this.clock=clock;this.owns=owns;this.useArchive=useArchive;
             var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
             { ["Database:Path"]=Path,["Pvf:ArchivePath"]=new PvfContentOptions().ResolveArchivePath() }).Build();
-            var s=new ServiceCollection().AddLogging();new InfrastructureModule().ConfigureServices(s,config);new PersistenceModule().ConfigureServices(s,config);
+            var s=new ServiceCollection().AddLogging();new InfrastructureModule().ConfigureServices(s,config);TestSqlite.Configure(s,config);
             new ApplicationModule().ConfigureServices(s,config);new ProtocolModule().ConfigureServices(s,config);Sender=new ShopSender(s);s.AddSingleton<TimeProvider>(clock);
             if (!useArchive)
             {
@@ -1169,20 +1173,20 @@ public sealed class JoustIntegrationTests
             await store.PutAsync(id,slot,await store.CreateAsync(template with{Count=count},default),default);return true;
         });
         public int Count(int item)=>Scalar($"SELECT COALESCE(SUM(s.count),0) FROM item_slots s JOIN items i ON i.item_uid=s.core_uid WHERE s.owner_scope='character' AND s.owner_id=1 AND substr(hex(i.item_core),3,8)='{Convert.ToHexString(BitConverter.GetBytes(item))}'");
-        public int Scalar(string sql){using var c=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=Path}.ToString());c.Open();using var cmd=c.CreateCommand();cmd.CommandText=sql;return Convert.ToInt32(cmd.ExecuteScalar());}
-        public void Sql(string sql){using var c=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=Path}.ToString());c.Open();using var cmd=c.CreateCommand();cmd.CommandText=sql;cmd.ExecuteNonQuery();}
+        public int Scalar(string sql){using var c=TestSqlite.External(new SqliteConnectionStringBuilder{DataSource=Path}.ToString());c.Open();using var cmd=c.CreateCommand();cmd.CommandText=sql;return Convert.ToInt32(cmd.ExecuteScalar());}
+        public void Sql(string sql){using var c=TestSqlite.External(new SqliteConnectionStringBuilder{DataSource=Path}.ToString());c.Open();using var cmd=c.CreateCommand();cmd.CommandText=sql;cmd.ExecuteNonQuery();}
         public void Dispose()
         {
             provider.Dispose();
             if (!owns) return;
             // Read-only command transactions use a separate pool for this same database.
             var key = new SqliteConnectionStringBuilder { DataSource = System.IO.Path.GetFullPath(Path) };
-            using var writable = new SqliteConnection(key.ToString());
+            using var writable = TestSqlite.External(key.ToString());
             SqliteConnection.ClearPool(writable);
             key.Mode = SqliteOpenMode.ReadOnly;
             using var readOnly = new SqliteConnection(key.ToString());
             SqliteConnection.ClearPool(readOnly);
-            Directory.Delete(directory, true);
+            TestSqlite.DeleteDirectory(directory, true);
         }
     }
 }

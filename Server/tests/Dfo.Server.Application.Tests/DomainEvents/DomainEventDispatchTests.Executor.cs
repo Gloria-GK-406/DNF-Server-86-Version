@@ -114,6 +114,8 @@ public sealed partial class DomainEventDispatchTests
     {
         await using var earlier = new Fixture();
         await earlier.SendAsync(new Awarded("a", 5));
+        // A restarted process owns its own ledger. Keep the file but close the prior host first.
+        await earlier.Services.DisposeAsync();
         await using var f = new Fixture(path: earlier.Path, record: true);
         using var stop = new CancellationTokenSource();
         var worker = f.Dispatcher.RunAsync(stop.Token);
