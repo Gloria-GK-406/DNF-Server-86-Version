@@ -227,6 +227,42 @@ public sealed class GrantedAvatarIsWholeTests
         });
     }
 
+    [PvfFact]
+    public async Task EmblemLastRowRoundTripsThroughTheArchiveAndStoredInventory()
+    {
+        using var content = ContentArchive.CreateContentProvider();
+        const int emblem = 2500031;
+        var owner = new CharacterId(Character);
+        var placements = content.GetRequiredService<IItemPlacementDefinitionSource>();
+        static BusinessSlot Address(int index) => A21InventoryLayout.ToBusinessSlot(new(InventoryContainerType.Main, index));
+        Assert.Throws<InventorySlotMappingException>(() => Address(352));
+        Assert.Throws<InventorySlotMappingException>(() => Address(353));
+        Assert.Equal(new BusinessSlot(BusinessInventorySpace.SharedMaterial, 0), Address(354));
+        var placement = await ArchiveRules(content).PlacementForAsync(emblem, default);
+        Assert.NotNull(placement);
+
+        await WithASeededCharacterAsync(content, async (path, side) =>
+        {
+            await side.InUseCaseAsync(token => side.Grants.GrantAsync(owner, side.Containers, emblem, 100, token));
+            foreach (var index in Enumerable.Range(344, 8))
+            {
+                await Move(289, index);
+                await Move(index, 289);
+            }
+
+            Assert.Equal(new BusinessSlotRange(BusinessInventorySpace.AvatarEmblem, 0, 62), placement.Destination);
+
+            async Task Move(int from, int into)
+            {
+                var result = await side.InUseCaseAsync(token => side.MoveAsync(owner, Address(from), Address(into), 100, token));
+                Assert.Equal(new ItemMoveOutcome.Moved(100, emblem), result);
+                var reopened = new InventorySide(path, placements);
+                var row = Assert.Single(await reopened.ReadMainItemsAsync(new(Account), owner, default));
+                Assert.Equal((into, emblem, 100), (row.SlotIndex, row.Core.ItemId, row.Core.Value));
+            }
+        });
+    }
+
     /// <summary>One avatar granted through the container verb every reward reaches.</summary>
     private static async Task<ItemPlacementOutcome.PutInEmptySlot> GrantAsync(InventorySide side)
     {
