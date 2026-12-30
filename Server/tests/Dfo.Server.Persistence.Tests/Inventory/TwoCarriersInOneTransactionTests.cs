@@ -173,8 +173,8 @@ public sealed class TwoCarriersInOneTransactionTests
         {
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), $"dfo-both-{Guid.NewGuid():N}.db");
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             return path;
         }
 
@@ -191,7 +191,7 @@ public sealed class TwoCarriersInOneTransactionTests
 
         private static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             connection.Open();
             return connection;
@@ -204,7 +204,7 @@ public sealed class TwoCarriersInOneTransactionTests
             {
                 try
                 {
-                    File.Delete(path);
+                    TestSqlite.DeleteFile(path);
                 }
                 catch (IOException)
                 {

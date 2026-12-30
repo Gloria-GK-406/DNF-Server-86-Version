@@ -64,7 +64,7 @@ public sealed class SqliteItemPositionTransferTests
     private static async Task<string> SeedAsync(bool occupiedReceiver = false)
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-transfer-{Guid.NewGuid():N}.db");
-        _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+        _ = TestSqlite.Open(path, TestRequired.TransactionScope());
         await using var connection = Open(path);
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -115,7 +115,7 @@ public sealed class SqliteItemPositionTransferTests
 
     private static SqliteConnection Open(string path)
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+        var connection = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         connection.Open();
         return connection;
     }
@@ -123,7 +123,7 @@ public sealed class SqliteItemPositionTransferTests
     private static void Delete(string path)
     {
         SqliteConnection.ClearAllPools();
-        try { File.Delete(path); }
+        try { TestSqlite.DeleteFile(path); }
         catch (IOException)
         {
             // The temp directory will reap a file still held briefly by SQLite on Windows.

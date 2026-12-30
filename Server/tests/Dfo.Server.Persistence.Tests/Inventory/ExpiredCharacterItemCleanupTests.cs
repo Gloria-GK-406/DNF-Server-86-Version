@@ -22,7 +22,7 @@ public sealed class ExpiredCharacterItemCleanupTests
             try
             {
                 var scope = TestRequired.TransactionScope();
-                var database = new SqliteDatabase(path, scope);
+                var database = TestSqlite.Open(path, scope);
                 var cleanup = new ExpiredCharacterItemCleanupDomainService(
                     new SqliteCharacterTable(database, TimeProvider.System), new SqliteCharacterItemTable(database),
                     scope, TimeProvider.System, new SqliteItemDomainStore(path, TestRequired.NoContentsEvents));
@@ -50,7 +50,7 @@ public sealed class ExpiredCharacterItemCleanupTests
             finally
             {
                 SqliteConnection.ClearAllPools();
-                try { File.Delete(path); }
+                try { TestSqlite.DeleteFile(path); }
                 catch (IOException) { /* A remaining SQLite handle belongs to test cleanup. */ }
             }
         });
@@ -65,7 +65,7 @@ public sealed class ExpiredCharacterItemCleanupTests
             try
             {
                 var scope = TestRequired.TransactionScope();
-                var database = new SqliteDatabase(path, scope);
+                var database = TestSqlite.Open(path, scope);
                 var cleanup = new ExpiredCharacterItemCleanupDomainService(
                     new SqliteCharacterTable(database, TimeProvider.System), new SqliteCharacterItemTable(database),
                     scope, TimeProvider.System, new SqliteItemDomainStore(path, TestRequired.NoContentsEvents));
@@ -83,7 +83,7 @@ public sealed class ExpiredCharacterItemCleanupTests
             finally
             {
                 SqliteConnection.ClearAllPools();
-                try { File.Delete(path); }
+                try { TestSqlite.DeleteFile(path); }
                 catch (IOException) { /* A remaining SQLite handle belongs to test cleanup. */ }
             }
         });
@@ -91,7 +91,7 @@ public sealed class ExpiredCharacterItemCleanupTests
 
     private static async Task SeedAsync(string path)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = $"""
@@ -133,7 +133,7 @@ public sealed class ExpiredCharacterItemCleanupTests
 
     private static async Task<long[]> ReadUidsAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;

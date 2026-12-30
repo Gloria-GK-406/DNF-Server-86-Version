@@ -175,9 +175,9 @@ public sealed class SchemaOwnershipTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-alone-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
 
-            await using var connection = new SqliteConnection(
+            await using var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
@@ -192,7 +192,7 @@ public sealed class SchemaOwnershipTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {
@@ -225,7 +225,7 @@ public sealed class SchemaOwnershipTests
         }
         finally
         {
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     }
 
@@ -238,8 +238,8 @@ public sealed class SchemaOwnershipTests
         try
         {
             var transactions = TestRequired.TransactionScope();
-            _ = new SqliteDatabase(path, transactions);
-            await using (var connection = new SqliteConnection(connectionString))
+            _ = TestSqlite.Open(path, transactions);
+            await using (var connection = TestSqlite.External(connectionString))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -254,9 +254,9 @@ public sealed class SchemaOwnershipTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            var refusal = Assert.Throws<InvalidOperationException>(() => new SqliteDatabase(path, transactions));
+            var refusal = Assert.Throws<InvalidOperationException>(() => TestSqlite.Open(path, transactions));
             Assert.Contains("DbMigrate", refusal.Message);
-            await using (var old = new SqliteConnection(connectionString))
+            await using (var old = TestSqlite.External(connectionString))
             {
                 await old.OpenAsync();
                 await using var command = old.CreateCommand();
@@ -265,7 +265,7 @@ public sealed class SchemaOwnershipTests
             }
 
             HandWrittenShape.Adopt(path);
-            var database = new SqliteDatabase(path, transactions);
+            var database = TestSqlite.Open(path, transactions);
             Assert.Equal((2L, 1L, 1234L), await database.ReadAsync(async (command, ct) =>
             {
                 command.CommandText = "SELECT target_id,kind,created_at,dungeon_id FROM character_relations WHERE owner_id=1";
@@ -289,7 +289,7 @@ public sealed class SchemaOwnershipTests
         {
             using var pool = new SqliteConnection(connectionString);
             SqliteConnection.ClearPool(pool);
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     }
 
@@ -301,7 +301,7 @@ public sealed class SchemaOwnershipTests
         {
             for (var attempt = 0; attempt < times; attempt++)
             {
-                _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+                _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             }
 
             return await DescribeAsync(path);
@@ -311,7 +311,7 @@ public sealed class SchemaOwnershipTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {
@@ -322,7 +322,7 @@ public sealed class SchemaOwnershipTests
 
     private static async Task<string> DescribeAsync(string path)
     {
-        await using var connection = new SqliteConnection(
+        await using var connection = TestSqlite.External(
             new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         await connection.OpenAsync();
 

@@ -168,6 +168,7 @@ public sealed class EquipmentSocketTests
     {
         await TestGameplay.RunAsync(async () =>
         {
+            using var commitMode = TestSqlite.NativeCommit();
             using var f = Fixture(); await Seed(f); var before = f.StoredCore(9);
             f.Sql("CREATE TABLE socket_commit_probe(account_id INTEGER REFERENCES accounts(account_id) DEFERRABLE INITIALLY DEFERRED)");
             await using (var tx = ((DomainTransactionScope)f.Services.GetRequiredService<IDomainTransactionAccessor>()).Begin())

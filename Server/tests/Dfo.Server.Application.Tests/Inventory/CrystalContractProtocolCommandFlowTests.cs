@@ -52,6 +52,7 @@ public sealed class CrystalContractProtocolCommandFlowTests(ITestOutputHelper ou
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task SQL_action_and_actual_native_Commit_keep_cause_and_all_condition_columns_atomic(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var t=new Trace{Native=native};using var f=await Fixture(t);var before=await Assets(f);
         var ddl=native?"CREATE TABLE crystal_parent(id INTEGER PRIMARY KEY);CREATE TABLE crystal_child(id INTEGER REFERENCES crystal_parent(id) DEFERRABLE INITIALLY DEFERRED);CREATE TRIGGER crystal_fault AFTER UPDATE OF crystal_cube_type,crystal_cube_grade ON character_condition WHEN NEW.character_id=1 BEGIN INSERT INTO crystal_child VALUES(404);END;":"CREATE TRIGGER crystal_fault BEFORE UPDATE ON character_condition WHEN NEW.character_id=1 BEGIN SELECT RAISE(ABORT,'crystal action SQL failure');END;";
         f.Sql(ddl);var error=await Record.ExceptionAsync(()=>CrystalWire.Send(f,1,3,sequence:7,trace:t).AsTask());var cause=Assert.IsType<SqliteException>(error);Assert.Equal(19,cause.SqliteErrorCode);Assert.Equal(native?787:1811,cause.SqliteExtendedErrorCode);var a=Assert.Single(t.Attempts);Assert.Equal(native,a.Completed);Assert.Equal(1,a.ForeignKeys);Assert.Equal(DomainTransactionCompletion.ConfirmedRollback,a.Tx.Completion);Assert.Equal(before,await Assets(f));

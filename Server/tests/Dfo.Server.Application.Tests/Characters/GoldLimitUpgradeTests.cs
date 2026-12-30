@@ -92,6 +92,7 @@ public sealed class GoldLimitUpgradeTests
     [InlineData(true)]
     public async Task FailedLimitWriteOrCommitRollsBackTheChargeAndAllowsRetry(bool failAtCommit)
     {
+        using var commitMode = TestSqlite.NativeCommit(failAtCommit);
         using var fixture = new ShopFixture();
         fixture.SetLevel(60);
         fixture.Sql("UPDATE character_stats SET carried_gold=5000000 WHERE character_id=1");

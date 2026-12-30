@@ -37,6 +37,30 @@ public sealed class SqliteLedgerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task VerificationModeUsesTheLedgerAndPublishesAtJobEnd()
+    {
+        var scope = TestRequired.TransactionScope();
+        var enabled = Environment.GetEnvironmentVariable("DFO_TEST_SQLITE_SESSION") == "1";
+        await using (var database = TestSqlite.Open(this.path, scope))
+        {
+            var resident = SqliteResidentConnections.For(database.ConnectionString);
+            Assert.Equal(enabled, resident is not null);
+            await TestGameplay.RunAsync(async () =>
+            {
+                await CommitLevelAsync(scope, database, 42);
+                Assert.Equal(enabled ? 10L : 42L, this.External(ReadLevel));
+            });
+            Assert.Equal(42L, this.External(ReadLevel));
+            if (enabled)
+            {
+                Assert.True(resident!.Ledger.Counters.Uses > 0);
+                Assert.True(resident.Ledger.Counters.Batches > 0);
+            }
+        }
+        Assert.Null(SqliteResidentConnections.For(this.connectionString));
+    }
+
+    [Fact]
     public async Task AUseCaseCommittedOnTheExecutorReachesOtherConnectionsWhenItsJobEnds()
     {
         var scope = TestRequired.TransactionScope();
@@ -266,8 +290,11 @@ public sealed class SqliteLedgerTests : IAsyncDisposable
     [InlineData("outside")]
     [InlineData("full")]
     [InlineData("conflict")]
+    [InlineData("deferred")]
     public async Task LosingTheBatchStopsAtTheStatementBoundary(string scenario)
     {
+        if (scenario == "deferred")
+            this.External("CREATE TABLE parents(id INTEGER PRIMARY KEY); CREATE TABLE children(id INTEGER REFERENCES parents(id) DEFERRABLE INITIALLY DEFERRED);");
         if (scenario == "full") this.External("CREATE TABLE overflow_probe(data BLOB)");
         var start = new ProcessStartInfo("dotnet")
         {
@@ -298,6 +325,15 @@ public sealed class SqliteLedgerTests : IAsyncDisposable
             Assert.Equal(99L, this.External(ReadLevel));
             return;
         }
+        if (scenario == "deferred")
+        {
+            Assert.NotEqual(0, child.ExitCode);
+            Assert.Contains("The ledger could not commit a batch", trace);
+            Assert.Contains("FOREIGN KEY constraint failed", trace);
+            Assert.Equal(10L, this.External(ReadLevel));
+            Assert.Equal(0L, this.External("SELECT count(*) FROM children"));
+            return;
+        }
         Assert.Contains("autocommit=1", trace);
         Assert.True(child.ExitCode != 0, trace);
         Assert.Equal(10L, this.External(ReadLevel));
@@ -314,6 +350,13 @@ public sealed class SqliteLedgerTests : IAsyncDisposable
         await TestGameplay.RunAsync(async () =>
         {
             await CommitLevelAsync(scope, database, 42);
+            if (scenario == "deferred")
+            {
+                await using var invalid = scope.Begin();
+                await database.ExecuteAsync("INSERT INTO children VALUES(404)", _ => { }, default);
+                await invalid.CommitAsync(default);
+                return;
+            }
             try
             {
                 await using var lease = scenario is "outside" or "full" ? null : scope.Begin(readOnly: scenario == "readonly");
@@ -408,7 +451,7 @@ public sealed class SqliteLedgerTests : IAsyncDisposable
         SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
         {
-            try { File.Delete(this.path + suffix); }
+            try { TestSqlite.DeleteFile(this.path + suffix); }
             catch (IOException) { }
         }
         return ValueTask.CompletedTask;

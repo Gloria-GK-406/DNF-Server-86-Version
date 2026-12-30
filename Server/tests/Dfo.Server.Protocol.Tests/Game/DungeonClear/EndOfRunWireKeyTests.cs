@@ -98,7 +98,7 @@ public sealed class EndOfRunWireKeyTests
         var configuration = new ConfigurationBuilder().Build();
         new ApplicationModule().ConfigureServices(services, configuration);
         new InfrastructureModule().ConfigureServices(services, configuration);
-        new PersistenceModule().ConfigureServices(services, configuration);
+        TestSqlite.Configure(services, configuration);
         new ProtocolModule().ConfigureServices(services, configuration);
         return services.BuildServiceProvider();
     }

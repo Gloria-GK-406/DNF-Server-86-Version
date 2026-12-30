@@ -45,6 +45,7 @@ public sealed class AvatarCompoundProtocolCommandFlowTests(ITestOutputHelper out
     [InlineData(false)] [InlineData(true)]
     public async Task Old_and_new_compound_wire_keep_action_SQL_or_native_Commit_failure_ack_and_original_entry_retry(bool nativeCommit)
     {
+        using var commitMode = TestSqlite.NativeCommit(nativeCommit);
         var trace = new Trace(); using var f = Fixture(trace); await AvatarCompoundTests.Seed(f);
         var before = await Assets(f); f.Sql(nativeCommit ? NativeDdl : ActionDdl);
         var input = Input(); var body = EffectRequestTransport.Body(input); await EffectRequestTransport.Send(f, input);

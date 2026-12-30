@@ -27,8 +27,8 @@ public sealed class PlayerDropCustodyTests : IDisposable
     {
         Directory.CreateDirectory(directory);
         path = Path.Combine(directory, "stall.db");
-        _ = new SqliteDatabase(path, scope);
-        using var connection = new SqliteConnection($"Data Source={path}");
+        _ = TestSqlite.Open(path, scope);
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -42,7 +42,7 @@ public sealed class PlayerDropCustodyTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        Directory.Delete(directory, recursive: true);
+        TestSqlite.DeleteDirectory(directory, recursive: true);
     }
 
     private static ItemSnapshot Sword() => new() { ItemId = 123, LegacyKind = 1, Type = ItemTraits.Equipment, Count = 1,

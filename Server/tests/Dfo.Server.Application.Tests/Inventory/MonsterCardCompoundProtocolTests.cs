@@ -134,6 +134,7 @@ public sealed class MonsterCardCompoundProtocolTests
     [InlineData(true)]
     public async Task Confirmed_SQL_rollback_preserves_assets_and_the_same_frame_can_retry(bool failsAtCommit)
     {
+        using var commitMode = TestSqlite.NativeCommit(failsAtCommit);
         var probe = new SqliteTransactionProbe();
         using var fixture = CreateFixture(poolRoll: 500, configure: probe.Configure);
         var binder = await Seed(fixture, Rusty);

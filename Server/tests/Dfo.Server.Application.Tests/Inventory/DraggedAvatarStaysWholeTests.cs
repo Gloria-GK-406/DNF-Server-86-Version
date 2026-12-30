@@ -363,7 +363,7 @@ public sealed class DraggedAvatarStaysWholeTests
         try
         {
             var side = new InventorySide(path, placements);
-            await using (var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path)))
+            await using (var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path)))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();

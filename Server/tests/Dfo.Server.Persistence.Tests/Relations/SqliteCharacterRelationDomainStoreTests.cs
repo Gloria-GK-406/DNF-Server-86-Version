@@ -23,7 +23,7 @@ public sealed class SqliteCharacterRelationDomainStoreTests : IDisposable
     {
         Directory.CreateDirectory(directory);
         path = Path.Combine(directory, "relations.db");
-        _ = new SqliteDatabase(path, scope);
+        _ = TestSqlite.Open(path, scope);
         Sql("""
             INSERT INTO accounts(account_id,m_id) VALUES(1,'one');
             INSERT INTO characters(character_id,account_id,name,job,grow_type,level,exp,delete_flag) VALUES
@@ -31,7 +31,7 @@ public sealed class SqliteCharacterRelationDomainStoreTests : IDisposable
             """);
     }
 
-    private SqliteCharacterRelationDomainStore Open() => new(new SqliteDatabase(path, scope));
+    private SqliteCharacterRelationDomainStore Open() => new(TestSqlite.Open(path, scope));
 
     private Task WriteAsync(Func<SqliteCharacterRelationDomainStore, Task> body) => TestGameplay.RunAsync(async () =>
     {
@@ -140,7 +140,7 @@ public sealed class SqliteCharacterRelationDomainStoreTests : IDisposable
 
     private void Sql(string sql)
     {
-        using var connection = new SqliteConnection($"Data Source={path}");
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -149,7 +149,7 @@ public sealed class SqliteCharacterRelationDomainStoreTests : IDisposable
 
     private long Scalar(string sql)
     {
-        using var connection = new SqliteConnection($"Data Source={path}");
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -159,7 +159,7 @@ public sealed class SqliteCharacterRelationDomainStoreTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, recursive: true); }
+        try { TestSqlite.DeleteDirectory(directory, recursive: true); }
         catch (IOException) { /* A file the runtime still holds is left for the temp directory to reap. */ }
     }
 }

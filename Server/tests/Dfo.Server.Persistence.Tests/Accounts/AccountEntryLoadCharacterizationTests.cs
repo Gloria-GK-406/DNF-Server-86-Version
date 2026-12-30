@@ -134,7 +134,7 @@ public sealed class AccountEntryLoadCharacterizationTests
 
     private static async Task ExecuteBlobAsync(string path, string sql, byte[] blob)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -144,7 +144,7 @@ public sealed class AccountEntryLoadCharacterizationTests
 
     private static async Task ExecuteAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -154,7 +154,7 @@ public sealed class AccountEntryLoadCharacterizationTests
     /// <summary>The account load as it is put together today: one repository per table.</summary>
     private static AccountEntryAssembly Assemble(string path)
     {
-        var database = new SqliteDatabase(path, TestRequired.TransactionScope());
+        var database = TestSqlite.Open(path, TestRequired.TransactionScope());
         return new AccountEntryAssembly(
             new SqliteAccountTable(database),
             new SqliteAccountSettingsTable(database),
@@ -176,7 +176,7 @@ public sealed class AccountEntryLoadCharacterizationTests
     /// </remarks>
     private static async Task SeedAsync(string path)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -212,7 +212,7 @@ public sealed class AccountEntryLoadCharacterizationTests
         {
             try
             {
-                File.Delete(path + suffix);
+                TestSqlite.DeleteFile(path + suffix);
             }
             catch (IOException)
             {

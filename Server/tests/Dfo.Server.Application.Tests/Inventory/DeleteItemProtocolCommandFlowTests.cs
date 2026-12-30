@@ -69,6 +69,7 @@ public sealed class DeleteItemProtocolCommandFlowTests(ITestOutputHelper output)
     [InlineData(1,false)] [InlineData(1,true)] [InlineData(2,false)] [InlineData(2,true)]
     public async Task SQL_action_and_actual_native_Commit_keep_cause_atomic_quest_or_material_and_retry(ushort operation,bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace=new Trace{Native=native,ObserveSql=true};using var f=Fixture(trace);await f.Seed(65,5000,1);f.Sql("INSERT INTO character_active_quests(character_id,slot,quest_id,trigger_value) VALUES(1,0,2001,0)");var before=await Assets(f);
         var ddl=native?"CREATE TABLE delete_parent(id INTEGER PRIMARY KEY);CREATE TABLE delete_child(id INTEGER REFERENCES delete_parent(id) DEFERRABLE INITIALLY DEFERRED);CREATE TRIGGER delete_fault AFTER DELETE ON item_slots WHEN OLD.owner_scope='character' AND OLD.owner_id=1 AND OLD.list_type=0 AND OLD.slot_index=65 BEGIN INSERT INTO delete_child VALUES(404);END;":"CREATE TRIGGER delete_fault BEFORE DELETE ON item_slots WHEN OLD.owner_scope='character' AND OLD.owner_id=1 AND OLD.list_type=0 AND OLD.slot_index=65 BEGIN SELECT RAISE(ABORT,'delete action SQL failure');END;";
         f.Sql(ddl);var error=await Record.ExceptionAsync(()=>DeleteWire.Send(f,65,5000,1,operation,sequence:7,trace:trace).AsTask());var cause=Assert.IsType<SqliteException>(error);Assert.Equal(19,cause.SqliteErrorCode);Assert.Equal(native?787:1811,cause.SqliteExtendedErrorCode);

@@ -114,7 +114,7 @@ public sealed class CharacterSettingsTests
         private Fixture(string path)
         {
             this.Path = path;
-            var database = new SqliteDatabase(path, TestRequired.TransactionScope());
+            var database = TestSqlite.Open(path, TestRequired.TransactionScope());
             this.Settings = new CharacterSettingsDomainService(
                 new SqliteCharacterSettingsTable(database),
                 new SqliteCharacterHotkeyTable(database));
@@ -173,7 +173,7 @@ public sealed class CharacterSettingsTests
 
         private static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 SqliteTestPools.ConnectionString(path));
             connection.Open();
             return connection;

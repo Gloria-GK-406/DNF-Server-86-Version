@@ -50,7 +50,7 @@ public sealed class DungeonRecoveryOnAFreshDatabaseTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {
@@ -91,7 +91,7 @@ public sealed class DungeonRecoveryOnAFreshDatabaseTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {
@@ -102,7 +102,7 @@ public sealed class DungeonRecoveryOnAFreshDatabaseTests
 
     private static async Task<long> ScalarAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -135,7 +135,7 @@ public sealed class DungeonRecoveryOnAFreshDatabaseTests
 
     private static async Task ExecuteAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;

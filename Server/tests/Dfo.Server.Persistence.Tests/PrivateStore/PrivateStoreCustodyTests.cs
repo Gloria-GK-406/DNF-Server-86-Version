@@ -27,8 +27,8 @@ public sealed class PrivateStoreCustodyTests : IDisposable
     {
         Directory.CreateDirectory(directory);
         path = Path.Combine(directory, "stall.db");
-        _ = new SqliteDatabase(path, scope);
-        using var connection = new SqliteConnection($"Data Source={path}");
+        _ = TestSqlite.Open(path, scope);
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -42,7 +42,7 @@ public sealed class PrivateStoreCustodyTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        Directory.Delete(directory, recursive: true);
+        TestSqlite.DeleteDirectory(directory, recursive: true);
     }
 
     private static ItemSnapshot Sword() => new() { ItemId = 123, LegacyKind = 1, Type = ItemTraits.Equipment, Count = 1,
@@ -75,7 +75,7 @@ public sealed class PrivateStoreCustodyTests : IDisposable
                 await items.TakeAsync((await items.GetAsync(Bag, 20, default))!, 30, default), default);
             Assert.Equal(20, (await items.GetAsync(Bag, 20, default))!.Count);
         });
-        Assert.Equal([Seller], await new SqlitePrivateStoreDomainStore(new SqliteDatabase(path, scope)).OwnersWithCustodyAsync(default));
+        Assert.Equal([Seller], await new SqlitePrivateStoreDomainStore(TestSqlite.Open(path, scope)).OwnersWithCustodyAsync(default));
 
         await InTransaction(async (items, stall) =>
         {
@@ -98,7 +98,7 @@ public sealed class PrivateStoreCustodyTests : IDisposable
             await items.PutAsync(Bag, 21, await stall.TakePrivateStoreLineAsync(Seller, 3, null, default), default);
             Assert.Empty(await stall.ReadPrivateStoreLinesAsync(Seller, default));
         });
-        Assert.Empty(await new SqlitePrivateStoreDomainStore(new SqliteDatabase(path, scope)).OwnersWithCustodyAsync(default));
+        Assert.Empty(await new SqlitePrivateStoreDomainStore(TestSqlite.Open(path, scope)).OwnersWithCustodyAsync(default));
     }
 
     [Fact]

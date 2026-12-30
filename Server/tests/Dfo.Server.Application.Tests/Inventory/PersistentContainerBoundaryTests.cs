@@ -84,7 +84,7 @@ public sealed class PersistentContainerBoundaryTests
     private static IItemContainer Persistent(DomainTransactionScope scope, out IItemLifecycleDomainService lifecycle)
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-boundary-{Guid.NewGuid():N}.db");
-        _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+        _ = TestSqlite.Open(path, TestRequired.TransactionScope());
         var store = new SqliteItemDomainStore(path, TestRequired.NoContentsEvents);
         var rules = new ItemPlacementRuleService(new MainBandPlacements(), new NoWearables());
         lifecycle = new ItemLifecycleDomainService(store, scope, rules, clock: TimeProvider.System, expiration: null!);

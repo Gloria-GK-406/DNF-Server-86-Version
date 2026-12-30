@@ -68,6 +68,7 @@ public sealed class RecoveryAndReviveProtocolCommandFlowTests(ITestOutputHelper 
     [Theory] [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
     public async Task Real_action_and_native_commit_errors_preserve_assets_and_original_response(bool coin, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         await using var delivery = new RemainingOpeningProtocolCommandFlowTests.SenderProbe();
         var trace = new Trace(); using var f = await Create(coin, "success", delivery, trace); var physical = delivery.Add(f.Connection);
         SqlFailure(f, coin, native);

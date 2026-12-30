@@ -20,7 +20,7 @@ public sealed class TransactionFailureSourceTests
     {
         var path = Path.Combine(Path.GetTempPath(), "failure-source-" + Guid.NewGuid().ToString("N") + ".db");
         var cs = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
-        await using var link = new SqliteConnection(cs); await link.OpenAsync();
+        await using var link = TestSqlite.External(cs); await link.OpenAsync();
         await using (var cmd = link.CreateCommand())
         { cmd.CommandText = commit ? "CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE probe(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);" : "CREATE TABLE probe(id INTEGER CHECK(id>0));"; await cmd.ExecuteNonQueryAsync(); }
         var participant = new SqliteDatabaseParticipant(cs);
@@ -44,7 +44,7 @@ public sealed class TransactionFailureSourceTests
     {
         var accessor = new Accessor();
         var path = Path.Combine(Path.GetTempPath(), "facet-source-" + Guid.NewGuid().ToString("N") + ".db");
-        var db = new SqliteDatabase(path, accessor); var tx = new DomainTransaction(); accessor.Current = tx;
+        var db = TestSqlite.Open(path, accessor); var tx = new DomainTransaction(); accessor.Current = tx;
         var scope = ItemLifecycleScope.In(tx);
         var participant = tx.Enlist(db.ConnectionString, () => new SqliteDatabaseParticipant(db.ConnectionString));
         var session = SqliteItemDomainStoreSession.In(participant, scope);

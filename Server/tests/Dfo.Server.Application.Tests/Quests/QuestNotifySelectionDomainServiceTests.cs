@@ -63,8 +63,8 @@ public sealed class QuestNotifySelectionDomainServiceTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"dfo-quest-notify-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath, TestRequired.TransactionScope());
-            await using (var conn = new SqliteConnection(SqliteTestPools.ConnectionString(databasePath)))
+            var database = TestSqlite.Open(databasePath, TestRequired.TransactionScope());
+            await using (var conn = TestSqlite.External(SqliteTestPools.ConnectionString(databasePath)))
             {
                 await conn.OpenAsync();
                 await using var cmd = conn.CreateCommand();

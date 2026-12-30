@@ -97,6 +97,7 @@ public sealed class RentalProtocolCommandFlowTests(ITestOutputHelper output)
     [Dfo.Server.Testing.PvfTheory] [InlineData(false,false)] [InlineData(false,true)] [InlineData(true,false)] [InlineData(true,true)]
     public async Task Real_action_and_native_commit_failures_roll_back_without_ack_and_close(bool charge, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         await using var delivery = new RemainingOpeningProtocolCommandFlowTests.SenderProbe();
         var transactions = new SqliteTransactionProbe();
         using var owner = Create(delivery, transactions.Configure); var f = owner.Host; var physical = delivery.Add(f.Connection);

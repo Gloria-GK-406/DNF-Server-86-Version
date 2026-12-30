@@ -76,6 +76,7 @@ public sealed class TitleProtocolCommandFlowTests(ITestOutputHelper output)
     [InlineData(5, false)] [InlineData(5, true)] [InlineData(6, false)] [InlineData(6, true)]
     public async Task Actual_SQL_action_and_native_commit_rollback_keep_original_refusal_policy(int protocol, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace = new Trace(); using var f = await Create(protocol, trace); var before = Assets(f);
         f.Sql(native
             ? "CREATE TABLE task53_parent(id INTEGER PRIMARY KEY); CREATE TABLE task53_fault(id INTEGER REFERENCES task53_parent(id) DEFERRABLE INITIALLY DEFERRED)"
@@ -235,6 +236,7 @@ public sealed class TitleProtocolCommandFlowTests(ITestOutputHelper output)
     [Fact]
     public async Task Failed_commit_rolls_back_the_last_client_clear_and_its_reward_events()
     {
+        using var commitMode = TestSqlite.NativeCommit();
         var trace = new Trace();
         using var f = await Create(5, trace);
         f.Sql("""

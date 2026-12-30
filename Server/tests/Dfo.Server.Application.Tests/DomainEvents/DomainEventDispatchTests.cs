@@ -273,6 +273,7 @@ public sealed partial class DomainEventDispatchTests
         await f.Probe.FastLive.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await f.Probe.CounterCommitted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await f.Probe.AuditCommitted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await TestSqlite.WaitForCommitAsync(f.Services);
         Assert.Equal(7, f.Count("counter"));
         Assert.Equal(7, f.Count("audit"));
         await f.SendAsync(new Awarded("b", 2)).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -567,7 +568,7 @@ public sealed partial class DomainEventDispatchTests
             services.AddEventDispatching();
             services.AddSingleton<TimeProvider>(Clock);
             if (options is not null) services.AddSingleton(options);
-            services.AddSingleton(p => new SqliteDatabase(Path, p.GetRequiredService<IDomainTransactionAccessor>()));
+            services.AddSingleton(p => TestSqlite.Open(Path, p.GetRequiredService<IDomainTransactionAccessor>()));
             services.AddSingleton<Probe>();
             services.AddSingleton<IDomainEventPersistence>(p => new FaultingRetryPersistence(
                 new SqliteDomainEventPersistence(p.GetRequiredService<SqliteDatabase>()), p.GetRequiredService<Probe>()));
@@ -616,13 +617,13 @@ public sealed partial class DomainEventDispatchTests
         public long Count(string owner) => Scalar($"SELECT COALESCE((SELECT amount FROM event_test_counter WHERE owner='{owner}'),0)");
         public long Scalar(string sql)
         {
-            using var connection = new SqliteConnection("Data Source=" + Path); connection.Open();
+            using var connection = TestSqlite.External("Data Source=" + Path); connection.Open();
             using var command = connection.CreateCommand(); command.CommandText = sql;
             return Convert.ToInt64(command.ExecuteScalar());
         }
         public void Sql(string sql)
         {
-            using var connection = new SqliteConnection("Data Source=" + Path); connection.Open();
+            using var connection = TestSqlite.External("Data Source=" + Path); connection.Open();
             using var command = connection.CreateCommand(); command.CommandText = sql; command.ExecuteNonQuery();
         }
         public async ValueTask DisposeAsync()
@@ -630,7 +631,7 @@ public sealed partial class DomainEventDispatchTests
             await Services.DisposeAsync();
             if (!owns) return;
             using var connection = new SqliteConnection("Data Source=" + Path); SqliteConnection.ClearPool(connection);
-            foreach (var suffix in new[] { "", "-wal", "-shm" }) File.Delete(Path + suffix);
+            foreach (var suffix in new[] { "", "-wal", "-shm" }) TestSqlite.DeleteFile(Path + suffix);
         }
     }
 
@@ -656,6 +657,7 @@ public sealed partial class DomainEventDispatchTests
 
     private sealed class FaultingRetryPersistence(IDomainEventPersistence inner, Probe probe) : IDomainEventPersistence
     {
+        public ValueTask WaitCommittedAsync(CancellationToken ct) => inner.WaitCommittedAsync(ct);
         public ValueTask AppendAsync(StoredDomainEvent e, IReadOnlyList<DomainEventDeliveryTarget> s, CancellationToken ct) => inner.AppendAsync(e, s, ct);
         public ValueTask<IReadOnlyList<PendingDomainEventDelivery>> ReadDueAsync(string id, DateTimeOffset now, int limit, CancellationToken ct)
         { Interlocked.Increment(ref probe.ReadDueCalls); return inner.ReadDueAsync(id, now, limit, ct); }

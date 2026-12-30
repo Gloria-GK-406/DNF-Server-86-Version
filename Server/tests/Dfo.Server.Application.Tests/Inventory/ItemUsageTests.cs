@@ -99,6 +99,7 @@ public sealed class ItemUsageTests
             clock.Now = until;
             Assert.Empty(await service.GetSnapshotAtAsync(id, clock.Now, default));
             await Use(restart, id, 3);
+            TestSqlite.BeforeIndependentRead(restart.Path);
             Assert.Equal(until.AddDays(1), Assert.Single(await service.GetSnapshotAsync(id, default)).CooldownUntil);
         });
     }
@@ -139,6 +140,7 @@ public sealed class ItemUsageTests
             clock.Now = deadline;
             Assert.Empty(await usage.GetSnapshotAtAsync(session.CharacterId, clock.Now, default));
             await Start();
+            TestSqlite.BeforeIndependentRead(restart.Path);
             Assert.Equal(deadline.AddMinutes(10), Assert.Single(await usage.GetSnapshotAsync(session.CharacterId, default)).CooldownUntil);
         });
     }

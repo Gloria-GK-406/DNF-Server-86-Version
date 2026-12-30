@@ -16,6 +16,7 @@ internal static class SqliteTestPools
     {
         foreach (var path in databasePaths)
         {
+            TestSqlite.Release(path);
             using var write = new SqliteConnection(ConnectionString(path));
             using var read = new SqliteConnection(ConnectionString(path, readOnly: true));
             SqliteConnection.ClearPool(write);

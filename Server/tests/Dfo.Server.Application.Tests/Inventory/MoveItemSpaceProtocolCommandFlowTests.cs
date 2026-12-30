@@ -65,6 +65,7 @@ public sealed class MoveItemSpaceProtocolCommandFlowTests(ITestOutputHelper outp
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Second_end_SQL_and_actual_native_Commit_restore_the_complete_move_and_retry(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var t=new Trace{Native=native};using var f=Fixture(t);await f.Seed(65,5000,7);var before=await Assets(f);
         var ddl=native?"CREATE TABLE move_parent(id INTEGER PRIMARY KEY);CREATE TABLE move_child(id INTEGER REFERENCES move_parent(id) DEFERRABLE INITIALLY DEFERRED);CREATE TRIGGER move_fault AFTER INSERT ON item_slots WHEN NEW.owner_scope='character' AND NEW.owner_id=1 AND NEW.list_type=0 AND NEW.slot_index=3 BEGIN INSERT INTO move_child VALUES(404);END;":"CREATE TRIGGER move_fault BEFORE INSERT ON item_slots WHEN NEW.owner_scope='character' AND NEW.owner_id=1 AND NEW.list_type=0 AND NEW.slot_index=3 BEGIN SELECT RAISE(ABORT,'move second end SQL failure');END;";
         f.Sql(ddl);var error=await Record.ExceptionAsync(()=>MoveWire.Send(f,0,65,0,3,3,sequence:7,trace:t).AsTask());var cause=Assert.IsType<SqliteException>(error);Assert.Equal(19,cause.SqliteErrorCode);Assert.Equal(native?787:1811,cause.SqliteExtendedErrorCode);var a=Assert.Single(t.Attempts);Assert.Equal(native,a.Completed);Assert.Equal(1,a.ForeignKeys);Assert.Equal(DomainTransactionCompletion.ConfirmedRollback,a.Tx.Completion);Assert.Equal(before,await Assets(f));

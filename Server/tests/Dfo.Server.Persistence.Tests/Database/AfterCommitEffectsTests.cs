@@ -14,8 +14,8 @@ public sealed class AfterCommitEffectsTests : IAsyncDisposable
 
     public AfterCommitEffectsTests()
     {
-        database = new SqliteDatabase(path, scope);
-        using var connection = new SqliteConnection(database.ConnectionString);
+        database = TestSqlite.Open(path, scope);
+        using var connection = TestSqlite.External(database.ConnectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "CREATE TABLE after_commit_probe(value INTEGER NOT NULL); INSERT INTO after_commit_probe VALUES(10)";
@@ -109,7 +109,7 @@ public sealed class AfterCommitEffectsTests : IAsyncDisposable
 
     private long SavedValue()
     {
-        using var connection = new SqliteConnection(database.ConnectionString);
+        using var connection = TestSqlite.External(database.ConnectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT value FROM after_commit_probe";
@@ -141,7 +141,7 @@ public sealed class AfterCommitEffectsTests : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
-        foreach (var suffix in new[] { "", "-wal", "-shm" }) File.Delete(path + suffix);
+        foreach (var suffix in new[] { "", "-wal", "-shm" }) TestSqlite.DeleteFile(path + suffix);
         return ValueTask.CompletedTask;
     }
 }

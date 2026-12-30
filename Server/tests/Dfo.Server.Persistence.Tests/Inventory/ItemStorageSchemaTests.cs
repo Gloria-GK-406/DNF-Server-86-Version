@@ -156,15 +156,15 @@ public sealed class ItemStorageSchemaTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-item-schema-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(path, TestRequired.TransactionScope());
-            await using var connection = new SqliteConnection(database.ConnectionString);
+            var database = TestSqlite.Open(path, TestRequired.TransactionScope());
+            await using var connection = TestSqlite.External(database.ConnectionString);
             await connection.OpenAsync();
             await work(connection);
         }
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     }
 }

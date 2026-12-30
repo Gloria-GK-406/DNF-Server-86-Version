@@ -79,6 +79,7 @@ public sealed class SkillGrowthProtocolCommandFlowTests(ITestOutputHelper output
     [Theory] [InlineData(0, false)] [InlineData(0, true)] [InlineData(1, false)] [InlineData(1, true)] [InlineData(2, false)] [InlineData(2, true)]
     public async Task Actual_SQL_action_or_native_commit_failure_restores_assets_and_original_entry_retry(int protocol, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace = new Trace(); using var f = await Create(protocol, trace); var before = Assets(f);
         var mutation = protocol == 0 ? "UPDATE OF level ON character_skills" : "UPDATE OF exp ON characters";
         f.Sql(native

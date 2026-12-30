@@ -28,8 +28,8 @@ public sealed partial class AuctionCustodyAndStoreTests : IDisposable
     {
         Directory.CreateDirectory(directory);
         path = Path.Combine(directory, "auction.db");
-        _ = new SqliteDatabase(path, scope);
-        using var connection = new SqliteConnection($"Data Source={path}");
+        _ = TestSqlite.Open(path, scope);
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -43,7 +43,7 @@ public sealed partial class AuctionCustodyAndStoreTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        Directory.Delete(directory, recursive: true);
+        TestSqlite.DeleteDirectory(directory, recursive: true);
     }
 
     private static ItemSnapshot Sword() => new() { ItemId = 123, LegacyKind = 1, Type = ItemTraits.Equipment, Count = 1,
@@ -52,7 +52,7 @@ public sealed partial class AuctionCustodyAndStoreTests : IDisposable
     private static ItemSnapshot Stones(int count) => new() { ItemId = 3037, LegacyKind = 2, Type = ItemTraitClassification.For(2, 3037),
         Count = count, IsPile = true };
 
-    private SqliteAuctionDomainStore Listings() => new(new SqliteDatabase(path, scope));
+    private SqliteAuctionDomainStore Listings() => new(TestSqlite.Open(path, scope));
 
     private SqliteItemDomainStore Items() => new(path, contentsEvents: TestRequired.NoContentsEvents);
 

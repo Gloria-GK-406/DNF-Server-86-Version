@@ -227,8 +227,8 @@ public sealed class SqliteCharacterCarriedGoldTableTests
     private static (SqliteCharacterCarriedGoldTable Table, string Path) Open()
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-carried-gold-{Guid.NewGuid():N}.db");
-        var database = new SqliteDatabase(path, TestRequired.TransactionScope());
-        using (var connection = new SqliteConnection(database.ConnectionString))
+        var database = TestSqlite.Open(path, TestRequired.TransactionScope());
+        using (var connection = TestSqlite.External(database.ConnectionString))
         {
             connection.Open();
             using var insert = connection.CreateCommand();
@@ -252,7 +252,7 @@ public sealed class SqliteCharacterCarriedGoldTableTests
         SqliteConnection.ClearAllPools();
         try
         {
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
         catch (IOException)
         {

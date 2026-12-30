@@ -149,7 +149,7 @@ public sealed class ClassificationRefusalTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-classify-{Guid.NewGuid():N}.db");
         var scope = TestRequired.TransactionScope();
-        return new TestDatabase(path, scope, new SqliteDatabase(path, scope));
+        return new TestDatabase(path, scope, TestSqlite.Open(path, scope));
     }
 
     private sealed record TestDatabase(
@@ -195,7 +195,7 @@ public sealed class ClassificationRefusalTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(this.Path);
+                TestSqlite.DeleteFile(this.Path);
             }
             catch (IOException)
             {
@@ -207,7 +207,7 @@ public sealed class ClassificationRefusalTests
 
         private SqliteConnection Open()
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = this.Path }.ToString());
             connection.Open();
             return connection;

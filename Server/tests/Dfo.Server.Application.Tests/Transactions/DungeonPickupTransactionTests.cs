@@ -44,7 +44,7 @@ public sealed class DungeonPickupTransactionTests
         try
         {
             var bootstrap = TestRequired.TransactionScope();
-            _ = new SqliteDatabase(path, bootstrap);
+            _ = TestSqlite.Open(path, bootstrap);
             await SeedAsync(path);
 
             var services = new ServiceCollection();
@@ -113,7 +113,7 @@ public sealed class DungeonPickupTransactionTests
 
     private static async Task SeedAsync(string path)
     {
-        await using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+        await using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -129,7 +129,7 @@ public sealed class DungeonPickupTransactionTests
 
     private static async Task<int> TriggerAsync(string path)
     {
-        await using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+        await using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =
@@ -139,7 +139,7 @@ public sealed class DungeonPickupTransactionTests
 
     private static async Task<int> ItemCountAsync(string path)
     {
-        await using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+        await using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =

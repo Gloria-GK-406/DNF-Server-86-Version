@@ -61,11 +61,12 @@ public sealed class OutboxWorkUnitTests : IAsyncDisposable
     [Trait("Category", "Unit")]
     public async Task A_real_commit_failure_discards_its_prepared_frame_and_retry_publishes_once()
     {
+        using var commitMode = TestSqlite.NativeCommit();
         var path = Path.Combine(Path.GetTempPath(), $"dfo-outbox-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(path, scope);
-            await using (var connection = new SqliteConnection(database.ConnectionString))
+            var database = TestSqlite.Open(path, scope);
+            await using (var connection = TestSqlite.External(database.ConnectionString))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -109,7 +110,7 @@ public sealed class OutboxWorkUnitTests : IAsyncDisposable
         {
             using var pool = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             SqliteConnection.ClearPool(pool);
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     }
 

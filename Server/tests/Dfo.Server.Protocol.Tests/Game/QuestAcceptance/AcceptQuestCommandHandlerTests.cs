@@ -297,7 +297,7 @@ public sealed class AcceptQuestCommandHandlerTests
         {
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), $"dfo-questaccept-{Guid.NewGuid():N}.db");
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             var fixture = new Fixture(path, placementIsKnown);
             await using var connection = Open(path);
             await using var character = connection.CreateCommand();
@@ -376,7 +376,7 @@ public sealed class AcceptQuestCommandHandlerTests
 
         public static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             connection.Open();
             return connection;
@@ -387,7 +387,7 @@ public sealed class AcceptQuestCommandHandlerTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(this.Path);
+                TestSqlite.DeleteFile(this.Path);
             }
             catch (IOException)
             {

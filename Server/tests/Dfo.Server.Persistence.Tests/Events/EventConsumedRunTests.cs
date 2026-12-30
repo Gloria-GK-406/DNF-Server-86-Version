@@ -63,7 +63,7 @@ public sealed class EventConsumedRunTests : IDisposable
     public async Task DailyEntryRejectsBothReplaysAndNewRunsOverTheLimitUntilReset()
     {
         var scope = TestRequired.TransactionScope();
-        await using var database = new SqliteDatabase(path, scope);
+        await using var database = TestSqlite.Open(path, scope);
         var entries = new SqliteDailyDungeonEntryLedger(database);
         var day = new DateOnly(2026, 12, 18);
         var run = DungeonRunId.New();
@@ -81,9 +81,9 @@ public sealed class EventConsumedRunTests : IDisposable
 
     public void Dispose()
     {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+        using var connection = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         SqliteConnection.ClearPool(connection);
         foreach (var suffix in new[] { "", "-wal", "-shm" })
-            File.Delete(path + suffix);
+            TestSqlite.DeleteFile(path + suffix);
     }
 }

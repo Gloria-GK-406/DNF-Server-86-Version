@@ -293,7 +293,7 @@ public sealed class DarkKnightComboBookTests
         private Fixture(string path)
         {
             this.Path = path;
-            var database = new SqliteDatabase(path, TestRequired.TransactionScope());
+            var database = TestSqlite.Open(path, TestRequired.TransactionScope());
             this.Transactions = new OneUseCaseAtATime();
             this.Store = new SqliteDarkKnightComboDomainStore(
                 path, new SqliteCharacterComboPageTable(database));
@@ -316,7 +316,7 @@ public sealed class DarkKnightComboBookTests
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), $"dfo-combopages-{Guid.NewGuid():N}.db");
             // The database owns the schema; the store only writes into it.
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             var fixture = new Fixture(path);
             await using var connection = Open(path);
             await using var character = connection.CreateCommand();
@@ -376,7 +376,7 @@ public sealed class DarkKnightComboBookTests
 
         private static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 SqliteTestPools.ConnectionString(path));
             connection.Open();
             return connection;

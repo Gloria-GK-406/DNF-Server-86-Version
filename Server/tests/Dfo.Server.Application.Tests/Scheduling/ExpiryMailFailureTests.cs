@@ -120,7 +120,7 @@ public sealed class ExpiryMailFailureTests
                 { ["Database:Path"] = path, ["Game:DailyResetTime"] = "06:00:00" }).Build();
             var services = new ServiceCollection().AddLogging();
             new InfrastructureModule().ConfigureServices(services, config);
-            new PersistenceModule().ConfigureServices(services, config);
+            TestSqlite.Configure(services, config);
             new ApplicationModule().ConfigureServices(services, config);
             services.AddSessionSafetyStandIns();
             services.AddSingleton(TestRequired.Absent<INotificationBus>());
@@ -202,7 +202,7 @@ public sealed class ExpiryMailFailureTests
 
         private T Command<T>(string sql, Func<SqliteCommand, T> run)
         {
-            using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(path));
+            using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(path));
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;

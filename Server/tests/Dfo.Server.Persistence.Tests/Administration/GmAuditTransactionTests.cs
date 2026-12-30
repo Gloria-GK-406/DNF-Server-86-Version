@@ -19,7 +19,7 @@ public sealed class GmAuditTransactionTests
         {
             var directory = Path.Combine(Path.GetTempPath(), "dfo-gm-audit-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "test.db"); var scope = TestRequired.TransactionScope();
-            var database = new SqliteDatabase(path, scope); IGmAdministrationPersistence persistence = new SqliteGmAdministrationPersistence(database);
+            var database = TestSqlite.Open(path, scope); IGmAdministrationPersistence persistence = new SqliteGmAdministrationPersistence(database);
             await using (var transaction = scope.Begin())
             {
                 await persistence.CreateAdministratorAsync("transaction-test", "safe-fixture-record", GmPermission.QueryPlayers, default);
@@ -29,7 +29,7 @@ public sealed class GmAuditTransactionTests
             Assert.Equal(commit, await persistence.HasAdministratorAsync(default));
             Assert.Equal(commit ? 1 : 0, (await persistence.QueryAuditAsync(1, 20, GmAuditFilter.All, default)).Total);
             using var connection = new SqliteConnection($"Data Source={path}"); SqliteConnection.ClearPool(connection);
-            Directory.Delete(directory, true);
+            TestSqlite.DeleteDirectory(directory, true);
         });
     }
     [Fact]
@@ -39,7 +39,7 @@ public sealed class GmAuditTransactionTests
         {
             var directory = Path.Combine(Path.GetTempPath(), "dfo-gm-audit-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "test.db"); var scope = TestRequired.TransactionScope();
-            var persistence = new SqliteGmAdministrationPersistence(new SqliteDatabase(path, scope)); var at = DateTimeOffset.UtcNow;
+            var persistence = new SqliteGmAdministrationPersistence(TestSqlite.Open(path, scope)); var at = DateTimeOffset.UtcNow;
             await using (var transaction = scope.Begin())
             {
                 var rows = new[] { ("Login", "Succeeded"), ("Login", "Rejected"), ("SendOfficialMail", "RolledBack"), ("SendOfficialMail", "Succeeded"), ("GrantCera", "Unknown") };
@@ -51,7 +51,7 @@ public sealed class GmAuditTransactionTests
             Assert.Equal(2, (await persistence.QueryAuditAsync(1, 20, new("SendOfficialMail"), default)).Total);
             Assert.Equal("op-3", Assert.Single((await persistence.QueryAuditAsync(1, 20, new("SendOfficialMail", "Succeeded"), default)).Items).OperationId);
             Assert.Equal(5, (await persistence.QueryAuditAsync(1, 20, GmAuditFilter.All, default)).Total);
-            using var connection = new SqliteConnection($"Data Source={path}"); SqliteConnection.ClearPool(connection); Directory.Delete(directory, true);
+            using var connection = new SqliteConnection($"Data Source={path}"); SqliteConnection.ClearPool(connection); TestSqlite.DeleteDirectory(directory, true);
         });
     }
     [Fact]
@@ -61,7 +61,7 @@ public sealed class GmAuditTransactionTests
         {
             var directory = Path.Combine(Path.GetTempPath(), "dfo-gm-audit-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "test.db"); var scope = TestRequired.TransactionScope();
-            var persistence = new SqliteGmAdministrationPersistence(new SqliteDatabase(path, scope)); var at = DateTimeOffset.UtcNow;
+            var persistence = new SqliteGmAdministrationPersistence(TestSqlite.Open(path, scope)); var at = DateTimeOffset.UtcNow;
             await using (var transaction = scope.Begin())
             {
                 await persistence.AppendAuditAsync(new("gm-op", at, "GrantCera", 1, "admin", "fixture", "Succeeded", "操作者验证"), default);
@@ -82,17 +82,17 @@ public sealed class GmAuditTransactionTests
             Assert.Empty((await persistence.QueryAuditAsync(1, 20, new(Outcome: "Succeeded", Actor: GmAuditActors.Player), default)).Items);
             Assert.True(new GmAuditFilter(Actor: GmAuditActors.Player).IsValid);
             Assert.False(new GmAuditFilter(Actor: "robot").IsValid);
-            using var connection = new SqliteConnection($"Data Source={path}"); SqliteConnection.ClearPool(connection); Directory.Delete(directory, true);
+            using var connection = new SqliteConnection($"Data Source={path}"); SqliteConnection.ClearPool(connection); TestSqlite.DeleteDirectory(directory, true);
         });
     }
     [Fact]
     public async Task AuditCannotWriteOutsideAnOwnedTransaction()
     {
         var directory = Path.Combine(Path.GetTempPath(), "dfo-gm-audit-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "test.db"); var database = new SqliteDatabase(path, TestRequired.TransactionScope());
+        var path = Path.Combine(directory, "test.db"); var database = TestSqlite.Open(path, TestRequired.TransactionScope());
         var persistence = new SqliteGmAdministrationPersistence(database);
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await persistence.AppendAuditAsync(new("test", DateTimeOffset.UtcNow, "Test", null, null, "fixture", "Succeeded", "隔离事务验证"), default));
         Assert.Equal(0, (await persistence.QueryAuditAsync(1, 20, GmAuditFilter.All, default)).Total);
-        using var connection = new SqliteConnection($"Data Source={path}"); SqliteConnection.ClearPool(connection); Directory.Delete(directory, true);
+        using var connection = new SqliteConnection($"Data Source={path}"); SqliteConnection.ClearPool(connection); TestSqlite.DeleteDirectory(directory, true);
     }
 }

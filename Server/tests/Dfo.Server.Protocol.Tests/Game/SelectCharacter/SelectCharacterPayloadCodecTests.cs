@@ -749,7 +749,7 @@ public sealed class SelectCharacterPayloadCodecTests
         try
         {
             var repository = new CharacterSide(path).EntryState(new GoldLimitRuleService());
-            await using (var connection = new SqliteConnection($"Data Source={path}"))
+            await using (var connection = TestSqlite.External($"Data Source={path}"))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -841,7 +841,7 @@ public sealed class SelectCharacterPayloadCodecTests
         finally
         {
             SqliteConnection.ClearAllPools();
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     }
 

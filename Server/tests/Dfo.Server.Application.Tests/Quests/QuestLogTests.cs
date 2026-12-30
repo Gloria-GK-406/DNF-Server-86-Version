@@ -666,7 +666,7 @@ public sealed class QuestLogTests
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), $"dfo-questlog-{Guid.NewGuid():N}.db");
             // The database owns the schema; the store only writes into it.
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             var fixture = new Fixture(path);
             await using var connection = Open(path);
             await using var character = connection.CreateCommand();
@@ -717,7 +717,7 @@ public sealed class QuestLogTests
 
         private static SqliteConnection Open(string path)
         {
-            var connection = new SqliteConnection(
+            var connection = TestSqlite.External(
                 SqliteTestPools.ConnectionString(path));
             connection.Open();
             return connection;

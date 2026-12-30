@@ -125,7 +125,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
     [Fact]
     public async Task AReadOutsideAnyUseCaseIsAllowed()
     {
-        var database = new SqliteDatabase(this.path, TestRequired.TransactionScope());
+        var database = TestSqlite.Open(this.path, TestRequired.TransactionScope());
 
         var level = await database.ReadAsync(
             async (command, token) =>
@@ -146,7 +146,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
     [Fact]
     public async Task AWriteOutsideAnyUseCaseIsRefused()
     {
-        var database = new SqliteDatabase(this.path, TestRequired.TransactionScope());
+        var database = TestSqlite.Open(this.path, TestRequired.TransactionScope());
 
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await database.WriteAsync(
@@ -172,7 +172,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
         await TestGameplay.RunAsync(async () =>
         {
             var scope = TestRequired.TransactionScope();
-            var database = new SqliteDatabase(this.path, scope);
+            var database = TestSqlite.Open(this.path, scope);
 
             await using (var lease = scope.Begin())
             {
@@ -213,7 +213,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
     /// <summary>Whether some connection still holds a view older than the newest change.</summary>
     private long CheckpointBusy()
     {
-        using var connection = new SqliteConnection(this.connectionString);
+        using var connection = TestSqlite.External(this.connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
@@ -224,7 +224,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
 
     private void Execute(string sql)
     {
-        using var connection = new SqliteConnection(this.connectionString);
+        using var connection = TestSqlite.External(this.connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -233,7 +233,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
 
     private string Text(string sql)
     {
-        using var connection = new SqliteConnection(this.connectionString);
+        using var connection = TestSqlite.External(this.connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -242,7 +242,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
 
     private long Scalar(string sql)
     {
-        using var connection = new SqliteConnection(this.connectionString);
+        using var connection = TestSqlite.External(this.connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -256,7 +256,7 @@ public sealed class UseCaseTransactionCoversReadsTests : IAsyncDisposable
         {
             try
             {
-                File.Delete(this.path + suffix);
+                TestSqlite.DeleteFile(this.path + suffix);
             }
             catch (IOException)
             {

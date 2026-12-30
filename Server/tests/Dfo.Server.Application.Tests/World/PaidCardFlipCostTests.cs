@@ -452,7 +452,7 @@ public sealed class PaidCardFlipCostTests
             int? saoFloor = null)
         {
             this._path = Path.Combine(Path.GetTempPath(), $"dfo-flip-{Guid.NewGuid():N}.db");
-            var database = new SqliteDatabase(this._path, TestRequired.TransactionScope());
+            var database = TestSqlite.Open(this._path, TestRequired.TransactionScope());
             OpenCharacter(database);
             this._carried = new SqliteCharacterCarriedGoldTable(database);
             this._carried.AddAsync(Character, funded, int.MaxValue, CancellationToken.None)
@@ -566,7 +566,7 @@ public sealed class PaidCardFlipCostTests
 
         public async ValueTask<SelectCardResult> Turn(ClearRewardCardKind kind, int index, int standingAt = Level)
         {
-            await using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(this._path));
+            await using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(this._path));
             await connection.OpenAsync();
             await using var update = connection.CreateCommand();
             update.CommandText = "UPDATE characters SET level=@level WHERE character_id=@id";
@@ -600,7 +600,7 @@ public sealed class PaidCardFlipCostTests
         /// </remarks>
         private static void OpenCharacter(SqliteDatabase database)
         {
-            using var connection = new SqliteConnection(database.ConnectionString);
+            using var connection = TestSqlite.External(database.ConnectionString);
             connection.Open();
             using var insert = connection.CreateCommand();
             insert.CommandText =

@@ -65,6 +65,7 @@
     <Compile Include="../Support/PvfAttributes.cs" Link="Support/PvfAttributes.cs" />
     <Compile Include="../Support/TestSessions.cs" Link="Support/TestSessions.cs" />
     <Compile Include="../Support/DomainCommandFixture.cs" Link="Support/DomainCommandFixture.cs" />
+    <Compile Include="../Support/SqliteSessionVerification.cs" Link="Support/SqliteSessionVerification.cs" />
     <Compile Include="../Support/TestGameplay.cs" Link="Support/TestGameplay.cs" />
     <Compile Include="../Support/TestParties.cs" Link="Support/TestParties.cs" />
     <Compile Include="../Support/DungeonRunTestComposition.cs" Link="Support/DungeonRunTestComposition.cs" />

@@ -54,6 +54,7 @@ public sealed class RepairItemProtocolCommandFlowTests(ITestOutputHelper output)
     [Theory] [InlineData(false,false)] [InlineData(false,true)] [InlineData(true,false)] [InlineData(true,true)]
     public async Task Actual_action_SQL_and_native_Commit_restore_gold_durability_and_direct_usage(bool automatic,bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var t=new Trace{Native=native};using var f=Fixture(t);await Seed(f);var before=await Assets(f);
         var uid=f.Scalar("SELECT core_uid FROM item_slots WHERE owner_scope='character' AND owner_id=1 AND list_type=3 AND slot_index=12");Assert.True(uid>0);
         // The trigger is enabled only after seed. Both faults use the actual same SQLite participant.

@@ -93,7 +93,7 @@ public sealed class EntryLoadCharacterizationTests
     /// <summary>One row in every table the load reads that can hold one.</summary>
     private static async Task SeedAsync(string path)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -158,7 +158,7 @@ public sealed class EntryLoadCharacterizationTests
 
     private static async Task ExecuteAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -172,7 +172,7 @@ public sealed class EntryLoadCharacterizationTests
         {
             try
             {
-                File.Delete(path + suffix);
+                TestSqlite.DeleteFile(path + suffix);
             }
             catch (IOException)
             {

@@ -611,7 +611,7 @@ public sealed class GroundPickupTests
             try
             {
                 var scope = new Dfo.Server.Application.Transactions.DomainTransactionScope(logger: Microsoft.Extensions.Logging.Abstractions.NullLogger<Dfo.Server.Application.Transactions.DomainTransaction>.Instance, outboxes: TestRequired.Outboxes());
-                var database = new Dfo.Server.Persistence.Database.SqliteDatabase(path, scope);
+                var database = TestSqlite.Open(path, scope);
                 await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path}"))
                 {
                     await connection.OpenAsync();
@@ -656,7 +656,7 @@ public sealed class GroundPickupTests
                 Assert.Equal(initial + expectedAdded, Assert.Single(await book.GetBalancesAsync(Account, default)).Count);
                 Assert.Empty(bag.Slots);
             }
-            finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(path); }
+            finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
         });
     }
     private sealed class EpicCatalog : IEpicBookDefinitionSource

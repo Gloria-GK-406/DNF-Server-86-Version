@@ -18,7 +18,7 @@ public sealed class SqliteItemMakingProgressStoreTests : IDisposable
     [InlineData(true)]
     public async Task Totals_follow_the_character_and_the_callers_transaction(bool resident)
     {
-        var characters = new CharacterSide(path);
+        var characters = new CharacterSide(path, registerConnections: false);
         var scope = characters.Scope;
         await using (var database = new SqliteDatabase(path, scope, keepConnections: resident))
         {
@@ -72,7 +72,7 @@ public sealed class SqliteItemMakingProgressStoreTests : IDisposable
     public async Task Rejects_invalid_categories_totals_and_writes_outside_a_write_transaction()
     {
         var scope = TestRequired.TransactionScope();
-        using var database = new SqliteDatabase(path, scope);
+        using var database = TestSqlite.Open(path, scope);
         var store = new SqliteItemMakingProgressStore(database);
         await TestGameplay.RunAsync(async () =>
         {
@@ -89,16 +89,16 @@ public sealed class SqliteItemMakingProgressStoreTests : IDisposable
     private void ClearPools()
     {
         var builder = new SqliteConnectionStringBuilder { DataSource = path };
-        using var writer = new SqliteConnection(builder.ToString());
+        using var writer = TestSqlite.External(builder.ToString());
         SqliteConnection.ClearPool(writer);
         builder.Mode = SqliteOpenMode.ReadOnly;
-        using var reader = new SqliteConnection(builder.ToString());
+        using var reader = TestSqlite.External(builder.ToString());
         SqliteConnection.ClearPool(reader);
     }
 
     public void Dispose()
     {
         ClearPools();
-        File.Delete(path);
+        TestSqlite.DeleteFile(path);
     }
 }

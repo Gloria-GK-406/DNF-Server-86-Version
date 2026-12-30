@@ -213,7 +213,7 @@ public sealed class AvatarDetailFollowsTheIdentityTests
     private static async Task InsertAvatarAsync(
         string path, int slot, int itemId, int avatarUid, InventoryAvatarDetailState facts)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -243,7 +243,7 @@ public sealed class AvatarDetailFollowsTheIdentityTests
         try
         {
             var side = new InventorySide(path, new AvatarTemplates());
-            await using (var connection = new SqliteConnection($"Data Source={path}"))
+            await using (var connection = TestSqlite.External($"Data Source={path}"))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -262,7 +262,7 @@ public sealed class AvatarDetailFollowsTheIdentityTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {

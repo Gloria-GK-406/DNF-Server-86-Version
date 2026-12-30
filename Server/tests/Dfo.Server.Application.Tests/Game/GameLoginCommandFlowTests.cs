@@ -161,7 +161,7 @@ public sealed class GameLoginCommandFlowTests
             services.AddSingleton<IServerConfigService>(Configuration);
             new InfrastructureModule().ConfigureServices(services,configuration);
             new ApplicationModule().ConfigureServices(services,configuration);
-            new PersistenceModule().ConfigureServices(services,configuration);
+            TestSqlite.Configure(services,configuration);
             new ProtocolModule().ConfigureServices(services,configuration);
             services.RemoveAll<IAccountEntryStateDomainService>();services.AddSingleton<IAccountEntryStateDomainService>(provider=>new Settings(this,provider,mode switch { "delivery_failed"=>new IOException("one-shot settings fault"),
                 "delivery_cancelled"=>new OperationCanceledException("one-shot settings cancellation"),_=>null }));

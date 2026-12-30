@@ -87,7 +87,7 @@ internal sealed class ProtocolAdmissionCharacterizationServer : IAsyncDisposable
         registration.AddSingleton<IGameServerReadiness, NoListener>();
         new ApplicationModule().ConfigureServices(registration, configuration);
         new InfrastructureModule().ConfigureServices(registration, configuration);
-        new PersistenceModule().ConfigureServices(registration, configuration);
+        TestSqlite.Configure(registration, configuration);
         new NetworkingModule().ConfigureServices(registration, configuration);
         new ProtocolModule().ConfigureServices(registration, configuration);
         registration.AddSingleton<ITownDefinitionSource, RaidTownMap>();
@@ -326,13 +326,13 @@ internal sealed class ProtocolAdmissionCharacterizationServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await services.DisposeAsync();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+        using var connection = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         SqliteConnection.ClearPool(connection);
         // Read-only work units (e.g. trade invitations) use a distinct pool for this same file.
         using var readOnly = new SqliteConnection(new SqliteConnectionStringBuilder
             { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
         SqliteConnection.ClearPool(readOnly);
-        File.Delete(path);
+        TestSqlite.DeleteFile(path);
     }
 
     // ---- content and configuration stand-ins -----------------------------------------------------------------------

@@ -107,7 +107,7 @@ public sealed class CardTimerShutdownTests
         services.AddSingleton(configuration);
         services.AddSingleton<IGameServerReadiness, NoGame>();
         new InfrastructureModule().ConfigureServices(services, configuration);
-        new PersistenceModule().ConfigureServices(services, configuration);
+        TestSqlite.Configure(services, configuration);
         new ApplicationModule().ConfigureServices(services, configuration);
         new Dfo.Server.Networking.NetworkingModule().ConfigureServices(services, configuration);
         new ProtocolModule().ConfigureServices(services, configuration);

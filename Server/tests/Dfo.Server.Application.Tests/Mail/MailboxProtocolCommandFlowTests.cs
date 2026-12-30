@@ -35,6 +35,7 @@ public sealed class MailboxProtocolCommandFlowTests
     [InlineData("nonfallible")]
     public async Task Real_SQL_sources_preserve_all_tables_original_causes_and_precise_completion(string mode)
     {
+        using var commitMode = TestSqlite.NativeCommit(mode == "native");
         var trace = new Task31MailTrace { Mode = mode };
         using var f = Fixture(trace);
         await f.Seed(121, 1000, 20, 3); await f.Seed(9, 3000, 0, 1);

@@ -76,7 +76,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             var other = await repository.LoadCharacterAsync(new(7), new(70), default);
             Assert.Equal(15, Assert.Single(other.CharacterItems).Snapshot.AvatarDetail!.DeleteDate);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Equal(9000, otherAfter.Snapshot.InstanceValue);
             Assert.Equal(15, otherAfter.Snapshot.AvatarDetail!.DeleteDate);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             var after = await side.PerCall.LoadCharacterAsync(new(6), new(60), default);
             Assert.Equal([(70, 100, 9), (71, 300, 3)], after.CharacterItems.Select(item => (item.SlotIndex, item.ItemId, item.Count)));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             var side = new InventorySide(path);
             side.BindMain(70);
@@ -187,7 +187,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Equal(1L, await ScalarAsync(connection,
                 "SELECT value FROM character_daily_counters WHERE character_id=70 AND counter_key='pvf_daily_refill_item_1234'"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>
@@ -209,7 +209,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             await SeedItemAsync(path, characterId: 70, slot: 65, itemId: 1234, count: 3);
             await SeedItemAsync(path, characterId: 70, slot: 66, itemId: 5678, count: 1);
@@ -233,7 +233,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
                 [(65, 5678, 1), (66, 1234, 3)],
                 seen.Select(item => (item.SlotIndex, item.Core.ItemId, item.Core.Value)).ToArray());
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>
@@ -262,7 +262,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             if (seeded > 0)
             {
@@ -293,7 +293,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             // came back is a pile, and a pile is reloaded with no name to carry.
             Assert.Null(item.Identity);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>Refilling updates the count in place while preserving slot, template and backing row.</summary>
@@ -303,7 +303,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             await SeedItemAsync(path, characterId: 70, slot: 65, itemId: 1234, count: 3);
             var side = new InventorySide(path);
@@ -341,7 +341,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
                 after, "SELECT COUNT(*) FROM item_slots WHERE owner_id=70"));
             Assert.Equal(keyBefore, keyAfter);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>
@@ -362,7 +362,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             var side = new InventorySide(path);
             side.BindMain(70);
@@ -395,7 +395,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Equal(2, grant.GrantedCount);
             Assert.Equal(5, grant.CommittedCount);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     private static async Task<string> ScalarStringAsync(SqliteConnection connection, string sql)
@@ -411,7 +411,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, 8, 80);
             await SeedItemAsync(path, 80, 65, 2222, 5);
             var side = new InventorySide(path);
@@ -435,7 +435,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Equal(0L, await ScalarAsync(connection,
                 "SELECT COUNT(*) FROM character_daily_counters WHERE counter_key='pvf_daily_refill_item_3333'"));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>
@@ -454,7 +454,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             var side = new InventorySide(path);
             side.BindMain(70);
@@ -480,7 +480,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Empty(second.Grants);
             Assert.Single(third.Grants);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <remarks>
@@ -493,7 +493,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             var side = new InventorySide(path);
             side.BindMain(70);
@@ -516,7 +516,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Single(first.Grants);
             Assert.Empty(second.Grants);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>
@@ -533,7 +533,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             await SeedItemAsync(path, characterId: 70, slot: 70, itemId: 1234, count: 2);
             var side = new InventorySide(path);
@@ -555,7 +555,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
                 "SELECT COUNT(*) FROM item_slots WHERE owner_id=70"));
             Assert.Equal(5, await ReadItemCountAsync(connection, 70, 1234));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>
@@ -572,7 +572,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             // Slot 3 is free and below the band; 65 and 66 are taken, so 67 is the answer.
             await SeedItemAsync(path, characterId: 70, slot: 65, itemId: 9001, count: 1);
@@ -589,7 +589,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
 
             Assert.Equal(new BusinessSlot(BusinessInventorySpace.Consumable, 2), Assert.Single(result.Grants).Slot);
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     /// <summary>Unavailable space loses that item, while other items and the daily attempt complete.</summary>
@@ -599,7 +599,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-entry-{Guid.NewGuid():N}.db");
         try
         {
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = TestSqlite.Open(path, TestRequired.TransactionScope());
             await SeedCharacterAsync(path, accountId: 7, characterId: 70);
             await SeedItemAsync(path, characterId: 70, slot: 65, itemId: 9001, count: 1);
             await SeedItemAsync(path, characterId: 70, slot: 66, itemId: 9002, count: 1);
@@ -619,7 +619,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Equal(0, await ReadItemCountAsync(connection, 70, 1234));
             Assert.Equal(5, await ReadItemCountAsync(connection, 70, 5678));
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     [Fact]
@@ -649,7 +649,7 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
             Assert.Equal(10L, await ScalarAsync(connection, "SELECT SUM(count) FROM item_slots WHERE owner_scope='character' AND owner_id=70 AND id=1234"));
 
         }
-        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { SqliteConnection.ClearAllPools(); TestSqlite.DeleteFile(path); }
     }
 
     private static readonly DateTimeOffset PreparedAt =
@@ -746,6 +746,6 @@ public sealed class SqliteEntryInventoryMutationRepositoryTests
 
     private static SqliteConnection Open(string path)
     {
-        var connection = new SqliteConnection($"Data Source={path}"); connection.Open(); return connection;
+        var connection = TestSqlite.External($"Data Source={path}"); connection.Open(); return connection;
     }
 }

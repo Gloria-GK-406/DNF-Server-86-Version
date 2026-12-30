@@ -769,7 +769,7 @@ public sealed class CommandRegistrationTests : IDisposable
             .Build();
         new ApplicationModule().ConfigureServices(services, configuration);
         new InfrastructureModule().ConfigureServices(services, configuration);
-        new PersistenceModule().ConfigureServices(services, configuration);
+        TestSqlite.Configure(services, configuration);
         new Dfo.Server.Networking.NetworkingModule().ConfigureServices(services, configuration);
         new ProtocolModule().ConfigureServices(services, configuration);
         return services.BuildServiceProvider();
@@ -777,9 +777,9 @@ public sealed class CommandRegistrationTests : IDisposable
 
     public void Dispose()
     {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString());
+        using var connection = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString());
         SqliteConnection.ClearPool(connection);
-        File.Delete(databasePath);
+        TestSqlite.DeleteFile(databasePath);
     }
 
     private sealed class DisabledGameReadiness : IGameServerReadiness

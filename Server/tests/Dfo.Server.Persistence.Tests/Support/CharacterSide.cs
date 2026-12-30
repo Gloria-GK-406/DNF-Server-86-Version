@@ -32,11 +32,12 @@ internal sealed class CharacterSide
     private readonly SqliteDatabase database;
     private readonly SqliteItemDomainStore itemStore;
 
-    public CharacterSide(string databasePath)
+    public CharacterSide(string databasePath, bool registerConnections = true)
     {
         this.Scope = TestRequired.TransactionScope();
         this.itemStore = new SqliteItemDomainStore(databasePath, TestRequired.NoContentsEvents);
-        this.database = new SqliteDatabase(databasePath, this.Scope);
+        this.database = registerConnections ? TestSqlite.Open(databasePath, this.Scope)
+            : new SqliteDatabase(databasePath, this.Scope, keepConnections: false);
     }
 
     public DomainTransactionScope Scope { get; }

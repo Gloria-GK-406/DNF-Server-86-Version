@@ -67,6 +67,7 @@ public sealed class CouponProtocolCommandFlowTests(ITestOutputHelper output)
     [Theory] [InlineData(0,false)] [InlineData(0,true)] [InlineData(1,false)] [InlineData(1,true)] [InlineData(2,false)] [InlineData(2,true)]
     public async Task Actual_action_and_native_commit_failures_confirm_rollback_and_same_frame_can_retry(int branch, bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         using var f = await Fixture.Create(branch); var before = Assets(f);
         f.Host.Sql(native
             ? "CREATE TABLE coupon_parent(id INTEGER PRIMARY KEY); CREATE TABLE coupon_child(id INTEGER REFERENCES coupon_parent(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER coupon_fault AFTER UPDATE OF count ON item_slots BEGIN INSERT INTO coupon_child VALUES(404); END"

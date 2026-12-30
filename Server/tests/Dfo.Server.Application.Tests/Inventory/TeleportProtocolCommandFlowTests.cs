@@ -81,6 +81,7 @@ public sealed class TeleportProtocolCommandFlowTests(ITestOutputHelper output)
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Real_action_and_deferred_foreign_key_commit_failure_roll_back_all_assets(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var transactions = new SqliteTransactionProbe();
         using var f=TeleportConsumableTests.Fixture(transactions.Configure); await f.Seed(65,2000,2);
         f.Sql(native ? "CREATE TABLE task41_parent(id INTEGER PRIMARY KEY); CREATE TABLE task41_child(id INTEGER REFERENCES task41_parent(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER task41_fail AFTER UPDATE OF town_id ON characters BEGIN INSERT INTO task41_child VALUES(404); END" : "CREATE TRIGGER task41_fail BEFORE UPDATE OF town_id ON characters BEGIN SELECT RAISE(ABORT,'TASK41 action'); END");

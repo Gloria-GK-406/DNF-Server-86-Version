@@ -290,7 +290,7 @@ public sealed class TwoAvatarsDoNotShareOneIdentityTests
 
     private static SqliteConnection Open(string path)
     {
-        var connection = new SqliteConnection(
+        var connection = TestSqlite.External(
             new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         connection.Open();
         return connection;
@@ -321,7 +321,7 @@ public sealed class TwoAvatarsDoNotShareOneIdentityTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {

@@ -154,7 +154,7 @@ public sealed class GameLoginCommandTransactionTests
         new ApplicationModule().ConfigureServices(services, configuration);
         if (includePersistence)
         {
-            new PersistenceModule().ConfigureServices(services, configuration);
+            TestSqlite.Configure(services, configuration);
             new Dfo.Server.Infrastructure.InfrastructureModule().ConfigureServices(services, configuration);
         }
         else

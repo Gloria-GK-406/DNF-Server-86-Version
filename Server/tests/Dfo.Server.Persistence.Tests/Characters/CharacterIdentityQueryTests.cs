@@ -21,8 +21,8 @@ public sealed class CharacterIdentityQueryTests : IDisposable
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "identity.db");
-        repository = new SqliteCharacterIdentityRepository(new SqliteDatabase(path, TestRequired.TransactionScope()));
-        using var connection = new SqliteConnection($"Data Source={path}");
+        repository = new SqliteCharacterIdentityRepository(TestSqlite.Open(path, TestRequired.TransactionScope()));
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         // 72 has only the legacy text name; 73 is deleted and shares its name with live 75.
@@ -77,7 +77,7 @@ public sealed class CharacterIdentityQueryTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, recursive: true); }
+        try { TestSqlite.DeleteDirectory(directory, recursive: true); }
         catch (IOException) { /* A file the runtime still holds is left for the temp directory to reap. */ }
     }
 }

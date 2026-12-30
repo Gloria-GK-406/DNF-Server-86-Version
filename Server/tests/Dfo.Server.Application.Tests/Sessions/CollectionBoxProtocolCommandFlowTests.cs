@@ -88,6 +88,7 @@ public sealed class CollectionBoxProtocolCommandFlowTests(ITestOutputHelper outp
     [InlineData(false)] [InlineData(true)]
     public async Task Actual_decoder_Put_SQL_action_and_native_commit_keep_raw_cause_complete_assets_and_same_entry_retry(bool native)
     {
+        using var commitMode = TestSqlite.NativeCommit(native);
         var trace=new Trace {Native=native,ObserveSql=true}; using var f=Fixture(trace);
         await f.SeedCore(65,StackableItemCore.Create(2,1000,3) with {Durability=17});
         f.Sql("INSERT INTO character_collectbox_state(character_id,selected_box_index) VALUES(1,1)");

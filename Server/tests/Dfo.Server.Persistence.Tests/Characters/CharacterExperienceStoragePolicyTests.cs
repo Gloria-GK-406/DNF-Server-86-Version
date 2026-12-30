@@ -16,8 +16,8 @@ public sealed class CharacterExperienceStoragePolicyTests
         var path = Path.Combine(Path.GetTempPath(), $"dfo-experience-policy-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(path, TestRequired.TransactionScope());
-            using var link = new SqliteConnection(database.ConnectionString);
+            var database = TestSqlite.Open(path, TestRequired.TransactionScope());
+            using var link = TestSqlite.External(database.ConnectionString);
             await link.OpenAsync();
             void Sql(string text)
             {
@@ -59,7 +59,7 @@ public sealed class CharacterExperienceStoragePolicyTests
         finally
         {
             SqliteConnection.ClearPool(new SqliteConnection($"Data Source={path}"));
-            File.Delete(path);
+            TestSqlite.DeleteFile(path);
         }
     }
 }

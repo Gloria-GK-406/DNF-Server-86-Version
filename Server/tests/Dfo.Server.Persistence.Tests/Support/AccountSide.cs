@@ -17,7 +17,7 @@ internal sealed class AccountSide
     public AccountSide(string databasePath)
     {
         this.Scope = TestRequired.TransactionScope();
-        this.database = new SqliteDatabase(databasePath, this.Scope);
+        this.database = TestSqlite.Open(databasePath, this.Scope);
     }
 
     public DomainTransactionScope Scope { get; }

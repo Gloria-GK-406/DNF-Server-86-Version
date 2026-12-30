@@ -98,7 +98,7 @@ public sealed class TimerSourceJobFailureTests
             var builder = Host.CreateApplicationBuilder(["--hostBuilder:reloadConfigOnChange=false"]);
             builder.Configuration.AddConfiguration(configuration);
             new InfrastructureModule().ConfigureServices(builder.Services, configuration);
-            new PersistenceModule().ConfigureServices(builder.Services, configuration);
+            TestSqlite.Configure(builder.Services, configuration);
             new ApplicationModule().ConfigureServices(builder.Services, configuration);
             // Networking disabled: its seams are registered, nothing listens.
             new Dfo.Server.Networking.NetworkingModule().ConfigureServices(builder.Services, configuration);

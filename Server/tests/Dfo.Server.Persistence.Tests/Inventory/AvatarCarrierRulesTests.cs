@@ -199,14 +199,14 @@ public sealed class AvatarCarrierRulesTests
         try
         {
             var scope = TestRequired.TransactionScope();
-            var database = new SqliteDatabase(path, scope);
+            var database = TestSqlite.Open(path, scope);
             await ExecuteAsync(path, $"""
                 INSERT INTO accounts(account_id,m_id) VALUES({Account},'pin');
                 INSERT INTO characters(character_id,account_id,name,job,level)
                 VALUES({Character},{Account},'pin',3,60);
                 """);
 
-            await using (var connection = new SqliteConnection($"Data Source={path}"))
+            await using (var connection = TestSqlite.External($"Data Source={path}"))
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
@@ -240,7 +240,7 @@ public sealed class AvatarCarrierRulesTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {
@@ -284,7 +284,7 @@ public sealed class AvatarCarrierRulesTests
             SqliteConnection.ClearAllPools();
             try
             {
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
             catch (IOException)
             {
@@ -314,7 +314,7 @@ public sealed class AvatarCarrierRulesTests
 
     private static async Task ExecuteAsync(string path, string sql)
     {
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await using var connection = TestSqlite.External($"Data Source={path}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;

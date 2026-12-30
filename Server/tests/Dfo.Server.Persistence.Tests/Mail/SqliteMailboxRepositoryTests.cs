@@ -118,7 +118,7 @@ public sealed class SqliteMailboxRepositoryTests
             path = Path.Combine(directory, "mail.db");
             Scope = TestRequired.TransactionScope();
             Items = new SqliteItemDomainStore(path, TestRequired.NoContentsEvents);
-            Repository = new SqliteMailboxRepository(new SqliteDatabase(path, Scope), Items, Scope);
+            Repository = new SqliteMailboxRepository(TestSqlite.Open(path, Scope), Items, Scope);
         }
 
         public SqliteItemDomainStore Items { get; }
@@ -128,12 +128,12 @@ public sealed class SqliteMailboxRepositoryTests
         public (DomainTransactionScope Scope, SqliteMailboxRepository Repository) Reopen()
         {
             var scope = TestRequired.TransactionScope();
-            return (scope, new SqliteMailboxRepository(new SqliteDatabase(path, scope), new SqliteItemDomainStore(path, TestRequired.NoContentsEvents), scope));
+            return (scope, new SqliteMailboxRepository(TestSqlite.Open(path, scope), new SqliteItemDomainStore(path, TestRequired.NoContentsEvents), scope));
         }
 
         public void Execute(string sql)
         {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+            using var connection = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -142,7 +142,7 @@ public sealed class SqliteMailboxRepositoryTests
 
         public long Scalar(string sql)
         {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+            using var connection = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -152,7 +152,7 @@ public sealed class SqliteMailboxRepositoryTests
         public void Dispose()
         {
             SqliteConnection.ClearAllPools();
-            Directory.Delete(directory, recursive: true);
+            TestSqlite.DeleteDirectory(directory, recursive: true);
         }
     }
 }

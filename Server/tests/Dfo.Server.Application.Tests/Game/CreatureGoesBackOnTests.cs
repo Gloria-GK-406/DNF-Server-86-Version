@@ -196,7 +196,7 @@ public sealed class CreatureGoesBackOnTests
         public Fixture(string databasePath, ServiceProvider content)
         {
             this.path = databasePath;
-            _ = new SqliteDatabase(databasePath, this.scope);
+            _ = TestSqlite.Open(databasePath, this.scope);
 
             var rules = new ItemPlacementRuleService(
                 content.GetRequiredService<IItemPlacementDefinitionSource>(),
@@ -283,7 +283,7 @@ public sealed class CreatureGoesBackOnTests
         /// </remarks>
         public async Task<long?> IdentityAtAsync(byte listType, int slotIndex)
         {
-            await using var connection = new SqliteConnection(SqliteTestPools.ConnectionString(this.path));
+            await using var connection = TestSqlite.External(SqliteTestPools.ConnectionString(this.path));
             await connection.OpenAsync();
 
             await using var slots = connection.CreateCommand();

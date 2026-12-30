@@ -26,6 +26,7 @@ public sealed partial class BossTowerDomainServiceTests
     [InlineData("scope")]
     public async Task Actual_typed_sweep_keeps_later_due_run_after_real_SQL_transaction_or_scope_failure(string mode)
     {
+        using var commitMode = TestSqlite.NativeCommit(mode == "commit");
         var trace = new TowerReturnSourceTrace { FailureMode = mode };
         var log = new RecordingExecutionLogger<BossTowerProjectionDriver>();
         using var fixture = Fixture(configure: services =>
@@ -47,6 +48,7 @@ public sealed partial class IllusionTowerDomainServiceTests
     [InlineData("scope")]
     public async Task Actual_typed_sweep_keeps_later_due_run_after_real_SQL_transaction_or_scope_failure(string mode)
     {
+        using var commitMode = TestSqlite.NativeCommit(mode == "commit");
         var trace = new TowerReturnSourceTrace { FailureMode = mode };
         var log = new RecordingExecutionLogger<IllusionTowerProjectionDriver>();
         using var fixture = Fixture(configure: services =>

@@ -280,7 +280,7 @@ public sealed class SqlitePvpRecordDomainStoreTests
             try
             {
                 var scope = TestRequired.TransactionScope();
-                var store = new SqlitePvpRecordDomainStore(new SqliteDatabase(path, scope));
+                var store = new SqlitePvpRecordDomainStore(TestSqlite.Open(path, scope));
                 Execute(path, """
                     INSERT INTO accounts(account_id,m_id) VALUES(7,'pvp');
                     INSERT INTO characters(character_id,account_id,name) VALUES(71,7,'winner'),(72,7,'loser');
@@ -292,14 +292,14 @@ public sealed class SqlitePvpRecordDomainStoreTests
             finally
             {
                 SqliteConnection.ClearAllPools();
-                File.Delete(path);
+                TestSqlite.DeleteFile(path);
             }
         });
     }
 
     private static void Execute(string path, string sql)
     {
-        using var connection = new SqliteConnection($"Data Source={path}");
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -308,7 +308,7 @@ public sealed class SqlitePvpRecordDomainStoreTests
 
     private static long Scalar(string path, string sql)
     {
-        using var connection = new SqliteConnection($"Data Source={path}");
+        using var connection = TestSqlite.External($"Data Source={path}");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;

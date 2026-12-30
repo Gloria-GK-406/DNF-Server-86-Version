@@ -92,7 +92,7 @@ public sealed class ItemSlotIntegrityTests
     [Fact]
     public async Task Deferred_commit_failure_after_tutorial_potion_move_rolls_back_both_tables()
     {
-        await using var env = await IsolatedEnv.CreateAsync();
+        await using var env = await IsolatedEnv.CreateAsync(registerConnections: false);
         await env.SeedPotionAsync(slot: 65, count: 1);
         await env.ExecuteAsync("""
             CREATE TABLE commit_parent(id INTEGER PRIMARY KEY);
@@ -137,7 +137,7 @@ public sealed class ItemSlotIntegrityTests
             _ = await session.GetAllAsync(Main, default)));
         Assert.Contains("8474", getAllError.Message, StringComparison.Ordinal);
 
-        var db = new SqliteDatabase(env.Path, TestRequired.TransactionScope());
+        var db = TestSqlite.Open(env.Path, TestRequired.TransactionScope());
         var charTable = new SqliteCharacterItemTable(db);
         var charErr = await Assert.ThrowsAsync<InvalidDataException>(() => charTable.ReadByCharacterAsync(new CharacterId(1), default).AsTask());
         Assert.Contains("8474", charErr.Message, StringComparison.Ordinal);
@@ -157,7 +157,7 @@ public sealed class ItemSlotIntegrityTests
     [Fact]
     public async Task Ledger_batch_isolates_foreign_key_violation_to_its_savepoint_and_preserves_batch_health()
     {
-        await using var env = await IsolatedEnv.CreateAsync();
+        await using var env = await IsolatedEnv.CreateAsync(registerConnections: false);
         await env.SeedPotionAsync(slot: 65, count: 5);
         var scope = TestRequired.TransactionScope();
         await using var database = new SqliteDatabase(env.Path, scope, keepConnections: true);
@@ -231,7 +231,7 @@ public sealed class ItemSlotIntegrityTests
     [Fact]
     public async Task Ledger_owner_cache_does_not_cache_tampered_orphan_slot_and_refuses_read()
     {
-        await using var env = await IsolatedEnv.CreateAsync();
+        await using var env = await IsolatedEnv.CreateAsync(registerConnections: false);
         await env.ExecuteWithoutForeignKeysAsync("""
             INSERT INTO item_slots(owner_scope,owner_id,list_type,slot_index,kind,id,core_uid,count)
             VALUES('character',1,0,3,'template',8474,8474,1);
@@ -274,10 +274,11 @@ public sealed class ItemSlotIntegrityTests
             Store = store;
         }
 
-        public static async Task<IsolatedEnv> CreateAsync()
+        public static async Task<IsolatedEnv> CreateAsync(bool registerConnections = true)
         {
             var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"dfo-slot-integrity-{Guid.NewGuid():N}.db");
-            _ = new SqliteDatabase(path, TestRequired.TransactionScope());
+            _ = registerConnections ? TestSqlite.Open(path, TestRequired.TransactionScope())
+                : new SqliteDatabase(path, TestRequired.TransactionScope(), keepConnections: false);
             var env = new IsolatedEnv(path, new SqliteItemDomainStore(path, TestRequired.NoContentsEvents));
             await env.ExecuteAsync("""
                 INSERT INTO accounts(account_id,m_id) VALUES(1,'slot-integrity');
@@ -327,7 +328,7 @@ public sealed class ItemSlotIntegrityTests
 
         public async Task ExecuteWithoutForeignKeysAsync(string sql)
         {
-            await using var conn = new SqliteConnection(
+            await using var conn = TestSqlite.External(
                 new SqliteConnectionStringBuilder { DataSource = Path, ForeignKeys = false }.ToString());
             await conn.OpenAsync();
             await using var cmd = conn.CreateCommand();
@@ -366,7 +367,7 @@ public sealed class ItemSlotIntegrityTests
 
         private SqliteConnection Open()
         {
-            var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path }.ToString());
+            var conn = TestSqlite.External(new SqliteConnectionStringBuilder { DataSource = Path }.ToString());
             conn.Open();
             return conn;
         }
@@ -374,7 +375,7 @@ public sealed class ItemSlotIntegrityTests
         public ValueTask DisposeAsync()
         {
             SqliteConnection.ClearAllPools();
-            try { File.Delete(Path); } catch (IOException) { }
+            try { TestSqlite.DeleteFile(Path); } catch (IOException) { }
             return ValueTask.CompletedTask;
         }
     }

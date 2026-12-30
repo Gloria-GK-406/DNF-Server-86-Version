@@ -214,7 +214,7 @@ public sealed class SqlitePlayerPortalPersistenceTests
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "test.db");
             var scope = TestRequired.TransactionScope();
-            var database = new SqliteDatabase(path, scope);
+            var database = TestSqlite.Open(path, scope);
             try
             {
                 await body(new SqlitePlayerPortalPersistence(database), scope, database);
@@ -222,7 +222,7 @@ public sealed class SqlitePlayerPortalPersistenceTests
             finally
             {
                 SqliteConnection.ClearAllPools();
-                Directory.Delete(directory, true);
+                TestSqlite.DeleteDirectory(directory, true);
             }
         });
     }
