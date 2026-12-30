@@ -184,6 +184,33 @@ public sealed class WorldContentArchiveTests
             veteran.AvailableQuests.Quests.Count);
     }
 
+    [SkippableTheory]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task Tana_offers_follow_the_character_job_before_and_after_13099(byte job)
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var scope = ContentArchive.CreateContentProvider();
+        var service = CreateService(scope);
+
+        foreach (var completed in new[] { false, true })
+        {
+            int[] cleared = completed ? [1784, 4475, 13099] : [1784, 4475];
+            var result = await service.LoadAsync(Subject(level: 15, job: job, clearedQuestIds: cleared), default);
+            var offers = result.AvailableQuests.Quests.Select(q => q.QuestId).ToHashSet();
+
+            Assert.Contains(1785, offers);
+            Assert.Equal(job is 9 or 10, offers.Contains(4477));
+            Assert.Equal(!completed && (job is 8 or 11), offers.Contains(13099));
+            foreach (var id in new[] { 4621, 4622, 13101, 13102 })
+                Assert.Equal(completed && job == 11, offers.Contains(id));
+            foreach (var id in new[] { 4065, 4068 })
+                Assert.Equal(completed && job == 8, offers.Contains(id));
+        }
+    }
+
     [SkippableFact]
     public async Task Clearing_a_quest_removes_it_from_the_offered_set()
     {
