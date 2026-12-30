@@ -1,3 +1,6 @@
+using Dfo.Server.Abstractions.Banners;
+using Dfo.Server.Abstractions.DomainEvents;
+using Dfo.Server.Application.DomainEvents;
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.World;
@@ -26,6 +29,10 @@ internal static class AdministrationRegistration
         services.TryAddSingleton<Dfo.Server.Application.Administration.OfficialMailDelivery>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Administration.IGmOfficialMailDomainService, Dfo.Server.Application.Administration.GmOfficialMailDomainService>();
         services.AddInternalCommandHandler<Dfo.Server.Application.Administration.BootstrapGmAdministratorCommand, bool, Dfo.Server.Application.Administration.BootstrapGmAdministratorCommandHandler>();
+        services.AddDomainEvent<BannerSettingsSaved>("banner.settings-saved", 1);
+        services.AddDomainSubscriber<BannerSettingsSaved, BannerSettingsSubscriber>(
+            "banner.refresh", DomainEventDeliveryPolicy.LiveOnly, _ => "global");
+        services.TryAddSingleton<Dfo.Server.Abstractions.Banners.IBannerSettingsDomainService, BannerSettingsDomainService>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Administration.IGmDailyRefillDomainService, Dfo.Server.Application.Administration.GmDailyRefillDomainService>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Administration.IGmInitializationDomainService, Dfo.Server.Application.Administration.GmInitializationDomainService>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Administration.IGmCredentialReader, Dfo.Server.Application.Administration.GmCredentialReader>();

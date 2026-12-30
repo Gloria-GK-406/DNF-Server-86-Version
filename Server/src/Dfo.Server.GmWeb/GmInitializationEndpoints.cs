@@ -44,7 +44,7 @@ internal static class GmInitializationEndpoints
         {
             var status = e switch
             {
-                InitializationConflictException => 409,
+                InitializationConflictException or Dfo.Server.Data.Banners.BannerConflictException => 409,
                 GmMailException m => m.Reason switch
                 {
                     GmMailRefusal.Unauthorized => 401,

@@ -12,6 +12,7 @@ public enum HttpRouteOperation
     MailDraft, MailTemplates, MailRecipients, MailOperations, MailOperation, MailPreview,
     MailSaveDraft, MailCreateTemplate, MailUpdateTemplate, MailDeleteTemplate, MailSend,
     Initialization, InitializationAccount, InitializationCharacter, InitializationItems, InitializationItem,
+    Banners, BannersChange,
     DailyRefill, DailyRefillChange, DailyRefillItems, DailyRefillItem,
     Events, WeeklyAttendance, JoustSettings, JoustRound, JoustChampion, JoustChange, EventsChange,
     PlayerPortalSettings, PlayerPortalSettingsChange, PlayerPortalSessions, PlayerPortalKick, PlayerPortalKickAll,

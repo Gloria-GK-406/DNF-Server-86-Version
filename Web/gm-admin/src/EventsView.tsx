@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Table, Typography } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
@@ -77,6 +78,7 @@ export function EventsView(access: Access) {
   const entries = current.data?.entries ?? [];
   return <div className="page">
     <PageHead title="活动管理" info="时间均为北京时间（UTC+8）。活动的启用确认会说明是否开始新期次。各活动的玩法规则在“设置”里查看。">
+      <Link to="/banner-settings">横幅设置</Link>
       <Button size="small" icon={<ReloadOutlined />} loading={current.busy} disabled={busy} onClick={reload}>{uncertain ? '重新读取生效活动' : '刷新活动'}</Button>
     </PageHead>
     {uncertain && <LockBanner onReload={reload} busy={current.busy} what="活动" label="重新读取生效活动" />}

@@ -138,6 +138,7 @@ public sealed class PersistenceModule : IServerModule
             provider => new SqliteAccountTable(provider.GetRequiredService<SqliteDatabase>()));
         services.TryAddSingleton<ICharacterPurchaseRestrictionTable, SqliteCharacterPurchaseRestrictionTable>();
         services.TryAddSingleton<IAccountCeraPurchaseGroupTable, SqliteAccountCeraPurchaseGroupTable>();
+        services.TryAddSingleton<Dfo.Server.Abstractions.Banners.IBannerSettingsPersistence, Dfo.Server.Persistence.Banners.SqliteBannerSettingsPersistence>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Inventory.IDailyRefillSettingsPersistence, Dfo.Server.Persistence.Inventory.SqliteDailyRefillSettingsPersistence>();
         services.TryAddSingleton<IAuthenticationPersistence, SqliteAuthenticationPersistence>();
         services.TryAddSingleton<Dfo.Server.Abstractions.Administration.IGmAdministrationPersistence, Dfo.Server.Persistence.Administration.SqliteGmAdministrationPersistence>();

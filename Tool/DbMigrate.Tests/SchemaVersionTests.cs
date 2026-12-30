@@ -1745,6 +1745,22 @@ public sealed class SchemaVersionTests
     }
 
     [Fact]
+    public void Version_115_adds_empty_banner_settings()
+    {
+        var path = Unversioned.NewPath("banners-v115");
+        try
+        {
+            using var fresh = Unversioned.Open(path);
+            var shape = ShapeOf(path);
+            Execute(path, "DROP TABLE banner_settings; PRAGMA user_version=115;");
+            Migrator.Migrate(path, backup: false);
+            Assert.Equal(shape, ShapeOf(path));
+            Assert.Equal(0L, Scalar(path, "SELECT count(*) FROM banner_settings"));
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+
+    [Fact]
     public void Crafting_candidate_114_preserves_progress_and_adds_player_drop_custody()
     {
         var path = Unversioned.NewPath("item-making-candidate-114");

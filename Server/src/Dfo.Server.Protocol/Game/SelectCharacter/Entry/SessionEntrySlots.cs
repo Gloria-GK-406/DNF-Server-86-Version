@@ -176,6 +176,7 @@ internal static class SessionEntrySlots
     public static SessionEntrySlot SpawnPlacement { get; } = new(nameof(SpawnPlacement), SessionEntryStage.AfterSnapshot);
     public static SessionEntrySlot ContainerLease { get; } = new(nameof(ContainerLease), SessionEntryStage.AfterSnapshot);
     public static SessionEntrySlot BatchOpening { get; } = Body(nameof(BatchOpening), SessionEntryStage.AfterSnapshot);
+    public static SessionEntrySlot BannerSettings { get; } = new(nameof(BannerSettings), SessionEntryStage.AfterSnapshot);
     public static SessionEntrySlot BatchAfterUserState { get; } = new(nameof(BatchAfterUserState), SessionEntryStage.AfterSnapshot);
 
     /// <summary>Job management information, right behind the guild rank the slot before it hands over.</summary>
@@ -268,6 +269,7 @@ internal static class SessionEntrySlots
         SpawnPlacement,
         ContainerLease,
         BatchOpening,
+        BannerSettings,
         BatchAfterUserState,
         BatchAfterGuildMember,
         BatchBody,

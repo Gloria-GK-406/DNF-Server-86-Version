@@ -8,6 +8,14 @@
 
 [宾果开箱](game/client-to-server/0x034F.md)、[魔豆藤培养](game/client-to-server/0x04C5.md)与[背包动作](game/client-to-server/0x0204.md)分别核对菜单与物品的条件。[宝石争夺战入场](game/client-to-server/0x04F2.md)按配置数量跨堆扣票并同步所有变更槽。[不死鸟兑换](game/client-to-server/0x0425.md)和[浮潜奖励](game/client-to-server/0x04DF.md)在开放前分别检查永久武器和当期奖励。以上为 **CurrentImplementation**，未新增实机结论。
 
+## 契约与活动的进城横幅（#42）
+
+**CurrentImplementation**。GM 游戏配置提供独立的[横幅设置](../Document/tasks/banner-settings/README.md)，通过 [033F 私有展示策略](game/server-to-client/NOTI-0x033F.md#横幅展示策略扩展42) 同步给配套客户端。真实活动状态、特卖商品和契约权益继续按原规则下发。
+
+**ClientStatic / High。** [选角契约列表](game/client-to-server/0x0004.md#选角时的契约横幅)和[在线授予](game/server-to-client/NOTI-0x0042.md#契约横幅的在线触发)可启动同一套契约展示。调度横幅等契约空闲才开始。[限时特卖](game/server-to-client/NOTI-0x0474.md#城镇标题与商品更新)和哥特萝莉派对另有城镇标题动画。未验证多种横幅同屏时的实机表现。
+
+**ClientStatic / High，ContentStatic / Confirmed。** [NOTI 0x033F](game/server-to-client/NOTI-0x033F.md#调度横幅与入口状态) 同步入口时也会重置待播状态。A21 根据调度表选图，状态 2 仍有横幅。选角和在线刷新均会发全组，可能导致进城连播或重复播放。客户端画面与收包时序待实机对齐。
+
 ## 角色关系与邀请（#69，2026-12-27）
 
 [普通组队、交易、决斗邀请](game/client-to-server/0x000A.md)与[接受](game/client-to-server/0x000B.md)按双方黑名单检查。[玩家发信](game/client-to-server/0x005E.md)和[多附件发信](game/client-to-server/0x013B.md)按收件人单向检查。普通组队和面交被拉黑时回失败并发[系统聊天行](game/server-to-client/NOTI-0x01F7.md)，发信被拦截时回失败并弹窗。三项提示均经 A21 实机确认。[删角](game/client-to-server/0x0006.md)后在线拉黑方也刷新[黑名单](game/client-to-server/0x0078.md)，[最近伙伴](game/client-to-server/0x02A3.md)下次查询重建。[原有实测与本轮验收](../Document/tasks/issue-69/user-test.md)。

@@ -1,3 +1,5 @@
+using Dfo.Server.Abstractions.Banners;
+using Dfo.Server.Data.Banners;
 using Dfo.Server.Abstractions.Administration;
 using Dfo.Server.Abstractions.Execution;
 using Dfo.Server.Application.Commands;
@@ -63,4 +65,17 @@ internal static class GmSettingsWork
         HttpOperationWork.DemandOrigin(context, GameplayCallSource.Gm);
         return HttpOperationWork.ReplyAsync(context, async () => await HttpOperationWork.ReadAsync(units, context, name, action, token).ConfigureAwait(false));
     }
+}
+
+public sealed record QueryGmBannersCommand(string Secret) : HttpOperationCommand;
+public sealed record ChangeGmBannersCommand(string Secret, BannerChange Change) : HttpOperationCommand;
+
+internal sealed class GmBannersCommandHandler(IBannerSettingsDomainService banners, ICommandWorkUnits units)
+    : ICommandHandler<QueryGmBannersCommand, HttpRouteReply>, ICommandHandler<ChangeGmBannersCommand, HttpRouteReply>
+{
+    public ValueTask<HttpRouteReply> HandleAsync(CommandExecutionContext context, QueryGmBannersCommand command, CancellationToken token) =>
+        GmSettingsWork.Read(units, context, "query-gm-banners", t => banners.ReadAsync(command.Secret, t), token);
+
+    public ValueTask<HttpRouteReply> HandleAsync(CommandExecutionContext context, ChangeGmBannersCommand command, CancellationToken token) =>
+        GmSettingsWork.Write(units, context, "change-gm-banners", t => banners.ChangeAsync(command.Secret, command.Change, t), token);
 }

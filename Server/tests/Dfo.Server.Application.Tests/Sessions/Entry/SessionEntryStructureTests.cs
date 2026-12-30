@@ -67,6 +67,7 @@ public sealed class SessionEntryStructureTests
             ["Dfo.Server.Protocol.Game.LearnSkill.SkillGroupEntryParticipant"] = SessionEntrySlots.SkillGroupInitialization,
             ["Dfo.Server.Protocol.Game.TownProjection.SpawnPlacementEntryParticipant"] = SessionEntrySlots.SpawnPlacement,
             ["Dfo.Server.Protocol.Game.EntryInventory.ContainerLeaseEntryParticipant"] = SessionEntrySlots.ContainerLease,
+            ["Dfo.Server.Protocol.Game.Banners.BannerEntryParticipant"] = SessionEntrySlots.BannerSettings,
             ["Dfo.Server.Protocol.Game.GuildMemberInfo.GuildMemberInfoEntryParticipant"] = SessionEntrySlots.BatchAfterUserState,
             ["Dfo.Server.Protocol.Game.CareerChange.CareerChangeEntryParticipant"] = SessionEntrySlots.BatchAfterGuildMember,
             ["Dfo.Server.Protocol.Game.PvpBattle.PvpRecordEntryParticipant"] = SessionEntrySlots.BatchAfterHotkeys,
