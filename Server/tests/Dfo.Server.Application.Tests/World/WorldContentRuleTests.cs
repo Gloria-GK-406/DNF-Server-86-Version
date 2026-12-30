@@ -339,7 +339,7 @@ public sealed class WorldContentRuleTests
     }
 
     /// <remarks>
-    /// The job numbering is not a straight index: two pairs collapse onto one family each.
+    /// Quest targets distinguish independent jobs from the corresponding weapon families.
     /// A regression here would silently offer the wrong quest list, so the whole mapping is
     /// pinned rather than sampled.
     /// </remarks>
@@ -353,11 +353,11 @@ public sealed class WorldContentRuleTests
     [InlineData(6, QuestJobRequirement.Thief)]
     [InlineData(7, QuestJobRequirement.AwakenedFighter)]
     [InlineData(8, QuestJobRequirement.AwakenedMage)]
-    [InlineData(9, QuestJobRequirement.AwakenedSwordman)]
-    [InlineData(10, QuestJobRequirement.AwakenedMage)]
+    [InlineData(9, QuestJobRequirement.DemonicSwordman)]
+    [InlineData(10, QuestJobRequirement.CreatorMage)]
     [InlineData(11, QuestJobRequirement.AwakenedSwordman)]
     [InlineData(12, QuestJobRequirement.Knight)]
-    public async Task A_job_number_selects_the_job_family_the_legacy_index_assigns_it(
+    public async Task A_job_number_selects_its_quest_family(
         byte job,
         QuestJobRequirement expected)
     {

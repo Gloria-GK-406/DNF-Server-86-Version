@@ -30,7 +30,13 @@ internal sealed class QuestAvailabilityRuleService(IQuestContentRuleService ques
                 subject.EquippedCreatureItemId,
                 cancellationToken).ConfigureAwait(false)
             : null;
-        var requirement = CharacterJobFamilies.Resolve(subject.Job);
+        // A21 quest offers distinguish Dark Knight and Creator from the shared equipment families.
+        var requirement = subject.Job switch
+        {
+            9 => QuestJobRequirement.DemonicSwordman,
+            10 => QuestJobRequirement.CreatorMage,
+            _ => CharacterJobFamilies.Resolve(subject.Job),
+        };
         var offerable = new List<OfferableQuestState>();
         var eligibleDailies = new List<QuestDefinition>();
         var carriedDailies = new List<QuestDefinition>();
