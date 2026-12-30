@@ -739,7 +739,7 @@ public sealed class PartySelectDungeonHandlerTests
                 frame => Assert.IsType<EnterSelectDungeonAcknowledgement>(frame),
                 frame => Assert.IsType<UserStateNotification>(frame),
                 frame => Assert.IsType<UdpHostNotification>(frame),
-                frame => Assert.IsType<EnterSelectDungeonNotification>(frame),
+                frame => Assert.Empty(Assert.IsType<EnterSelectDungeonNotification>(frame).BlockedHellSlots),
                 frame => Assert.IsType<SupportTagNotification>(frame),
                 frame => Assert.IsType<DungeonInfoNotification>(frame),
                 frame => Assert.IsType<StartMapNotification>(frame),

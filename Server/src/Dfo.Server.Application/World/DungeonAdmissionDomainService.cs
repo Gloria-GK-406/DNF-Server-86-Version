@@ -9,6 +9,8 @@ using Dfo.Server.Abstractions.Sessions;
 using Dfo.Server.Abstractions.Transactions;
 using Dfo.Server.Abstractions.UsageQuotas;
 using Dfo.Server.Abstractions.World;
+using Dfo.Server.Data.Accounts;
+using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.World;
 using Dfo.Server.Application.Activities;
 
@@ -23,6 +25,15 @@ internal sealed class DungeonAdmissionDomainService(ICharacterDungeonDifficultyD
     IDungeonRunQueryDomainService runs, CoupleDungeonRule couples, IDungeonAdmissionRuleService admissionRules,
     CharacterActivityReading activityReading) : IDungeonAdmissionDomainService
 {
+    public async ValueTask<bool> HasRequiredQuestsAsync(AccountId accountId, CharacterId characterId,
+        IReadOnlyList<int> required, CancellationToken ct, bool requireNonzeroMark = false)
+    {
+        if (required.Count == 0) return true;
+        // Completion records remain authoritative even if a quest is no longer offered.
+        var cleared = await quests.LogOf(accountId, characterId).ClearedAsync(ct).ConfigureAwait(false);
+        return required.All(id => cleared.Any(x => x.QuestId == id && (!requireNonzeroMark || x.Mark != 0)));
+    }
+
     public async ValueTask<DungeonAdmissionDecision> PrepareAsync(DungeonEntryContext context, DungeonAdmissionOptions options, CancellationToken ct)
     {
         if (context.Participants.Count == 0 || context.Participants.Select(x => x.CharacterId).Distinct().Count() != context.Participants.Count
@@ -90,13 +101,9 @@ internal sealed class DungeonAdmissionDomainService(ICharacterDungeonDifficultyD
             }
             if (openingQuests is { Count: > 0 } && !await HasOpeningQuestAsync(member, openingQuests, ct).ConfigureAwait(false))
                 return Refuse(DungeonEntryFailure.MissingOrdinaryMapOpening, member.Slot);
-            if (options.RequiredQuestIds.Count > 0)
-            {
-                var cleared = await quests
-                    .LogOf(member.AccountId, member.CharacterId).ClearedAsync(ct).ConfigureAwait(false);
-                if (options.RequiredQuestIds.Any(id => !cleared.Any(x => x.QuestId == id && (options.MirrorCatalog is null || x.Mark != 0))))
-                    return Refuse(options.HellTickets is null ? DungeonEntryFailure.MissingPrerequisite : DungeonEntryFailure.HellQuestNotCleared, member.Slot);
-            }
+            if (!await HasRequiredQuestsAsync(member.AccountId, member.CharacterId, options.RequiredQuestIds, ct,
+                    requireNonzeroMark: options.MirrorCatalog is not null).ConfigureAwait(false))
+                return Refuse(options.HellTickets is null ? DungeonEntryFailure.MissingPrerequisite : DungeonEntryFailure.HellQuestNotCleared, member.Slot);
             if (!options.Mirror && options.EnforceOrdinaryDifficulty && (!options.EnforceOrdinaryOpening || member.IsLeader))
             {
                 if (context.Facts.Intent.MatchesLinkedContinuation(context.DungeonId))

@@ -8,9 +8,18 @@ using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Application.World;
 
-internal sealed class HellDungeonEntryRuleService(IHellDungeonDefinitionSource source, IDungeonRoomActorSource roomActors)
+internal sealed class HellDungeonEntryRuleService(IHellDungeonDefinitionSource source, IDungeonRoomActorSource roomActors,
+    ITownDefinitionSource towns)
     : IHellDungeonEntryRuleService
 {
+    public async ValueTask<IReadOnlyList<int>> GateAccessQuestsAsync(byte townId, byte areaId, CancellationToken ct)
+    {
+        var town = await towns.GetAsync(townId, ct).ConfigureAwait(false);
+        return town?.AreaAt(areaId) is { Kind: TownAreaKind.DungeonGate, Operand1: > 0 and var worldMapId }
+            ? await source.AccessQuestsAsync(worldMapId, ct).ConfigureAwait(false)
+            : [];
+    }
+
     public ValueTask<HellDungeonDefinition?> GetRulesAsync(int dungeonId, CancellationToken token) =>
         source.GetAsync(dungeonId, token);
 

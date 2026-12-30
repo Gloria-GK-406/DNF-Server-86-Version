@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.UsageQuotas;
+using Dfo.Server.Data.Accounts;
 using Dfo.Server.Data.Characters;
 
 namespace Dfo.Server.Abstractions.World;
@@ -101,6 +102,8 @@ public sealed record DungeonAdmissionConsumption(IDungeonAdmissionReceipt? Recei
 
 public interface IDungeonAdmissionDomainService
 {
+    ValueTask<bool> HasRequiredQuestsAsync(AccountId accountId, CharacterId characterId,
+        IReadOnlyList<int> required, CancellationToken ct, bool requireNonzeroMark = false);
     ValueTask<DungeonAdmissionDecision> PrepareAsync(DungeonEntryContext context, DungeonAdmissionOptions options, CancellationToken ct);
     ValueTask<DungeonAdmissionConsumption> ConsumeAsync(IDungeonAdmissionBatch batch, CancellationToken ct);
     DungeonEntryAttempt? BeginEntry(IDungeonAdmissionReceipt receipt, IReadOnlyList<DungeonRunParticipant> participants, int dungeonId);

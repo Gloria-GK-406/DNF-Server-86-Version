@@ -432,7 +432,7 @@ public sealed class HellDungeonEntryTests
         var structures = new DungeonStructureRuleService(content.GetRequiredService<IDungeonDefinitionSource>(),
             content.GetRequiredService<IDungeonMapDefinitionSource>(), TestRequired.NoQuests);
         var rules = new HellDungeonEntryRuleService(content.GetRequiredService<IHellDungeonDefinitionSource>(),
-            content.GetRequiredService<IDungeonRoomActorSource>());
+            content.GetRequiredService<IDungeonRoomActorSource>(), content.GetRequiredService<ITownDefinitionSource>());
         var declarations = (await rules.GetRulesAsync(dungeonId, default))!;
         for (var seed = 0; seed < 20; seed++)
         {
@@ -738,7 +738,7 @@ public sealed class HellDungeonEntryTests
         new FriendshipHellRuleService(TestRequired.Absent<IItemPlacementRuleService>()).Offer(hasMultipleAccounts ? Party : [Party[0]]);
 
     private static HellDungeonEntryRuleService RuleService(Content content) =>
-        new(content, new RoomActors());
+        new(content, new RoomActors(), TestRequired.Absent<ITownDefinitionSource>());
 
     private static (IHellDungeonEntryDomainService, IDungeonRunDomainService) Service(LearningFixture f, HellDungeonDefinition? rules = null, IReadOnlyList<DungeonRequiredItem>? required = null, string? failureBoundary = null)
     {
@@ -791,6 +791,7 @@ public sealed class HellDungeonEntryTests
     }
     private sealed class Content : IHellDungeonDefinitionSource
     {
+        public ValueTask<IReadOnlyList<int>> AccessQuestsAsync(int worldMapId, CancellationToken ct) => ValueTask.FromResult(Rules.RequiredQuestIds);
         public HellDungeonDefinition Rules { get; init; } = HellDungeonEntryTests.Rules;
         public IReadOnlyList<DungeonRoomActor> Actors { get; set; } = [new(1000, 0, 0)];
         public ValueTask<HellDungeonDefinition?> GetAsync(int id, CancellationToken token) => ValueTask.FromResult<HellDungeonDefinition?>(Rules);
@@ -802,6 +803,8 @@ public sealed class HellDungeonEntryTests
     }
     private sealed class FaultingHellRules(IHellDungeonEntryRuleService inner, string? boundary) : IHellDungeonEntryRuleService
     {
+        public ValueTask<IReadOnlyList<int>> GateAccessQuestsAsync(byte townId, byte areaId, CancellationToken ct) =>
+            inner.GateAccessQuestsAsync(townId, areaId, ct);
         public bool CanConsiderRandomEntry(int dungeonId, byte requestMode, byte practiceMode, int participantCount) =>
             inner.CanConsiderRandomEntry(dungeonId, requestMode, practiceMode, participantCount);
         public int RandomEntryChance(decimal interest) => inner.RandomEntryChance(interest);
