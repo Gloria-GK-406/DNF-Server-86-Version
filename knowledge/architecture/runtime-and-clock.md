@@ -190,7 +190,7 @@ Dfo.Server.Host（Content Root = 可执行程序目录，与 shell 工作目录�
 - **等待唤醒或到点**：订阅组与定时任务服务（`ScheduledTaskHostedService`）等“唤醒或到点”时只取消定时器；被定时器抢先的通道等待留给下一轮复用，只有停机才取消它。取消挂起的通道操作会在运行时内部抛一次异常，调用方用 `SuppressThrowing` 也拦不住；每组每个扫描间隔都付一次，就成了持续的异常噪声。
 - **受众以角色表达**：`NotificationAudience` 隔离领域与连接，领域服务不得为扇出通知去查目标角色的 `ConnectionId`（操作主体自身离开通知除外）。通知处理器只读，仅允许注入 `*DomainService`（由 `NotificationHandlerArchitectureTests` 守护），且必须在 `ProtocolModule` 注册并加入 `AddNotificationCatalog`。
 - **唯一通关领域事件**：`DungeonClearSettled`（`dungeon.clear-settled`）在通关发放事务内记录，每日挑战与各托管活动通过 `ManagedEventClearProgressSubscriber<TEvent>` 独立事务幂等消费。
-- **离开通知段序**：`SessionDepartureNoticeSegments.Ordered` 依次为 属主必达段 → 专家商店访客 → 城镇同区 → 队伍 → 攻坚 → 对话 → 好友 → 最近队友 → 公会 → 通用段（仅属主段 `Required`，其余 `BestEffort`）。
+- **离开通知段序**：`SessionDepartureNoticeSegments.Ordered` 依次为 属主必达段 → 专家商店访客 → 公开强化 → 队伍 → 城镇同区 → 攻坚 → 对话 → 好友 → 最近队友 → 公会 → 通用段（仅属主段 `Required`，其余 `BestEffort`）。会话离场时队伍名册先于同区角色移除，队伍通知发送失败不得跳过其他连接的离场通知。普通组队命令仍按必达顺序发送。
 
 ## 四、统一时间、每日重置与调度原则
 

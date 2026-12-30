@@ -41,7 +41,7 @@ public sealed class PartyClientProjectionServiceTests
     }
 
     [Fact]
-    public void Leader_departure_rekeys_only_the_client_view_while_the_party_key_stays_stable()
+    public void Leader_departure_preserves_the_wire_number_and_clears_only_the_leaver()
     {
         TestGameplay.Run(() =>
         {
@@ -62,10 +62,11 @@ public sealed class PartyClientProjectionServiceTests
             Assert.True(left.Succeeded);
             var after = service.FindParty(member);
             Assert.Equal(before.Key, after.Key);
-            Assert.NotEqual(before.PartyId, after.PartyId);
+            Assert.Equal(before.PartyId, after.PartyId);
+            Assert.Equal((byte)1, after.LeaderMember.Slot);
             Assert.Equal(before.PartyId, left.Notifications.ClearPartyId);
             Assert.Equal(after.PartyId, left.Notifications.Snapshot!.PartyId);
-            Assert.Equal([leader.CharacterId, member.CharacterId],
+            Assert.Equal([leader.CharacterId],
                 left.Notifications.ClearAudience.ToArray());
             Assert.Equal((ushort)0, inner.FindParty(member).PartyId);
             Assert.Equal(member.CharacterId,
@@ -74,7 +75,7 @@ public sealed class PartyClientProjectionServiceTests
     }
 
     [Fact]
-    public void Disbanded_and_rekeyed_parties_give_their_wire_numbers_back()
+    public void Disbanded_parties_give_their_wire_numbers_back_even_after_succession()
     {
         TestGameplay.Run(() =>
         {
@@ -87,7 +88,7 @@ public sealed class PartyClientProjectionServiceTests
             var member = new PartyCharacterSnapshot(new AccountId(2), new CharacterId(2), 2, scope);
             var settings = new PartyModeRuleService().DefaultSettings;
 
-            // More parties than A21 has wire numbers; each is disbanded or rekeyed before the next.
+            // More parties than A21 has wire numbers; disband each, alternating with and without succession.
             for (var round = 0; round < ushort.MaxValue + 10; round++)
             {
                 if (round % 2 == 0)

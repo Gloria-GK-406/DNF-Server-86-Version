@@ -1385,12 +1385,12 @@ public sealed class PartyServiceTests
 
             Assert.True(leaderLeave.Succeeded);
             var remaining = Assert.IsType<PartySnapshot>(leaderLeave.Notifications.Snapshot);
-            Assert.NotEqual(survivors.LeadershipVersion, remaining.LeadershipVersion);
+            Assert.Equal(survivors.LeadershipVersion, remaining.LeadershipVersion);
             Assert.Equal(survivors.Key, remaining.Key);
             Assert.Equal(survivors.Key, leaderLeave.Notifications.ClearPartyKey);
             Assert.Equal(survivors.LeadershipVersion, leaderLeave.Notifications.ClearLeadershipVersion);
             Assert.Equal(
-                [leader.CharacterId, third.CharacterId],
+                [leader.CharacterId],
                 leaderLeave.Notifications.ClearAudience.ToArray());
             Assert.Null(leaderLeave.Notifications.LeadershipTransfer);
             Assert.Equal(third.CharacterId, Assert.Single(remaining.Members).CharacterId);

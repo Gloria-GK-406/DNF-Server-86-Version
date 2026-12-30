@@ -15,8 +15,8 @@ internal sealed class SessionDepartureNoticeSegment(string name)
 /// <summary>The one order of a departure's notices (XO-5).</summary>
 /// <remarks>
 /// The leaver's own required notices come first; the delivery registers them Required and everything after
-/// them BestEffort, so a failed owner delivery skips the rest (DR-10). The segments after it keep the order
-/// the departure has always been announced in. A notice without an order of its own goes into
+/// them BestEffort, so a failed owner delivery skips the rest (DR-10).
+/// A notice without an order of its own goes into
 /// <see cref="General"/>, which never precedes the owner.
 /// </remarks>
 internal static class SessionDepartureNoticeSegments
@@ -38,8 +38,9 @@ internal static class SessionDepartureNoticeSegments
         OwnerRequired,
         ExpertStoreVisitors,
         PublicUpgrade,
-        TownPeers,
+        // A21 must see the party shrink before town departure removes the same character from its slots.
         Party,
+        TownPeers,
         Raid,
         Conversation,
         Friend,

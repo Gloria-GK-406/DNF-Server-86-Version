@@ -50,7 +50,8 @@ internal static class PartyNotificationStages
     internal static async ValueTask DeliverPartyNotificationsAsync(ICommandProjections projections, IPartyProjectionStateDomainService projectionState, IPartyService parties, IOutboundOrdering ordering, 
         PartyNotificationPlan plan,
         PartyNotificationRecipientPlan recipients,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OutboundDelivery delivery = OutboundDelivery.Required)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(recipients);
@@ -95,10 +96,10 @@ internal static class PartyNotificationStages
             && plan.Snapshot!.Members.Any(member =>
                 resolver.Character(member.CharacterId) is not { } current
                 || !stream.FullStateMembers.Contains(current));
-        // XO-6: each stage's entries are delivered only after the stage before it; a stage is
-        // Required, so a failed delivery stops the later stages.
+        // XO-6 orders the stages. Standalone mutations stop on delivery failure, while a session
+        // departure must still announce the town removal to other connections in its outer group.
         bool stateDelivered;
-        using (ordering.Begin("XO-6 party state stages", OutboundDelivery.Required))
+        using (ordering.Begin("XO-6 party state stages", delivery))
         {
             stateDelivered = await PartyNotificationStages.DeliverPartyStateAsync(projections, parties, 
                 plan, promoteSettingsUpdate, resolver, cancellationToken).ConfigureAwait(false);

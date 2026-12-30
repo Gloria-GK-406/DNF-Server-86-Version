@@ -60,7 +60,7 @@ public sealed class SessionDepartureStageDeliveryTests
     }
 
     [Fact]
-    public async Task Cleanup_stages_register_owner_town_party_conversation_then_friends()
+    public async Task Cleanup_stages_register_owner_party_town_conversation_then_friends()
     {
         var partyMember = SelectedSessionIdentity.Create(
             new AccountId(9),
@@ -105,12 +105,12 @@ public sealed class SessionDepartureStageDeliveryTests
             ],
             CancellationToken.None));
 
-        Assert.Equal(["owner", "peers", "party", "party", "peers"], Order(outbound));
+        Assert.Equal(["owner", "party", "party", "peers", "peers"], Order(outbound));
         var published = notifications.Published.ToArray();
         Assert.Equal(5, published.Length);
-        Assert.IsType<SessionCleanupAnnounced>(published[0].Notification);
+        Assert.IsType<PartyRosterChanged>(published[0].Notification);
         Assert.IsType<PartyRosterChanged>(published[1].Notification);
-        Assert.IsType<PartyRosterChanged>(published[2].Notification);
+        Assert.IsType<SessionCleanupAnnounced>(published[2].Notification);
         Assert.Same(conversation, Assert.IsType<ChatConversationLeft>(published[3].Notification).Departure);
         Assert.Equal([townObserver], Assert.IsType<NotificationAudience.TheseSessions>(published[3].Audience).Sessions);
         Assert.IsType<FriendWentOffline>(published[4].Notification);
@@ -354,6 +354,29 @@ public sealed class SessionDepartureStageDeliveryTests
         Assert.Equal([OutboundOutcome.Failed], outbound.Outcomes(Owner));
         Assert.Equal([OutboundOutcome.Skipped], outbound.Outcomes(peer.ConnectionId));
         Assert.Equal(-1, outbound.Delivered(peer.ConnectionId));
+    }
+
+    [Fact]
+    public async Task A_failed_party_delivery_does_not_suppress_town_departure_for_other_peers()
+    {
+        var member = Peer(9);
+        var observer = Peer(10);
+        await using var outbound = Outbound(member, observer);
+        outbound.Transport.Fail(member.ConnectionId);
+
+        await outbound.RunAsync(async () => await Delivery(outbound, new FixedPresence(member, observer)).DeliverAsync(
+            [
+                new TownPeerDepartureNotice([observer], Departed),
+                new PartyDepartureNotice(
+                    new PartyNotificationPlan([member.CharacterId], ClearPartyId: 7,
+                        ClearPartyGeneration: 11, ClearPartyRevision: 3),
+                    new PartyNotificationRecipientPlan([member], [])),
+            ], CancellationToken.None));
+        await outbound.SettledAsync();
+
+        Assert.Equal(["party", "peers"], Order(outbound));
+        Assert.Equal([OutboundOutcome.Failed], outbound.Outcomes(member.ConnectionId));
+        Assert.True(outbound.Delivered(observer.ConnectionId) >= 0);
     }
 
     private static XoDelivery Outbound(params SelectedSessionIdentity[] others)

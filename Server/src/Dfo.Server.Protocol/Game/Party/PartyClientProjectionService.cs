@@ -8,7 +8,7 @@ namespace Dfo.Server.Protocol.Game.Party;
 
 /// <summary>Allocates A21's short-lived wire numbers independently of the party aggregate.</summary>
 /// <remarks>
-/// A number is retired when its party is disbanded or rekeyed by a departing leader, as 70 returns a
+/// A number is retired when its party is disbanded or rekeyed by a leased squad leader change, as 70 returns a
 /// disbanded party to its pool (CParty::destroy → PutParty). The cursor only moves forward, so a
 /// retired number comes back only after every other free number has been handed out: a client still
 /// holding the old number cannot meet it on a new party soon after.
@@ -67,7 +67,7 @@ public sealed class PartyClientIdRegistry
                     : plan.ClearPartyId,
         };
         // The cleared number is final once no surviving snapshot carries it: the party is gone, or
-        // a departing leader's successor took the party under a new version.
+        // a leased squad changed its leader.
         if (plan.ClearPartyKey is { } clearedKey
             && plan.ClearLeadershipVersion is { } clearedVersion
             && (plan.Snapshot is null || plan.Snapshot.LeadershipVersion != clearedVersion))
