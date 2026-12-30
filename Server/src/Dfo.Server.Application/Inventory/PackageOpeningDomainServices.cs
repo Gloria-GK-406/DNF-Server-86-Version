@@ -83,7 +83,10 @@ internal sealed class MagicBoxOpeningDomainService(IOpeningInventoryDomainServic
     public async ValueTask<MagicBoxOpeningResult> OpenAsync(SelectedSessionIdentity session, BusinessMagicBoxOpeningInput input, DateTimeOffset now, IEffectFootprintRecorder footprint, CancellationToken ct)
     {
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
-        if (input.ListType is not (0 or 4 or 5) || input.Count is < 1 or > 1000)
+        // Single opens omit both item IDs. Batch opens carry a positive source ID.
+        var single = input.ExpectedItemId == 0;
+        if (single ? input.Count != 1 || input.ListType > 5 || input.ExpectedMaterialId != 0
+                   : input.ExpectedItemId < 0 || input.ListType is not (0 or 4 or 5) || input.Count is < 1 or > 1000)
             throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Unsupported box list or count.");
         var sourceSlot = input.SourceSlot;
         var source = await inventory.SourceAsync(session, sourceSlot, now, ct).ConfigureAwait(false);
@@ -91,6 +94,9 @@ internal sealed class MagicBoxOpeningDomainService(IOpeningInventoryDomainServic
             throw new OpeningRejectedException(OpeningRejection.WrongItem, "Box identifier disagrees.");
         var useRule = await plans.SourceRuleAsync(source.ItemId, ct).ConfigureAwait(false);
         var definition = await rules.DefinitionAsync(source.ItemId, OpeningPackageKind.MagicBox, ct).ConfigureAwait(false);
+        // A21's type 4 single-open window sends no key. Other windows supply a material slot.
+        if (single && (input.ListType == 4) != (definition.MaterialCount == 0))
+            throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Opening mode disagrees with the box recipe.");
         if (definition.SourceCount != 1 || input.ExpectedMaterialId > 0 && input.ExpectedMaterialId != definition.MaterialItemId
             || definition.MaterialCount > 0 && (input.MaterialSlot is null || input.MaterialSlot == input.SourceSlot)
             || definition.MaterialCount == 0 && input.MaterialSlot is not null)
