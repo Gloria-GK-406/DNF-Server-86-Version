@@ -27,7 +27,8 @@ internal sealed class CharacterExperienceEffectHandler(ICharacterDomainService c
         return new CharacterExperienceChange(award);
     }
 }
-internal sealed class SetQuestRewardGoldEffectHandler(ICharacterCarriedGoldTable gold, ICharacterDomainService characters) : EffectHandler<SetQuestRewardGoldEffect>
+internal sealed class SetQuestRewardGoldEffectHandler(ICharacterCarriedGoldTable gold,
+    Dfo.Server.Application.Inventory.MaterialBalanceDomainService materials) : EffectHandler<SetQuestRewardGoldEffect>
 {
     public override ValueTask ValidateAsync(EffectExecutionContext context, SetQuestRewardGoldEffect effect, CancellationToken ct)
     {
@@ -41,7 +42,8 @@ internal sealed class SetQuestRewardGoldEffectHandler(ICharacterCarriedGoldTable
             throw new InvalidOperationException("Decided gold target changed.");
         context.Footprint.DemandEffects(context.Owner);
         if (effect.Value != effect.Expected
-            && await characters.Get(context.CharacterId).AddGoldAsync(effect.Value - effect.Expected, ct).ConfigureAwait(false) != effect.Value)
+            && (await materials.AddAsync(context.AccountId, context.CharacterId, Dfo.Server.Data.Inventory.SpecialItemIds.Gold,
+                effect.Value - effect.Expected, ct).ConfigureAwait(false)).Total != effect.Value)
             throw new InvalidOperationException("Gold target refused the write.");
         return new QuestRewardGoldChange(effect.Expected, effect.Value);
     }

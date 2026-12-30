@@ -95,6 +95,14 @@ internal sealed class MailItemTransfers(IItemPlacementRuleService placements,
         return new(records, changes);
     }
 
+    public async ValueTask RedeemAsync(MailAsset.Stackable asset, IReadOnlyList<ItemRecord> records, CancellationToken ct)
+    {
+        if (asset.Count <= 0 || records.Any(x => !x.IsPile || x.ItemId != asset.ItemId)
+            || records.Sum(x => (long)x.Count) != asset.Count)
+            throw Error(MailFailure.InvalidItem, "Invalid voucher custody.");
+        foreach (var record in records) await lifecycle.DeleteItemAsync(record, ct).ConfigureAwait(false);
+    }
+
     public async ValueTask<IReadOnlyList<MailAssetChange>> GrantAsync(CharacterId character,
         IReadOnlyList<ItemRecord> records, CancellationToken ct)
     {

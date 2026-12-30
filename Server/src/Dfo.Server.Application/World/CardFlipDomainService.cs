@@ -5,6 +5,7 @@ using Dfo.Server.Data.Accounts;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Game;
 using Dfo.Server.Data.World;
+using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Application.World;
 
@@ -64,8 +65,9 @@ internal sealed class CardFlipDomainService(IDungeonRunCardDomainService runs, I
             // figure on the card long before any position was claimed or any bag was asked.
             var paid = fixedCards.FaceOf(kind).Gold;
             var carried = paid > 0
-                ? await characters.Get(characterId).AddGoldAsync(paid, cancellationToken)
-                    .ConfigureAwait(false)
+                ? (await itemDelivery.GrantToInventoryAsync(accountId, characterId, [new(SpecialItemIds.Gold, paid)],
+                    "地下城翻牌奖励", cancellationToken, mailOverflow: true, ItemDeliveryOptions.DungeonReward)
+                    .ConfigureAwait(false)).GoldBalance ?? charge.Carried
                 : charge.Carried;
             var delivery = claim.Slot.Item is { } piece
                 ? await this.DeliverAsync(

@@ -498,12 +498,13 @@ public sealed class PaidCardFlipCostTests
             Assert.NotNull(runs.CommitSettlement(settlement));
             Assert.NotNull(runs.TryOpenCardLayout(Character, run.RunId));
 
+            var owner = new RealCarriedGold(this._carried);
             this._handler = new CardAwardAlgorithmDriver(
                 this._cards,
                 runs,
-                new OneCharacter(new RealCarriedGold(this._carried)),
+                new OneCharacter(owner),
                 TimeProvider.System,
-                new Dfo.Server.Persistence.Tests.Support.BagRewardDelivery(new Dfo.Server.Application.Tests.Support.OrdinaryItemGrantDomainService(), new OneBag(this.Bag)), new BaseCost());
+                new Dfo.Server.Persistence.Tests.Support.BagRewardDelivery(new Dfo.Server.Application.Tests.Support.OrdinaryItemGrantDomainService(), new OneBag(this.Bag), owner), new BaseCost());
         }
 
         /// <summary>

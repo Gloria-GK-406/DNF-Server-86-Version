@@ -75,7 +75,7 @@ internal sealed class OpeningEffectPlanRuleService(IItemUseRuleService useRules)
         var expiries = premiums.ToDictionary(x => x.PremiumType, x => x.ExpiresAtUnixSeconds);
         foreach (var grant in grants)
         {
-            if (grant.Reward.ItemId == 0)
+            if (grant.Reward.ItemId == SpecialItemIds.Gold)
             {
                 if (grant.Reward.Ability != 0 || grant.Reward.PeriodDays != 0)
                     throw Reject(OpeningRejection.UnsupportedContent, "Unsupported gold package.");

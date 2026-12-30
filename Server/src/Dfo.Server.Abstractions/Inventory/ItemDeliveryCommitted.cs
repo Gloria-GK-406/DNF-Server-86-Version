@@ -7,3 +7,5 @@ namespace Dfo.Server.Abstractions.Inventory;
 
 public sealed record ItemDeliveryCommitted(CharacterId Character, ImmutableArray<BusinessSlot> Slots, string? Message)
     : IDomainEvent;
+
+public sealed record MaterialWalletChanged(Dfo.Server.Data.Accounts.AccountId Account) : IDomainEvent;

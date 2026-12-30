@@ -93,11 +93,17 @@ internal sealed class IllusionTowerRewardDomainService(IIllusionTowerRewardRuleS
             for (var i = 0; i < candidates.Count; i++)
             {
                 var candidate = candidates[i];
-                if (candidate.ItemId == 0)
+                if (candidate.ItemId == SpecialItemIds.Gold)
                 {
                     var previousGold = goldBalance;
                     footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
-                    goldBalance = await character.AddGoldAsync(candidate.DisplayValue, token).ConfigureAwait(false);
+                    if (candidate.DisplayValue > 0)
+                    {
+                        var reward = await delivery.GrantToInventoryAsync(session.AccountId, session.CharacterId,
+                            [new(candidate.ItemId, candidate.DisplayValue)], "塔通关奖励", token, mailOverflow: true,
+                            ItemDeliveryOptions.DungeonReward).ConfigureAwait(false);
+                        goldBalance = reward.GoldBalance ?? previousGold;
+                    }
                     candidates[i] = candidate with { Delivered = goldBalance > previousGold };
                     continue;
                 }

@@ -24,7 +24,7 @@ evidence:
   - eacd6d279731:Docs/CharacterEntryFacesInventory.md
   - eacd6d279731:Document/ItemContainers.md
   - eacd6d279731:Document/AssetGrantServices.md
-updated: 2026-12-13
+updated: 2026-12-30
 ---
 
 # 新版背包底座、统一资产赋予与副职业架构
@@ -69,9 +69,12 @@ updated: 2026-12-13
 | 角色等级与累计经验 | `ICharacter.SetLevelAsync` / `SetExpAsync` / `AddExpAsync` | `SetLevelAsync` 协调免费技能与超支重整、不生胶囊；`AddExpAsync` 满级溢出进账号经验胶囊 |
 | 随身金币 | `ICharacter.AddGoldAsync` / `TrySpendGoldAsync` | 落库 `character_stats.carried_gold` 并受携带上限约束；与账号金库金币是两笔独立账 |
 | 仓库 / 背包 / 时装栏容量 | `IInventoryLevelDomainService` | 传游戏持久化容量参数（个人仓 8/24/40…200；账号仓按 PVF 档位，0=未开通）；降档不得隐藏已有物品或超存金上限 |
+| 在线材料增减与查询 | `IMaterialDomainService` | 按 ID 操作。普通材料和晶体统计可扣的堆叠并复用材料扣除规则，金币和两类代币券读写对应余额 |
 | 角色物品发放（含溢出转邮件） | `IItemDeliveryDomainService` | 开包、每日补货、任务、塔奖励、活动、系统奖励邮件统一入口 |
 | 底层容器赋予 | `IItemGrantDomainService` | `GrantAllAsync`/`GrantAllPersistentAsync` 全量或回滚（后者支持离线）；`ApplyPlannedAsync`/`PutNewAsync` 执行预规划写入 |
 
+- **余额类奖励**：`SpecialItemIds` 集中定义金币（0）、代币券（2681762）和欢乐代币券（2681917）。仅在明确的奖励上下文解释 ID 0。开盒、任务与活动直接提交奖励 ID 和数量。发放层在背包容量判定前分流，经 `MaterialBalanceDomainService` 调用已有角色金币或账号钱包接口。回执的 `Credited` 记录实际入账数量，不计入实体入包或溢出邮件。晶体和灵魂继续使用 `AccountMaterialCatalog` 的共享格。
+- **上限与通知**：开盒默认要求足额到账，预演累计同批代币券，失败时扣盒和其他奖励一并回滚。允许截断金币的地下城结算显式选用 `ItemDeliveryOptions.DungeonReward`。同一事务同一账号的券余额通知合并，提交后读取最终钱包。系统邮件明确寄送的券在领取时结算，玩家交易和物品搬运不自动兑换。
 - **事务与幂等**：以上入口不自行发协议帧；组合调用置于同一命令工作单元，任一失败整笔回滚。累加接口本身不防重复，由调用方（如 GM UUID、初始化创建事务）保障幂等。
 - **离线批量结算遇已删除角色**：定时派奖或生命周期退款遇到已删除角色时，通过 `ICharacterTable.FindOwnerAsync` 识别并跳过记录日志，不补发、不转账号、不拖垮整批事务；GM 手动操作仍直接拒绝。
 

@@ -10,6 +10,18 @@ namespace Dfo.Server.Protocol.Game;
 
 internal sealed record ItemDeliveryRefresh(IReadOnlyList<BusinessSlot> Slots, DateTimeOffset At, string? Message = null)
     : INotification<ItemDeliveryRefresh>;
+internal sealed class MaterialWalletSubscriber(ISelectedSessionDomainService sessions, IEventService events)
+    : IDomainEventSubscriber<MaterialWalletChanged>
+{
+    public async ValueTask HandleAsync(DomainEventEnvelope<MaterialWalletChanged> message, CancellationToken ct)
+    {
+        var account = message.Payload.Account;
+        if (sessions.Find(account) is { } session)
+            await events.ProjectAsync(new NotificationAudience.TheseSessions([session]),
+                new Dfo.Server.Abstractions.Accounts.AccountWalletChanged(account), ct).ConfigureAwait(false);
+    }
+}
+
 internal sealed class ItemDeliverySubscriber(IEventService events) : IDomainEventSubscriber<ItemDeliveryCommitted>
 {
     public async ValueTask HandleAsync(DomainEventEnvelope<ItemDeliveryCommitted> message, CancellationToken ct) =>

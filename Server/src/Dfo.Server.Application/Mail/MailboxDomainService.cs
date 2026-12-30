@@ -8,6 +8,8 @@ using Dfo.Server.Abstractions.DomainEvents;
 using Dfo.Server.Application.Transactions;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Mail;
+using Dfo.Server.Data.Inventory;
+using Dfo.Server.Application.Inventory;
 
 namespace Dfo.Server.Application.Mail;
 
@@ -157,6 +159,12 @@ internal sealed class MailboxDomainService(IMailboxRepository repository, IChara
                 case MailAsset.Equipment:
                 case MailAsset.Stackable:
                     var taken = await repository.TakeItemAsync(recipient, attachmentId, time.GetUtcNow(), cancellationToken);
+                    if (mail.SenderCharacterId == 0 && attachment.Asset is MailAsset.Stackable stack
+                        && SpecialItemIds.IsVoucher(stack.ItemId))
+                    {
+                        await items.RedeemAsync(stack, taken, cancellationToken);
+                        return await CreditAsync(stack.ItemId, stack.Count);
+                    }
                     changes.AddRange(await items.GrantAsync(recipient, taken, cancellationToken));
                     break;
                 case MailAsset.Gold gold:
@@ -169,10 +177,15 @@ internal sealed class MailboxDomainService(IMailboxRepository repository, IChara
                     break;
                 case MailAsset.TokenCera voucher:
                     if (!await repository.MarkClaimedAsync(attachmentId, cancellationToken)) throw Error(MailFailure.ConcurrentChange);
-                    var account = await owners.FindOwnerAsync(recipient, cancellationToken) ?? throw Error(MailFailure.CharacterNotFound);
-                    try { _ = await wallets.AddAsync(account, Dfo.Server.Abstractions.Accounts.AccountCurrency.TokenCera, voucher.Amount, cancellationToken); }
-                    catch (Dfo.Server.Abstractions.Accounts.WalletException) { throw Error(MailFailure.GoldLimit); }
-                    return new MailClaimReceipt(mail.Id, attachmentId, changes.ToImmutable()) { AccountCurrencyChanged = true };
+                    return await CreditAsync(MailAsset.TokenCera.VoucherItemId, voucher.Amount);
+            }
+
+            async ValueTask<MailClaimReceipt> CreditAsync(int itemId, int count)
+            {
+                var account = await owners.FindOwnerAsync(recipient, cancellationToken) ?? throw Error(MailFailure.CharacterNotFound);
+                try { _ = await wallets.AddAsync(account, MaterialBalanceDomainService.Currency(itemId), count, cancellationToken); }
+                catch (Dfo.Server.Abstractions.Accounts.WalletException) { throw Error(MailFailure.GoldLimit); }
+                return new MailClaimReceipt(mail.Id, attachmentId, changes.ToImmutable()) { AccountCurrencyChanged = true };
             }
             return new MailClaimReceipt(mail.Id, attachmentId, changes.ToImmutable());
         }, cancellationToken);

@@ -120,8 +120,12 @@ internal sealed class GrantPreparedItemEffectHandler(IItemArrivalRuleService arr
         }
         catch (ContainerAdditionException error) when (error.Reason == ContainerAdditionFailure.NoRoom)
         { throw new InventoryEffectException(InventoryEffectRejection.NoRoom); }
+        catch (ContainerAdditionException error) when (error.Reason == ContainerAdditionFailure.UnknownItem)
+        { throw new InventoryEffectException(InventoryEffectRejection.UnsupportedItem); }
         var display = receipt.Inventory.Select(x => new OpeningRewardDisplay(x.Slot, grant.Reward.ItemId, x.Count,
             x.Snapshot.Durability, x.Snapshot.Attribute, grant.Expiration, x.Snapshot)).ToList();
+        display.AddRange(receipt.Allocations.Where(x => x.Credited > 0)
+            .Select(x => new OpeningRewardDisplay(null, x.ItemId, x.Credited, 0, 0, 0)));
         display.AddRange(receipt.MailedItems.Select(x => new OpeningRewardDisplay(null, x.ItemId, x.Count,
             x.Durability, x.Attribute, grant.Expiration, x)));
         return new PreparedItemGrantChange(display.ToImmutableArray(), receipt.Inventory.Select(x => x.Slot).Distinct().ToImmutableArray());

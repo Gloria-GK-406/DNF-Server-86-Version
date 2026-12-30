@@ -24,6 +24,64 @@ namespace Dfo.Server.Application.Tests.Inventory;
 
 public sealed class PackageOpeningTests
 {
+    [SkippableFact]
+    public async Task SpecialMaterial_actual_happy_token_package_credits_the_account_without_a_material_slot()
+    {
+        Skip.If(new PvfContentOptions().ResolveArchivePath() is null, "PVF_ARCHIVE_PATH is not available.");
+        using var shop = new CeraShopFixture(useArchive: true);
+        var host = shop.Host;
+        host.Sql("UPDATE accounts SET happy_token_cera=41 WHERE account_id=1");
+        await host.Seed(80, 490002017, 1);
+        var result = await OpeningDomainTestDriver.Package(host, host.Session, new(80, []));
+        var reward = Assert.Single(result.Receipt!.Rewards);
+        Assert.Equal((2681917, 1000), (reward.ItemId, reward.Count));
+        Assert.Null(reward.Slot);
+        Assert.Equal(1041, host.Scalar("SELECT happy_token_cera FROM accounts WHERE account_id=1"));
+        Assert.Equal(0, host.Count(2681917));
+        Assert.Equal(0, host.Count(490002017));
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SpecialMaterial_mixed_rewards_credit_both_wallets_or_rollback_the_whole_box(bool overflow)
+    {
+        using var opening = new OpeningFixture();
+        var host = opening.Host;
+        var before = overflow ? int.MaxValue - 1000 : 7;
+        host.Sql($"UPDATE accounts SET token_cera=5, happy_token_cera={before} WHERE account_id=1");
+        foreach (var id in new[] { 2681917, 2681762 })
+            opening.Content.Items[id] = new(id, new(3, 1000, new(BusinessInventorySpace.Material, 0, 55)),
+                0, false, [], null, true);
+        opening.Content.Definitions[1001] = OpeningContent.Package(1001,
+            [new(2681762, 11), new(3, 2), new(2681917, 1000), new(2681917, 1)]);
+        await host.Seed(80, 1001, 1);
+        PackageOpeningResult? result = null;
+        if (overflow)
+            Assert.Equal(OpeningRejection.NoRoom, (await Assert.ThrowsAsync<OpeningRejectedException>(() => opening.Package())).Reason);
+        else
+            result = await opening.Package();
+        var dispatcher = host.Services.GetRequiredService<Dfo.Server.Application.DomainEvents.DomainEventDispatcher>();
+        await dispatcher.DrainOnceAsync("inventory.material-wallet");
+        var expected = GameInstanceDelivery.Wallet(new(100000, 16, 1008));
+        var updates = host.Sender.Messages.Where(message => message.GetType() == expected.GetType());
+        if (overflow) Assert.Empty(updates);
+        else Assert.Equal(expected, Assert.Single(updates));
+        Assert.Equal(overflow ? before : before + 1001, host.Scalar("SELECT happy_token_cera FROM accounts WHERE account_id=1"));
+        Assert.Equal(overflow ? 5 : 16, host.Scalar("SELECT token_cera FROM accounts WHERE account_id=1"));
+        Assert.Equal(overflow ? 1 : 0, host.Count(1001));
+        Assert.Equal(overflow ? 0 : 2, host.Count(3));
+        Assert.Equal(0, host.Count(2681917));
+        Assert.Equal(0, host.Count(2681762));
+        if (!overflow)
+        {
+            Assert.Equal(1001, result!.Receipt!.Rewards.Where(r => r.ItemId == 2681917).Sum(r => r.Count));
+            await Assert.ThrowsAsync<OpeningRejectedException>(() => opening.Package());
+            Assert.Equal(1008, host.Scalar("SELECT happy_token_cera FROM accounts WHERE account_id=1"));
+        }
+    }
+
     [Fact]
     public async Task Prepared_shared_rewards_use_the_fixed_slot_and_preserve_declared_expiry()
     {

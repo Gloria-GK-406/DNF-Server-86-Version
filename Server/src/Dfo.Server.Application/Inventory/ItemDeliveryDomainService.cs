@@ -17,7 +17,8 @@ internal sealed class ItemDeliveryDomainService(IItemPlacementRuleService placem
     IItemArrivalRuleService arrivals, IItemLifecycleDomainService lifecycle,
     ICharacterBusinessInventoryDomainService inventories, ICharacterTable owners,
     IDomainTransactionAccessor transactions, IMailboxDomainService mailbox,
-    IItemDeliveryRuleService rules, IEquipmentQualitySeedSource seeds, IEventService events) : IItemDeliveryDomainService
+    IItemDeliveryRuleService rules, IEquipmentQualitySeedSource seeds, IEventService events,
+    MaterialBalanceDomainService balances) : IItemDeliveryDomainService
 {
     public async ValueTask<long> PendingQuantityAsync(CharacterId character, int itemId, CancellationToken ct) =>
         (await mailbox.InboxAsync(character, ct).ConfigureAwait(false))
@@ -47,11 +48,26 @@ internal sealed class ItemDeliveryDomainService(IItemPlacementRuleService placem
                 throw new ArgumentException("Invalid delivery context.");
             if (await owners.FindOwnerAsync(character, ct).ConfigureAwait(false) != account)
                 throw new InvalidOperationException("Item recipient is unavailable.");
+            int? goldBalance = null;
             var added = new List<ItemDeliveryAddition>();
             var overflow = new List<ItemRecord>();
             var allocations = new List<ItemDeliveryAllocation>(grants.Count);
             foreach (var grant in grants)
             {
+                // Explicit system mail remains in custody until claim. Overflow mail is never needed for a balance.
+                if (!toMailbox && SpecialItemIds.IsBalance(grant.ItemId))
+                {
+                    if (grant.Count <= 0 || grant.Instance is not null || grant.PlacementConstraint is not null
+                        || grant.Durability is > 0 || options?.ExpiresAt is not null
+                        || grant.Snapshot is { } snapshot && (snapshot.ItemId != grant.ItemId || !snapshot.IsPile
+                            || snapshot.IsMirror || snapshot.ExpireTime != 0 || snapshot.ItemUid is not null))
+                        throw new ContainerAdditionException(ContainerAdditionFailure.UnknownItem);
+                    var (total, credited) = await balances.AddAsync(account, character, grant.ItemId, grant.Count, ct,
+                        options?.AllowPartialGold == true).ConfigureAwait(false);
+                    if (grant.ItemId == SpecialItemIds.Gold) goldBalance = total;
+                    allocations.Add(new(grant.ItemId, 0, 0, grant.Count - credited) { Credited = credited });
+                    continue;
+                }
                 if (grant.ItemId <= 0 || grant.Count <= 0 || grant.Instance is not null && grant.Snapshot is not null)
                     throw new ArgumentException("Invalid item grant.");
                 var placement = await placements.PlacementForAsync(grant.ItemId, ct).ConfigureAwait(false)
@@ -151,7 +167,7 @@ internal sealed class ItemDeliveryDomainService(IItemPlacementRuleService placem
             var ids = await ItemRewardMail.SendAsync(mailbox, character, subject, body, overflow, options,
                 sendEmpty: toMailbox && options?.AllowEmptyMail == true, ct)
                 .ConfigureAwait(false);
-            var message = added.Count > 0 || ids.Count > 0 ? options?.Message : null;
+            var message = added.Count > 0 || ids.Count > 0 || allocations.Any(x => x.Credited > 0) ? options?.Message : null;
             if (options?.NotifyOnline == true && (added.Count > 0 || message is not null))
                 await events.EnqueueAsync(new ItemDeliveryCommitted(character, [.. added.Select(x => x.Slot).Distinct()], message), ct)
                     .ConfigureAwait(false);
@@ -159,6 +175,7 @@ internal sealed class ItemDeliveryDomainService(IItemPlacementRuleService placem
             {
                 MailedItems = overflow.Select(x => x.Snapshot.DeepCopy()).ToArray(),
                 Allocations = allocations,
+                GoldBalance = goldBalance,
                 Message = options?.NotifyOnline == true ? null : message,
             };
         }

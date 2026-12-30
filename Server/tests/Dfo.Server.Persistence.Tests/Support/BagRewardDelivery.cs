@@ -9,7 +9,8 @@ namespace Dfo.Server.Persistence.Tests.Support;
 
 // Command fixtures deliberately replace inventory outcomes. Overflow persistence is tested
 // separately with the production ItemDeliveryDomainService and SQLite, never with this adapter.
-internal sealed class BagRewardDelivery(IItemGrantDomainService grants, ICharacterContainerDomainService containers)
+internal sealed class BagRewardDelivery(IItemGrantDomainService grants, ICharacterContainerDomainService containers,
+    Dfo.Server.Abstractions.Characters.ICharacter? owner = null)
     : IItemDeliveryDomainService
 {
     public ValueTask<long> PendingQuantityAsync(CharacterId character, int itemId, CancellationToken ct) => ValueTask.FromResult(0L);
@@ -27,8 +28,14 @@ internal sealed class BagRewardDelivery(IItemGrantDomainService grants, ICharact
     {
         var added = new List<ItemDeliveryAddition>();
         var mailed = 0;
+        int? gold = null;
         foreach (var item in items)
         {
+            if (item.ItemId == SpecialItemIds.Gold)
+            {
+                gold = await (owner ?? throw new InvalidOperationException("Missing fixture character.")).AddGoldAsync(item.Count, ct);
+                continue;
+            }
             if (item.PlacementConstraint is { } constraint)
             {
                 // Refill command fixtures exercise restricted band selection with real containers.
@@ -72,7 +79,7 @@ internal sealed class BagRewardDelivery(IItemGrantDomainService grants, ICharact
             added.Add(new(result.Container, new(result.Container.Space, target.Item1), target.Item2,
                 held?.Snapshot ?? new ItemSnapshot { ItemId = item.ItemId, Count = item.Count }));
         }
-        return new(added, mailed > 0 ? [1] : [], mailed);
+        return new(added, mailed > 0 ? [1] : [], mailed) { GoldBalance = gold };
     }
 
     private sealed class RefillPlacementRule(ItemDeliveryPlacementConstraint constraint) : IItemPlacementRuleService

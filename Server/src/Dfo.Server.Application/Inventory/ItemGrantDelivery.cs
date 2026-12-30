@@ -12,12 +12,12 @@ namespace Dfo.Server.Application.Inventory;
 internal sealed class ItemGrantDelivery(IItemPlacementRuleService placements, ICharacterTable owners,
     DomainTransactionScope transactions, IItemDomainStore store,
     IItemArrivalRuleService arrivals, IItemSlotRuleService slotRules, IItemLifecycleDomainService lifecycle,
-    ICreatureRuleService creatures, IInventoryCapacityDomainService capacities)
+    ICreatureRuleService creatures, IInventoryCapacityDomainService capacities, MaterialBalanceDomainService balances)
 {
     public async ValueTask<ContainerAddition> AddAsync(ICharacterContainerDomainService containers,
         CharacterId character, int itemId, int count, CancellationToken ct, bool persistent = false)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(itemId);
+        ArgumentOutOfRangeException.ThrowIfNegative(itemId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         // The caller's unit settles the grant; this delivery never opens a boundary of its own.
         if (transactions.Current is null)
@@ -26,6 +26,11 @@ internal sealed class ItemGrantDelivery(IItemPlacementRuleService placements, IC
         {
             var account = await owners.FindOwnerAsync(character, ct)
                 ?? throw new ContainerAdditionException(ContainerAdditionFailure.CharacterNotFound);
+            if (SpecialItemIds.IsBalance(itemId))
+            {
+                await balances.AddAsync(account, character, itemId, count, ct).ConfigureAwait(false);
+                return new([]);
+            }
             var placement = await placements.PlacementForAsync(itemId, ct)
                 ?? throw new ContainerAdditionException(ContainerAdditionFailure.UnknownItem);
             var type = LegacyInventoryStorageCoordinates.ToStorage(
