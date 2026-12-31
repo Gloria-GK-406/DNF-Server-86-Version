@@ -1853,7 +1853,7 @@ CMD `0x01DE` / NOTI `0x01A1` = Primary；CMD `0x01F8` / NOTI `0x01B9` = Secondar
 | `0x01` | `0x00A6` | `CALL_PARTY_MEMBER_REALTIME_INFO` | Query / 定向刷新队员实时摘要 | ClientVerified（A21 当前在队查询） | [0x00A6.md](game/client-to-server/0x00A6.md) |
 | `0x01` | `0x000B` | `RESPONSE_PEER` | Mutation / type 0 接受和手动拒绝邀请，type 2 接受决斗房间邀请 | ClientVerified（普通邀请双向拒绝、重邀和接受），拒绝原始正文待抓，type 2 待实机 | [0x000B.md](game/client-to-server/0x000B.md) |
 | `0x01` | `0x000C` | `SET_PARTY_INFO` | Mutation / 无队时创建、在队时更新；当前成功路径无 CMD 回包 | ClientVerified（既有 A21 12B direct 创建/更新、inline-title 创建）；Normal 编辑残留目标规范化为 CurrentImplementation，新增边界及拒绝仍待实机；inline-title 长度上限 256 B 为 CurrentImplementation，客户端上限待 ClientStatic | [0x000C.md](game/client-to-server/0x000C.md) |
-| `0x01` | `0x000D` | `LEAVE_PARTY` | Mutation / 离队或解散 | ClientVerified（A21 普通成员、多人队长与单人队主动离队） | [0x000D.md](game/client-to-server/0x000D.md) |
+| `0x01` | `0x000D` | `LEAVE_PARTY` | Mutation / 离队或解散 | ClientVerified（历史离队流程），#280 城镇接任已实测，同编号已测 TCP | [0x000D.md](game/client-to-server/0x000D.md) |
 | `0x01` | `0x000E` | `WALKOUT_PARTY_MEMBER` | Mutation / 队长按稳定槽位踢出成员；成功无 CMD 回包 | ClientVerified（A21 城镇两人队成功路径；拒绝与地下城路径待验证） | [0x000E.md](game/client-to-server/0x000E.md) |
 | `0x01` | `0x014F` | `CHANGE_PARTY_MEMBER_POSITION` | 普通队伍按源槽和方向换位 | ClientStatic，原帧与双端 P2P 待验，研究归档 | [0x014F.md](game/client-to-server/0x014F.md) |
 | `0x01` | `0x02B4` | `RESERVE_LEAVE_PARTY` | 副本中预约或撤销退队 | ClientStatic，选图提交与解绑帧序待取证，研究归档 | [0x02B4.md](game/client-to-server/0x02B4.md) |
@@ -1944,7 +1944,7 @@ CMD `0x01DE` / NOTI `0x01A1` = Primary；CMD `0x01F8` / NOTI `0x01B9` = Secondar
 | `0x00` NOTI | `0x001A` | UDP/P2P host 槽位通告 | Notification | ClientVerified（A21 换队长时 slot 1；与 `0x0009 type=2` 成对验证） | [NOTI-0x001A.md](game/server-to-client/NOTI-0x001A.md) |
 | `0x00` NOTI | `0x001B` | 进图选择状态 | Notification | A21 单人普通选图实帧 37B；普通选图在逐人权限后发，原生 WDM/DGN 候选过滤有 ClientStatic 证据，双人显示待实机 | [NOTI-0x001B.md](game/server-to-client/NOTI-0x001B.md) |
 | `0x00` NOTI | `0x007C` | `ENTER_GAMEWORLD_COMPLETE` | **阶段闸点** | 双向验证结束 | [NOTI-0x007C.md](game/server-to-client/NOTI-0x007C.md) |
-| `0x00` NOTI | `0x0009` | `PARTY_INFO` | Notification / baseline、refresh、settings、host-change、clear | ClientVerified（A21 type-0/type-1/type-2/clear；原生 ID `0x11` add/update/delete） | [NOTI-0x0009.md](game/server-to-client/NOTI-0x0009.md) |
+| `0x00` NOTI | `0x0009` | `PARTY_INFO` | Notification / baseline、refresh、settings、host-change、clear | ClientVerified（A21 type-0/type-1/type-2/clear；原生 ID `0x11` add/update/delete），#280 城镇单人弹窗已实测，副本中途离场及攻坚未测 | [NOTI-0x0009.md](game/server-to-client/NOTI-0x0009.md) |
 | `0x00` NOTI | `0x000B` | `USER_UDP_IP_PORT` | Notification / 队员 P2P 端点 | Implemented（双端已上报建队 UI 通过；待逐帧归因/回落/P2P） | [NOTI-0x000B.md](game/server-to-client/NOTI-0x000B.md) |
 | `0x00` NOTI | `0x0099` | `PARTY_MEMBER_REALTIME_INFO` | Notification / 队员实时摘要 | ClientVerified（A21 城镇名册与查询）；ClientStatic（队员虚弱缓存） | [NOTI-0x0099.md](game/server-to-client/NOTI-0x0099.md) |
 | `0x00` NOTI | `0x000D` | `ITEM_LIST` | Notification / 入场背包快照 | ClientVerified（A21 101 字节条目及虚拟材料槽；本服账号材料在同账号换角后余额一致；本次换角 S2C body 未归档） | [NOTI-0x000D.md](game/server-to-client/NOTI-0x000D.md) |

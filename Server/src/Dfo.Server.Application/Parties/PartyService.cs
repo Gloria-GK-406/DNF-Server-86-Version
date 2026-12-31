@@ -513,15 +513,8 @@ public sealed partial class PartyService(
                 DirectoryChange: new PartyDirectoryChange(previous, null)));
         }
 
-        long? previousLeadershipVersion = null;
-        ImmutableArray<CharacterId> clearAudience = [characterId];
         if (party.IsLeader(characterId))
         {
-            previousLeadershipVersion = party.LeadershipVersion;
-            clearAudience = party.Members
-                .Where(value => value is not null)
-                .Select(value => value!.Character.CharacterId)
-                .ToImmutableArray();
             ForgetRequestsTo(characterId);
             party.PromoteBeforeDeparture(characterId);
         }
@@ -530,9 +523,9 @@ public sealed partial class PartyService(
         Part(characterId);
         var snapshot = Snapshot(party);
         return PartyOperationResult.Success(new PartyNotificationPlan(
-            clearAudience, snapshot,
+            [characterId], snapshot,
             ClearPartyKey: party.Key,
-            ClearLeadershipVersion: previousLeadershipVersion ?? party.LeadershipVersion,
+            ClearLeadershipVersion: party.LeadershipVersion,
             ClearPartyGeneration: party.Generation,
             ClearPartyRevision: party.Revision,
             DirectoryChange: new PartyDirectoryChange(previous, DirectoryScopeOf(party))));
@@ -835,9 +828,8 @@ public sealed partial class PartyService(
                 throw new InvalidOperationException("Only a departing leader can be succeeded.");
             var successor = Members.First(member =>
                 member is not null && member.Character.CharacterId != departingLeaderCharacterId)!;
-            LeaderCharacterId = successor.Character.CharacterId;
-            LeadershipVersion++;
-            Revision++;
+            // Keep the wire identity: A21 compares the old and new rosters to offer the last member a choice.
+            TransferLeadership(successor.Character.CharacterId);
         }
 
         internal void Remove(CharacterId characterId)

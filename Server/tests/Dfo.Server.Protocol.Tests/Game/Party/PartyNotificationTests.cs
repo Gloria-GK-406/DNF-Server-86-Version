@@ -1026,7 +1026,7 @@ public sealed class PartyNotificationTests
     }
 
     [Fact]
-    public async Task Leader_leave_rekeys_client_party_by_clearing_old_id_before_new_full_roster()
+    public async Task Explicit_rekey_clears_the_old_id_before_the_new_full_roster()
     {
         await TestGameplay.RunAsync(async () =>
         {

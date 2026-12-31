@@ -41,7 +41,7 @@ public sealed class SessionDepartureCharacterizationTests
 {
     /// <summary>The notification stages, in the order the departure announces them.</summary>
     private static readonly string[] Announced =
-        ["store-visitors", "town-peers", "party", "raid", "conversation", "friends", "recent-partners", "guild"];
+        ["store-visitors", "party", "town-peers", "raid", "conversation", "friends", "recent-partners", "guild"];
 
     /// <summary>
     /// The stages that register entries in the departure's ordered group: all of them, the ones addressed by character
@@ -49,13 +49,13 @@ public sealed class SessionDepartureCharacterizationTests
     /// </summary>
     private static readonly string[] Registered = Announced;
 
-    /// <summary>How each registered stage is delivered. The party stage keeps its own required delivery inside the group.</summary>
+    /// <summary>How each registered stage is delivered. Only the owner's failure stops the group.</summary>
     private static readonly Dictionary<string, OutboundDelivery> DeliveryOf = new()
     {
         ["owner"] = OutboundDelivery.Required,
         ["store-visitors"] = OutboundDelivery.BestEffort,
         ["town-peers"] = OutboundDelivery.BestEffort,
-        ["party"] = OutboundDelivery.Required,
+        ["party"] = OutboundDelivery.BestEffort,
         ["raid"] = OutboundDelivery.BestEffort,
         ["conversation"] = OutboundDelivery.BestEffort,
         ["friends"] = OutboundDelivery.BestEffort,
@@ -375,7 +375,7 @@ public sealed class SessionDepartureCharacterizationTests
         Assert.Equal([around.Friend.CharacterId], Characters(published[online].Audience));
         Assert.Equal(SelectedCharacter, ((FriendCameOnline)published[online].Notification).Character);
 
-        Assert.Equal([nameof(SessionCleanupAnnounced), "PartyRosterChanged", nameof(TownParticipantPublished)],
+        Assert.Equal(["PartyRosterChanged", nameof(SessionCleanupAnnounced), nameof(TownParticipantPublished)],
             Collapse(world.Xo.Messages(around.Peer.ConnectionId).Select(message => ((XoProjected)message).Notification)));
         var friendHeard = world.Xo.Messages(around.Friend.ConnectionId).Select(message => ((XoProjected)message).Notification).ToList();
         Assert.True(friendHeard.IndexOf(nameof(FriendWentOffline)) >= 0

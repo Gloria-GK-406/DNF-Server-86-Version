@@ -81,7 +81,7 @@ public sealed class DungeonDepartureFinishCharacterizationTests
             [
                 .. Cleared(buff, departing),
                 (departing, PartyRoster),
-                .. PartyUpdate(remaining, hostChanged: leaderGivesUp),
+                .. PartyUpdate(remaining),
                 (departing, GiveUp), (departing, Weakness), (departing, UserState), (departing, UserArea), (departing, AreaUsers),
             ],
             run.Sequence());
@@ -101,7 +101,7 @@ public sealed class DungeonDepartureFinishCharacterizationTests
         await run.WireAsync(departing, LeaveParty, []);
 
         Assert.Equal(
-            [.. Cleared(buff, departing), (departing, PartyRoster), .. PartyUpdate(remaining, hostChanged: leaderLeaves)],
+            [.. Cleared(buff, departing), (departing, PartyRoster), .. PartyUpdate(remaining)],
             run.Sequence());
         Assert.Equal([run.Session(remaining)], run.Deliveries.Find(run.RunId));
         Assert.Empty(cards.Calls);
@@ -147,7 +147,7 @@ public sealed class DungeonDepartureFinishCharacterizationTests
         await run.F.Services.GetRequiredService<INetworkConnectionLifecycleDispatcher>()
             .DispatchDisconnectedAsync(run.Connection(departing), default);
 
-        Assert.Equal(PartyUpdate(remaining, hostChanged: leaderDisconnects), run.Sequence());
+        Assert.Equal(PartyUpdate(remaining), run.Sequence());
         Assert.Equal([run.Session(remaining)], run.Deliveries.Find(run.RunId));
         Assert.Empty(cards.Calls);
     }
@@ -168,11 +168,10 @@ public sealed class DungeonDepartureFinishCharacterizationTests
         buff == Buff.Guild ? [(side, BuffRemoved), (side, DungeonBuffs)] : [];
 
     /// <summary>
-    /// What the remaining member is sent when the other leaves the party: realtime, endpoints and roster, preceded by
-    /// a host-change roster when the leader was the one who left.
+    /// The survivor gets the same refresh even when taking over leadership, without an intervening clear.
     /// </summary>
-    private static (Side, ushort)[] PartyUpdate(Side remaining, bool hostChanged) =>
-        [.. hostChanged ? new[] { (remaining, PartyRoster) } : [], (remaining, PartyRealtime), (remaining, PartyEndpoints), (remaining, PartyRoster)];
+    private static (Side, ushort)[] PartyUpdate(Side remaining) =>
+        [(remaining, PartyRealtime), (remaining, PartyEndpoints), (remaining, PartyRoster)];
 
     private static CardCall Cancel(SelectedSessionIdentity session, TwoMemberRun run) =>
         new(nameof(IDungeonCardPresentationControl.Cancel), session.CharacterId, run.RunId);
