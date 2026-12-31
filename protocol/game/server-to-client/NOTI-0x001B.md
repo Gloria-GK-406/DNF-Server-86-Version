@@ -148,6 +148,8 @@ A21 的顺序是：两个关注度 `u32`、深渊权益名单人数及对应的 
 
 **CurrentImplementation / Confirmed**。交互选图在正文偏移 8 写入 `u8 M`，随后是 M 个小端 `u16` 队伍槽位。单人使用槽位 0，保留组队空槽，不用线上用户编号。编码最多接受 8 项，第二个计数仍写 0。队伍 N 人时，绝望塔层数偏移为 `15 + 3N + 2M`，正文长 `34 + 3N + 2M`。定向进入和入场成功后的补发均为 M=0。见[编码器](../../../Server/src/Dfo.Server.Protocol/Game/DungeonSelection/DungeonSelectionSlice.cs)和[选图实包测试](../../../Server/tests/Dfo.Server.Application.Tests/World/HellAccessSelectionTests.cs)。
 
-**参照实现 / High**。`ServerS4A21/Server/DfoServer/Network/Handlers/Dungeon/DungeonEntryHandler.cs` 将 `member.SlotIndex` 写入 `BlockedSlots`。A21 对列表值的具体消费、低等级行为、单人及组队按钮与快捷键仍待实机确认。
+**参照实现 / High**。`ServerS4A21/Server/DfoServer/Network/Handlers/Dungeon/DungeonEntryHandler.cs` 将 `member.SlotIndex` 写入 `BlockedSlots`。A21 对列表值的具体消费、低等级行为、组队按钮与快捷键仍待实机确认。
+
+**ClientVerified / Confirmed（2026-12-31）**。A21 单人选图时，同一角色在时空之门可点击深渊按钮，在斯曼工业基地（能源中心）和寂静城不可点击。三处选图日志的未取得权益人数依次为 0、1、1。详见[实机记录](../../../Document/tasks/issue-281-hell-access/user-test.md)。
 
 **2026-11-29 深渊队友任务提示（ClientStatic）**：固定转储 `6BD2746D…53507` 中，RVA `0x00D90470` 读取正文偏移 8 的计数，`0x00D90488` 循环读 `u16`。计数大于 0 且 `0x00D904B9` 的本地对象虚方法结果至少为 `0x31` 时，`0x00D904C0` 取本地化文本 `0x1537`，由 `0x00D904D4`、`0x00D904DB` 调显示。中、日文资源均说明存在未完成深渊任务的队员，深渊按钮无法激活。该提示只证实深渊专用语义；列表每项身份及普通地图前置提示仍需独立证据。
