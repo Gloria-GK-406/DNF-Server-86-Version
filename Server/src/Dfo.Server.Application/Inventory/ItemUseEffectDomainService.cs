@@ -192,8 +192,7 @@ internal sealed class ItemUseEffectDomainService(ICharacterItemUseDomainService 
             if (debits.Count > 0)
                 footprint.RecordInventorySlots(session, [.. debits.Select(debit => debit.Cost.Slot)]);
         }
-        SharedEffectRow? selected = path == UsePath.SharedEffect && rule.SharedEffectRows.Count > 0
-            ? SharedEffectRewardService.Select(rule.SharedEffectRows, Random.Shared.NextInt64) : null;
+        var selected = path == UsePath.SharedEffect ? plan.SharedEffect : null;
         var opening = selected is { PoolId: > 0 } row
             ? await sharedRewards.ApplyAsync(session, row.PoolId, plan.Effects, at, footprint, ct).ConfigureAwait(false)
             : path is UsePath.LuckyStarAction or UsePath.GuildExtensionAction or UsePath.TransformationAction

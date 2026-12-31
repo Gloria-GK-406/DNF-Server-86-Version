@@ -61,7 +61,10 @@ public sealed record PetStomachChange(Dfo.Server.Abstractions.Creatures.Creature
 /// <param name="Usage">The character's usage record for this item, required when the item has a daily limit.</param>
 public sealed record ItemUseSituation(int? DungeonId, Dfo.Server.Abstractions.Persistence.ConsumableUsageRow? Usage);
 
-public sealed record ItemUsePlan(ItemUsability Status, IReadOnlyList<DomainEffect> Effects);
+public sealed record ItemUsePlan(ItemUsability Status, IReadOnlyList<DomainEffect> Effects)
+{
+    public SharedEffectRow? SharedEffect { get; init; }
+}
 
 /// <summary>What an item's registered owner settled beyond the generic receipt, for its own frames to present.</summary>
 /// <remarks>The trunk carries it without reading it; each owner derives its own record and registers the frames that present it.</remarks>

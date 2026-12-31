@@ -11,28 +11,6 @@ namespace Dfo.Server.Application.Inventory;
 internal sealed class SharedEffectRewardService(IPackageOpeningRuleService packages,
     IOpeningInventoryDomainService inventory, ICharacterDomainService characters)
 {
-    internal static SharedEffectRow Select(IReadOnlyList<SharedEffectRow> rows, Func<long, long> next)
-    {
-        long total = 0;
-        foreach (var row in rows)
-        {
-            if (row.Weight <= 0)
-                throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid shared effect weight.");
-            total += row.Weight;
-        }
-        if (total == 0)
-            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Empty shared effect distribution.");
-        // Use the authored total without rounding individual rows or leaving an unclaimed interval.
-        var draw = next(total);
-        if (draw < 0 || draw >= total) throw new ArgumentOutOfRangeException(nameof(next));
-        foreach (var row in rows)
-        {
-            draw -= row.Weight;
-            if (draw < 0) return row;
-        }
-        throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Missing shared effect outcome.");
-    }
-
     public async ValueTask<OpeningEffectsApplication> ApplyAsync(SelectedSessionIdentity session, int pool,
         IReadOnlyList<DomainEffect> costs, DateTimeOffset at, IEffectFootprintRecorder footprint, CancellationToken ct)
     {

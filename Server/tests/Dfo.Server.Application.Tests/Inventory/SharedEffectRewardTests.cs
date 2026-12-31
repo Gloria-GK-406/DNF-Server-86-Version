@@ -18,7 +18,7 @@ public sealed class SharedEffectRewardTests
     public void Draw_selects_the_same_row_for_reward_and_animation(int draw, byte expected)
     {
         SharedEffectRow[] rows = [new(0, 94999, 10), new(1, 5000, 11), new(2, 1, 12)];
-        var row = SharedEffectRewardService.Select(rows, _ => draw);
+        var row = ItemUseEffectRuleService.SelectSharedEffect(rows, _ => draw);
         Assert.Equal(expected, row.Selector);
         Assert.Equal(10 + expected, row.PoolId);
     }
@@ -57,8 +57,8 @@ public sealed class SharedEffectRewardTests
             var rule = await source.GetAsync(id, default);
             Assert.True(rule is { IsReadable: true, IsConsumedOnUse: true, SharedEffectRows.Count: > 0 }, id.ToString());
             all.AddRange(rule.SharedEffectRows);
-            Assert.Equal(0, SharedEffectRewardService.Select(rule.SharedEffectRows, _ => 0).Selector);
-            Assert.Equal(rule.SharedEffectRows[^1], SharedEffectRewardService.Select(rule.SharedEffectRows, total => total - 1));
+            Assert.Equal(0, ItemUseEffectRuleService.SelectSharedEffect(rule.SharedEffectRows, _ => 0).Selector);
+            Assert.Equal(rule.SharedEffectRows[^1], ItemUseEffectRuleService.SelectSharedEffect(rule.SharedEffectRows, total => total - 1));
         }
         Assert.Equal(95, all.Count);
         var pools = all.Select(r => r.PoolId).Where(x => x > 0).Distinct().ToArray();
@@ -83,7 +83,7 @@ public sealed class SharedEffectRewardTests
         using var shop = new CeraShopFixture(useArchive: true);
         var source = shop.Host.Services.GetRequiredService<IItemUseRuleDefinitionSource>();
         var rule = await source.GetAsync(item, default);
-        var row = SharedEffectRewardService.Select(rule!.SharedEffectRows, total =>
+        var row = ItemUseEffectRuleService.SelectSharedEffect(rule!.SharedEffectRows, total =>
         {
             Assert.Equal(expectedTotal, total);
             return draw;
