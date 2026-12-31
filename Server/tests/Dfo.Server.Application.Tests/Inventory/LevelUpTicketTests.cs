@@ -32,6 +32,12 @@ public sealed class LevelUpTicketTests
     {
         using var host = new ShopFixture();
         var source = host.Services.GetRequiredService<IStackableActionDefinitionSource>();
+        var capped = await source.GetAsync(10156788, default);
+        Assert.NotNull(capped);
+        Assert.True(capped.IsReadable);
+        Assert.Equal(85, Assert.Single(capped.ActionOperands));
+        Assert.Equal(84, capped.MaximumLevel);
+        Assert.Equal(10, capped.LevelIncreaseChoices.Count);
         var blessing = await source.GetAsync(10002225, default);
         Assert.NotNull(blessing);
         var increments = Enumerable.Range(0, 512).Select(seed => LevelUpTicketRuleService.DrawIncrease(blessing, seed));
@@ -39,6 +45,28 @@ public sealed class LevelUpTicketTests
         var fixedTen = await source.GetAsync(10004106, default);
         Assert.NotNull(fixedTen);
         Assert.Equal(10, LevelUpTicketRuleService.DrawIncrease(fixedTen, 0));
+    }
+
+    [PvfFact]
+    public async Task Archive_ticket_at_84_commits_once_then_rejects_at_85()
+    {
+        using var fixture = new CeraShopFixture(useArchive: true, configure: services =>
+        {
+            services.AddSingleton<IQuestContentRuleService>(new QuestContent());
+            services.AddSingleton<ICharacterStatDefinitionSource>(new TestCharacterContent());
+            services.AddSingleton<ISkillRuleDefinitionSource>(new LearningContent());
+            services.AddSingleton<ICharacterSkillPointDomainService, CharacterSkillPointDomainService>();
+        });
+        var host = fixture.Host;
+        var scale = host.Services.GetRequiredService<IExperienceRuleService>().CharacterScale();
+        host.Sql($"UPDATE characters SET exp={scale.ExperienceForLevel(84)} WHERE character_id=1; INSERT INTO character_condition(character_id,pc_room_state) VALUES(1,0);");
+        await host.Seed(65, 10156788, 2);
+        await EffectRequestTransport.SendRaw(host, new(1, 0x01A2, 0, 7), [65, 0, 0]);
+        Assert.Null(Assert.Single(host.Sender.Messages.OfType<LevelUpTicketResponse>()).ErrorCode);
+        Assert.Equal(85, host.Scalar("SELECT level FROM characters WHERE character_id=1"));
+        await EffectRequestTransport.SendRaw(host, new(1, 0x01A2, 0, 8), [65, 0, 0]);
+        Assert.NotNull(host.Sender.Messages.OfType<LevelUpTicketResponse>().Last().ErrorCode);
+        Assert.Equal(1, host.Count(10156788));
     }
 
     [Theory]
@@ -164,6 +192,21 @@ public sealed class LevelUpTicketTests
         });
     }
 
+    [Theory]
+    [InlineData(80)]
+    [InlineData(84)]
+    public async Task Ticket_ceiling_limits_both_level_and_experience(byte start)
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            await using var f = Fixture(increase: 10, cap: 85);
+            await Seed(f, start);
+            var result = await Use(f);
+            Assert.Equal(85, result.Progress.Level);
+            Assert.Equal(Scale(f).ExperienceForLevel(85), result.Progress.Experience);
+        });
+    }
+
     private static CharacterExperienceScale Scale(LearningFixture f) => f.Services.GetRequiredService<IExperienceRuleService>().CharacterScale();
     private static async Task Seed(LearningFixture f, byte level)
     {
@@ -176,18 +219,18 @@ public sealed class LevelUpTicketTests
         var result = await TestEffectFootprints.Run(f.Session, cap => f.Services.GetRequiredService<ILevelUpTicketDomainService>().UseAsync(f.Session, Slot, At, cap, default));
         await tx.CommitAsync(default); return result;
     }
-    private static LearningFixture Fixture(int increase = 1) => new(configure: s =>
+    private static LearningFixture Fixture(int increase = 1, int? cap = null) => new(configure: s =>
     {
         s.AddSingleton<ICharacterStatDefinitionSource>(new TestCharacterContent());
-        s.AddSingleton<IStackableActionDefinitionSource>(new ActionSource(increase));
+        s.AddSingleton<IStackableActionDefinitionSource>(new ActionSource(increase, cap));
         s.AddSingleton<IItemUseRuleDefinitionSource>(new FakeItemUseRules((ItemId, ItemUseRules.Potion(0))));
         s.AddSingleton<IQuestContentRuleService>(new QuestContent());
         s.AddSingleton<IOpeningInventoryDomainService>(p => new PaymentInventory(p.GetRequiredService<SqliteDatabase>(), p.GetRequiredService<IApplyEffectsDomainService>()));
     });
-    private sealed class ActionSource(int increase) : IStackableActionDefinitionSource
+    private sealed class ActionSource(int increase, int? cap = null) : IStackableActionDefinitionSource
     {
         public ValueTask<StackableActionDefinition?> GetAsync(int id, CancellationToken ct) => ValueTask.FromResult<StackableActionDefinition?>(
-            new("[level up ticket]", 1, 85, 0, true) { LevelIncrease = increase, BlockedInHardcore = true });
+            new("[level up ticket]", 1, 85, 0, true) { LevelIncrease = increase, ActionOperands = cap.HasValue ? [cap.Value] : [], BlockedInHardcore = true });
     }
     private sealed class QuestContent : IQuestContentRuleService
     {

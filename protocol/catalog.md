@@ -1,5 +1,7 @@
 # 协议清单
 
+2026-12-31 · #41 第三批。A21 [抽奖重置](game/client-to-server/0x0453.md)已捕获请求，[进度通知](game/server-to-client/NOTI-0x0442.md)已确认读取长度。[开盒](game/client-to-server/0x001B.md)增加账号分池去重，[升级券](game/client-to-server/0x01A2.md)接受可选等级上限。服务端候选待 A21 回归，未改婚房 0x03D8。
+
 ## 消耗品、活动券与商城材料（2026-12-30）
 
 **ClientStatic / ContentStatic / CurrentImplementation**。本轮补充[恢复与药剂](game/client-to-server/0x002C.md)、[调级与封装](game/client-to-server/0x0051.md)、[装备开孔](game/client-to-server/0x037A.md)、[宠物换名](game/client-to-server/0x0064.md)、[宠物封印](game/client-to-server/0x03DC.md)、[合成器窗口](game/client-to-server/0x019E.md)、[单开](game/client-to-server/0x00D0.md)和[批量开盒](game/client-to-server/0x0450.md)的内置分派依据。[退点支付](game/client-to-server/0x00D2.md)和[公会改名凭证](game/client-to-server/0x00B3.md)区分场景入口与实际消耗。证据均记录于各页人工区。

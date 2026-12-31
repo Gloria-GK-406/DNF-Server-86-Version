@@ -179,7 +179,9 @@ internal sealed class PvfStackableActionDefinitionSource(PvfArchiveProvider prov
         if (actionName == "[level up ticket]")
         {
             var operands = document.Read(Fields.ActionTypeField);
-            if (operands.Count != 1 || !operands[0].IsString) unreadable = true;
+            if (operands is not ([{ IsString: true }] or
+                [{ IsString: true }, { Kind: PvfTokenKind.Int32, Value: > 0 and <= byte.MaxValue }]))
+                unreadable = true;
             if (document.TryRead(Fields.LevelupRangeField, out var range)) increase = range;
             if (increase <= 0) unreadable = true;
             if (document.Sections.Any(s => s.Name == "[booster info]"))

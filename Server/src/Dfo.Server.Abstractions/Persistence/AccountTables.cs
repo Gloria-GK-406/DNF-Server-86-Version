@@ -137,6 +137,8 @@ public interface IAccountPremiumTable
 /// <summary>The account's progress through the increased-chance lottery.</summary>
 public interface IAccountLotteryProgressTable
 {
+    ValueTask<int> ClaimAsync(AccountId account, int item, int index, CancellationToken token);
+    ValueTask<int> ClearAsync(AccountId account, int item, CancellationToken token);
     ValueTask<IReadOnlyList<AccountLotteryRow>> ReadAsync(
         AccountId accountId, CancellationToken cancellationToken);
 }

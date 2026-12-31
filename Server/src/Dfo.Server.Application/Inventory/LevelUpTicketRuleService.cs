@@ -23,11 +23,12 @@ internal sealed class LevelUpTicketRuleService(IStackableActionDefinitionSource 
         if (action is not { IsReadable: true, Action: "[level up ticket]", LevelIncrease: > 0 })
             throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Not a supported level-up ticket.");
         var scale = experience.CharacterScale();
+        var ceiling = action.ActionOperands is [var cap] ? Math.Min(cap, scale.TopLevel) : scale.TopLevel;
         if (progress.Level < Math.Max(1, action.MinimumLevel) || progress.Level > action.MaximumLevel
-            || progress.Level >= scale.TopLevel || hardcore && action.BlockedInHardcore
+            || progress.Level >= ceiling || hardcore && action.BlockedInHardcore
             || action.ExpiresAtUnixSeconds > 0 && at.ToUnixTimeSeconds() >= action.ExpiresAtUnixSeconds)
             throw new OpeningRejectedException(OpeningRejection.ItemUnusable, "Ticket level, mode or expiration restriction.");
-        var target = (byte)Math.Min(scale.TopLevel, (long)progress.Level + DrawIncrease(action, seed));
+        var target = (byte)Math.Min(ceiling, (long)progress.Level + DrawIncrease(action, seed));
         var all = await quests.AllAsync(ct).ConfigureAwait(false);
         var cleared = state.Cleared.Select(x => new ClearedQuest(x.QuestId, x.Mark)).ToArray();
         // Match the upstream stage boundary, excluding event, hidden and unnamed stories.

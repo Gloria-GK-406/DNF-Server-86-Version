@@ -417,6 +417,7 @@ public sealed class CommandRegistrationTests : IDisposable
             (ClientMessageType.GamePackageOpening, typeof(Dfo.Server.Protocol.Game.PackageOpening.PackageOpeningRequest), typeof(Dfo.Server.Protocol.Game.PackageOpening.GamePackageOpeningCommand)),
             (ClientMessageType.GameCompoundItem, typeof(Dfo.Server.Protocol.Game.CompoundItem.CompoundItemRequest), typeof(Dfo.Server.Protocol.Game.CompoundItem.GameCompoundItemCommand)),
             (ClientMessageType.GameLotteryOpening, typeof(Dfo.Server.Protocol.Game.LotteryOpening.LotteryOpeningRequest), typeof(Dfo.Server.Protocol.Game.LotteryOpening.GameLotteryOpeningCommand)),
+            (ClientMessageType.GameLotteryReset, typeof(Dfo.Server.Protocol.Game.LotteryOpening.LotteryResetRequest), typeof(Dfo.Server.Protocol.Game.LotteryOpening.GameLotteryResetCommand)),
             (ClientMessageType.GameVendingMachine, typeof(Dfo.Server.Protocol.Game.VendingMachine.VendingMachineRequest), typeof(Dfo.Server.Protocol.Game.VendingMachine.GameVendingMachineCommand)),
             (ClientMessageType.GameEpicCraft, typeof(Dfo.Server.Protocol.Game.EpicCraft.EpicCraftRequest), typeof(Dfo.Server.Protocol.Game.EpicCraft.GameEpicCraftCommand)),
             (ClientMessageType.GameAvatarPackageOpening, typeof(Dfo.Server.Protocol.Game.AvatarPackageOpening.AvatarPackageOpeningRequest), typeof(Dfo.Server.Protocol.Game.AvatarPackageOpening.GameAvatarPackageOpeningCommand)),

@@ -16,11 +16,90 @@ namespace Dfo.Server.Application.Tests.Inventory;
 
 public sealed class LotteryOpeningTests
 {
-    private sealed class Draw(long ticket) : ILotteryRandomSource
+    [Dfo.Server.Testing.PvfFact]
+    public async Task Failed_claim_write_rolls_back_both_box_and_prize()
+    {
+        using var shop = Fixture(configure: s => s.AddSingleton<ILotteryRandomSource, FirstRemaining>());
+        await shop.Host.Seed(65, 10007572, 2);
+        shop.Host.Sql("CREATE TRIGGER fail_claim BEFORE INSERT ON account_increase_chance_lottery_progress BEGIN SELECT RAISE(ABORT,'claim'); END");
+        await Network(shop, 10);
+        Assert.Null(Assert.Single(shop.Host.Sender.Messages.OfType<LotteryOpeningResponse>()).Result);
+        Assert.Equal(2, shop.Host.Count(10007572));
+        Assert.Equal(0, shop.Host.Count(10007573));
+        Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM account_increase_chance_lottery_progress"));
+    }
+
+    private sealed class FirstRemaining : ILotteryRandomSource
+    {
+        public long NextInt64(long exclusiveUpperBound) => 0;
+    }
+
+    [Dfo.Server.Testing.PvfTheory]
+    [InlineData(10007572, 9)]
+    [InlineData(10004887, 20)]
+    [InlineData(10004888, 20)]
+    [InlineData(10004889, 20)]
+    public async Task Progress_skips_won_rows_and_resets_at_declared_threshold(int pot, int threshold)
+    {
+        using var shop = Fixture(configure: s => s.AddSingleton<ILotteryRandomSource, FirstRemaining>());
+        await shop.Host.Seed(65, pot, threshold + 1);
+        var seen = new HashSet<int>();
+        for (var i = 0; i < threshold; i++)
+        {
+            var result = await Command(shop);
+            Assert.Equal(77, shop.Encode(new LotteryOpeningResponse(result)).Length);
+            Assert.True(seen.Add(Assert.Single(result.Receipt.Rewards).ItemId));
+            Assert.Equal(i, result.Progress!.NewIndex);
+            Assert.Equal((i + 1) % threshold, shop.Host.Scalar("SELECT COUNT(*) FROM account_increase_chance_lottery_progress"));
+        }
+        Assert.Equal(0, (await Command(shop)).Progress!.NewIndex);
+        Assert.Equal(100000, shop.Host.Gold);
+    }
+
+    [Dfo.Server.Testing.PvfFact]
+    public async Task Reset_requires_matching_slot_claims_and_gold_and_charges_once()
+    {
+        const int pot = 10007572;
+        using var shop = Fixture(configure: s => s.AddSingleton<ILotteryRandomSource, FirstRemaining>());
+        await shop.Host.Seed(65, pot, 3);
+        await Network(shop, 10);
+        var host = shop.Host;
+        const string count = "SELECT COUNT(*) FROM account_increase_chance_lottery_progress WHERE item_template_id=10007572";
+        Assert.Equal(1, host.Scalar(count));
+        async Task<bool> Reset(ushort seq, int item = pot)
+        {
+            await EffectRequestTransport.Send(host, new LotteryResetRequest(new(1, 0x0453, 0, seq), 65, item));
+            return host.Sender.Messages.OfType<LotteryResetResponse>().Last().Success;
+        }
+        Assert.False(await Reset(11));
+        Assert.Equal(1, host.Scalar(count));
+        host.Sql("UPDATE character_stats SET carried_gold=5000000 WHERE character_id=1; INSERT INTO account_increase_chance_lottery_progress VALUES(1,10004887,0);");
+        Assert.False(await Reset(12, 10004887));
+        Assert.True(await Reset(13));
+        Assert.False(await Reset(14));
+        Assert.Equal(3000000, host.Gold);
+        Assert.Equal(2, host.Count(pot));
+        Assert.Equal(0, host.Scalar(count));
+        Assert.Equal(1, host.Scalar("SELECT COUNT(*) FROM account_increase_chance_lottery_progress"));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    [InlineData(2, 3)]
+    [InlineData(6, 3)]
+    public void Remaining_weights_keep_original_indexes(long ticket, int expected)
+    {
+        OpeningWeightedReward[] pool = [new(new(1, 1), 2), new(new(2, 1), 90), new(new(3, 1), 0), new(new(4, 1), 5)];
+        Assert.Equal(expected, Dfo.Server.Application.Inventory.LotteryOpeningDomainService.DrawRemaining(
+            pool, new HashSet<int> { 1 }, new Draw(ticket, 7)));
+    }
+
+    private sealed class Draw(long ticket, long total = 100000) : ILotteryRandomSource
     {
         public long NextInt64(long exclusiveUpperBound)
         {
-            Assert.Equal(100000, exclusiveUpperBound);
+            Assert.Equal(total, exclusiveUpperBound);
             return ticket;
         }
     }

@@ -1,4 +1,6 @@
 using Dfo.Server.Abstractions.Accounts;
+using Dfo.Server.Abstractions.Persistence;
+using Dfo.Server.Data.Accounts;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Content;
@@ -66,7 +68,8 @@ internal sealed class LotteryOpeningDomainService(IOpeningInventoryDomainService
     IPackageOpeningRuleService rules, ILotteryRuleService selector, ICharacterDomainService characters,
     IDomainTransactionAccessor transactions, TimeProvider clock,
     IPremiumServiceRuleService premiumRules, IPremiumServiceUsageDomainService usage, IOpeningEffectPlanRuleService plans,
-    IServerBroadcastRuleService broadcasts, IEventService events, ICharacterBusinessInventoryDomainService bags)
+    IServerBroadcastRuleService broadcasts, IEventService events, ICharacterBusinessInventoryDomainService bags,
+    IAccountLotteryProgressTable progress, ILotteryRandomSource random)
     : ILotteryOpeningDomainService
 {
     public async ValueTask<LotteryOpeningResult> ExecuteAsync(SelectedSessionIdentity session, BusinessSlot slot,
@@ -95,13 +98,30 @@ internal sealed class LotteryOpeningDomainService(IOpeningInventoryDomainService
         }
         var quickBarFull = await inventory.EmptySlotCountAsync(session, BusinessInventorySpace.QuickSlot, token).ConfigureAwait(false) <= 0;
         await inventory.RequireRoomAsync(session, selector.RoomBeforeDrawing(quickBarFull, source.Count), token).ConfigureAwait(false);
-        var reward = selector.Roll(source.ItemId);
+        int? index = null;
+        int claimedCount = 0;
+        if (definition.LotteryProgress is { } policy)
+        {
+            if (mode != 0) throw Reject("Progress lotteries only support single draws.");
+            var rows = await progress.ReadAsync(session.AccountId, token).ConfigureAwait(false);
+            var claimed = rows.Where(r => r.ItemTemplateId == source.ItemId).Select(r => r.RewardIndex).ToHashSet();
+            claimedCount = claimed.Count;
+            var choices = definition.Pools[0].Choices;
+            if (claimedCount >= policy.ResetAfter || claimed.Any(i => i < 0 || i >= choices.Length))
+                throw Reject("Lottery progress does not match the pool.");
+            index = DrawRemaining(choices, claimed, random);
+        }
+        var reward = index is int chosen ? definition.Pools[0].Choices[chosen].Reward : selector.Roll(source.ItemId);
         var goldReward = reward.ItemId == 0 && reward.Count > 0;
         if (goldReward && mode != 0) throw Reject("Gold pots have no double opening.");
         var grants = await rules.PrepareAsync([reward], now, token).ConfigureAwait(false);
         var prepared = grants[0];
         var equipmentReward = !goldReward && IsSupportedEquipment(prepared);
-        var stackableReward = !goldReward && IsSupportedStackable(prepared);
+        var stackableReward = !goldReward && (IsSupportedStackable(prepared)
+            || index.HasValue && (prepared.Item.Placement.Destination.Space == BusinessInventorySpace.VirtualResource
+                || prepared.Item.Placement.Destination.Space == BusinessInventorySpace.CreatureConsumable
+                    && prepared.Item.Placement.WorldClass == ItemWorldClass.Interchangeable)
+                && prepared.Item.PremiumType == 0 && !prepared.Item.ExpandsWhenGranted);
         if (!goldReward && !equipmentReward && !stackableReward)
             throw Reject($"This lottery result variant is not supported yet (pot={source.ItemId}, reward={reward.ItemId}, count={reward.Count}).");
         if (equipmentReward && reward.Count != 1)
@@ -126,14 +146,70 @@ internal sealed class LotteryOpeningDomainService(IOpeningInventoryDomainService
                 ? receipt.Rewards.Length == (mode == 1 ? 2 : 1)
                     && receipt.Rewards.All(x => x.ItemId == reward.ItemId && x.Count == 1 && x.Slot is not null && x.Snapshot is not null)
                 : receipt.Rewards.Length >= 1
-                    && receipt.Rewards.All(x => x.ItemId == reward.ItemId && x.Count > 0 && x.Slot is not null && x.Snapshot is not null)
+                    && receipt.Rewards.All(x => x.ItemId == reward.ItemId && x.Count > 0 && x.Slot is not null
+                        && (x.Snapshot is not null || x.Slot.Value.Space == BusinessInventorySpace.VirtualResource
+                            && receipt.Updates.Count(u => u.Slot == x.Slot) == 1))
                     && receipt.Rewards.Sum(x => (long)x.Count) == reward.Count;
         if (!validReceipt)
             throw Reject("Unexpected lottery receipt layout.");
         // Pot pools carry no broadcast column; the 70 server announced by the prize's rarity instead.
         if (equipmentReward && await broadcasts.IsNotableLotteryPrizeAsync(reward.ItemId, token).ConfigureAwait(false))
             await events.EnqueueAsync(new BoxRewardAnnounced(session.CharacterId, source.ItemId, reward.ItemId), token).ConfigureAwait(false);
-        return new(receipt, slot, gold);
+        LotteryProgressSnapshot? snapshot = null;
+        if (index is int won && definition.LotteryProgress is { } rule)
+        {
+            if (claimedCount + 1 == rule.ResetAfter)
+            {
+                if (await progress.ClearAsync(session.AccountId, source.ItemId, token).ConfigureAwait(false) != claimedCount)
+                    throw Reject("Lottery progress changed during automatic reset.");
+            }
+            else if (await progress.ClaimAsync(session.AccountId, source.ItemId, won, token).ConfigureAwait(false) != 1)
+                throw Reject("Lottery claim failed.");
+            snapshot = await SnapshotAsync(session.AccountId, source.ItemId, won, token).ConfigureAwait(false);
+        }
+        return new(receipt, slot, gold) { Progress = snapshot };
+    }
+
+    internal static int DrawRemaining(IReadOnlyList<OpeningWeightedReward> choices, IReadOnlySet<int> claimed,
+        ILotteryRandomSource random)
+    {
+        long total = 0;
+        for (var i = 0; i < choices.Count; i++)
+            if (!claimed.Contains(i)) total += choices[i].Weight;
+        if (total <= 0) throw Reject("No lottery reward remains.");
+        var ticket = random.NextInt64(total);
+        if (ticket < 0 || ticket >= total) throw Reject("Invalid lottery ticket.");
+        for (var i = 0; i < choices.Count; i++)
+            if (!claimed.Contains(i) && (ticket -= choices[i].Weight) < 0) return i;
+        throw Reject("Lottery weights did not cover the ticket.");
+    }
+
+    public async ValueTask<LotteryResetResult> ResetAsync(SelectedSessionIdentity session, BusinessSlot slot,
+        int itemId, IEffectFootprintRecorder footprint, CancellationToken token)
+    {
+        footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
+        _ = transactions.Current ?? throw new InvalidOperationException("Lottery reset requires a transaction.");
+        var source = await inventory.SourceAsync(session, slot, clock.GetUtcNow(), token).ConfigureAwait(false);
+        if (source.ItemId != itemId) throw Reject("Lottery slot changed.");
+        selector.RequireDeclared(itemId);
+        var definition = await rules.DefinitionAsync(itemId, OpeningPackageKind.Lottery, token).ConfigureAwait(false);
+        if (definition.LotteryProgress is not { ResetGold: > 0 } policy) throw Reject("Manual reset unavailable.");
+        // Clearing first rejects a repeated click before charging. Insufficient gold rolls the delete back.
+        if (await progress.ClearAsync(session.AccountId, itemId, token).ConfigureAwait(false) == 0)
+            throw Reject("No claims to reset.");
+        var gold = await characters.Get(session.CharacterId).TrySpendGoldAsync(policy.ResetGold, token).ConfigureAwait(false)
+            ?? throw new OpeningRejectedException(OpeningRejection.MissingMaterial, "Insufficient gold for reset.");
+        return new(gold, await SnapshotAsync(session.AccountId, itemId, null, token).ConfigureAwait(false));
+    }
+
+    private async ValueTask<LotteryProgressSnapshot> SnapshotAsync(AccountId account, int item, int? won, CancellationToken token)
+    {
+        var rows = await progress.ReadAsync(account, token).ConfigureAwait(false);
+        var entries = rows.GroupBy(r => r.ItemTemplateId)
+            .Select(g => new AccountLotteryProgressEntryState(g.Key, g.Select(r => checked((byte)r.RewardIndex)).ToArray()))
+            .ToList();
+        if (entries.All(e => e.ItemTemplateId != item)) entries.Add(new(item, []));
+        return new(item, won, entries);
     }
     private static bool IsSupportedEquipment(OpeningPreparedGrant grant) =>
         grant.Item.Placement.WorldClass == ItemWorldClass.Equipment
