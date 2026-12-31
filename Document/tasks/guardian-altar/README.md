@@ -54,7 +54,7 @@
 | UpstreamReference | `E:/Project/DNF/ServerS4A21` | HEAD `04e04b43c65c464a9f48833dcaa5d06725342919`；存在未跟踪参考备份目录。当前源码检索仅找到协议枚举，未定位到守护者祭坛玩法实现，不把缺少检索命中扩大为所有历史版本从未实现 |
 | CurrentImplementation | 本工作区 | 领域、持久化、协议及调度已接入；按最新用户授权维护默认端口验收实例，实际运行身份见deployment |
 | WireCaptured | 本任务无 | 不以静态机器区代替真实双向样本 |
-| ClientVerified | 有限玩法范围 | 玩家确认第1关简单正常、中等出怪恢复、召唤及升级／设置初步正常、复活币显示正常；明确接受原生死亡倒计时并授权PR收尾。其余实测边界见验收记录 |
+| ClientVerified | 有限玩法范围 | 玩家确认第1关简单正常、中等出怪恢复、召唤及升级／设置初步正常。玩家确认角色死亡与基地被毁后不弹复活币界面。其余实测边界见验收记录 |
 
 常用客户端与研究副本的哈希不同，二者都已独立运行内容测试及入口地图扫描，所列守护者内容检查均通过。
 旧探索文档中的2026-10-11 PVF与上游哈希不再作为本次当前输入身份。
@@ -83,7 +83,7 @@
 | 生存 | 保留中心、能量、冷却与同一roomVersion；3秒轮间间隔后切换PVF时间线，无重新Loading；99轮上限或无奖励次数后终局 |
 | 升级／重置 | 三类升级验证原生声明等级区间与真实星数；装卸／交换校验归属和旧ID；金币洗星返回余额并重建槽位；成就只能领取一次 |
 | 退出／回城 | 复用精确会话拆除与DungeonParticipantLeft；结果超时复用既有TownArrival投影；普通团灭计时器不抢先结束此模式 |
-| 持久化／日切 | Schema唯一owner新增character_guardian_altar与guardian_altar_settlements；revision CAS；每日按现有06:00规则补足3次免费，额外次数保留；打开／读取及操作时刷新 |
+| 持久化／日切 | Schema唯一owner新增character_guardian_altar与guardian_altar_settlements；revision CAS；每日按现有06:00规则按 PVF 补足免费次数，额外次数保留；打开／读取及操作时刷新 |
 
 协议字节与发送顺序统一见[祭坛流程](../../../protocol/patterns/flow-guardian-altar.md)及各协议页。
 0392–039A已注册请求与响应；035B/C/D、0360/1/2已注册通知。035E无明确字段证据不构造，035F是原生测试路径，

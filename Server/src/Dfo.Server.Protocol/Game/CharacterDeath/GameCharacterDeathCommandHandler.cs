@@ -112,6 +112,10 @@ internal sealed partial class GameCharacterDeathCommandHandler : ICommandHandler
             if (scheduled && guardian.Find(committed.RunId) is { } ending)
                 logger.LogInformation("Guardian altar death scheduled character={CharacterId} run={RunId} reason={Reason} occurred={OccurredAt} eplpDue={Deadline}",
                     session.CharacterId, committed.RunId, ending.EndReason, occurredAt, ending.Deadline);
+            // A21 opens the generic revival dialog on NOTI 0020. A solo altar run ends via
+            // NOTI 0360 even when the center was lost before the player's death report.
+            await outbox.RegisterExplicitAsync(connectionId, new([new CharacterDeathResponse()], []), token).ConfigureAwait(false);
+            return;
         }
         var notification=new CharacterLifeStateNotification(session.WireUserId);
         var secondary=registry.Find(committed.RunId)
