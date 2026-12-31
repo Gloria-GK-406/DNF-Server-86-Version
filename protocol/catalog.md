@@ -1,5 +1,7 @@
 # 协议清单
 
+2026-12-31 · #41 [答题开题](game/client-to-server/0x03AA.md)与[提交](game/client-to-server/0x03AB.md)已有三档实机样本，正式扣盒和奖励结算已实现，待实机复测。
+
 2026-12-31 · #41 第三批。A21 [抽奖重置](game/client-to-server/0x0453.md)已捕获请求，[进度通知](game/server-to-client/NOTI-0x0442.md)已确认读取长度。[开盒](game/client-to-server/0x001B.md)增加账号分池去重，[升级券](game/client-to-server/0x01A2.md)接受可选等级上限。服务端候选待 A21 回归，未改婚房 0x03D8。
 
 ## 消耗品、活动券与商城材料（2026-12-30）

@@ -122,6 +122,7 @@ internal static class InventoryRegistration
         services.TryAddSingleton<ISpecialConsumableEffectPlanRuleService, SpecialConsumableEffectPlanRuleService>();
         services.TryAddSingleton<IMagicBoxOpeningDomainService, MagicBoxOpeningDomainService>();
         services.TryAddSingleton<ILotteryRandomSource, LotteryRandomSource>();
+        services.TryAddSingleton<IQuizBoxDomainService, QuizBoxDomainService>();
         services.TryAddSingleton<ILotteryRuleService, LotteryRuleService>();
         services.TryAddSingleton<IVendingMachineRuleService, VendingMachineRuleService>();
         services.TryAddSingleton<IVendingMachineDomainService, VendingMachineDomainService>();

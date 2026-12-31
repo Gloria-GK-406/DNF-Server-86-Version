@@ -315,6 +315,21 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             typeSection.Values.Skip(1).Any(value => value.Kind != PvfTokenKind.Int32))) errors.Add("Invalid stackable type");
         var typeToken = typeSection?.Values.FirstOrDefault();
         var type = typeToken is { IsString: true } token ? text(token).ToLowerInvariant() : "";
+        if (type == "[quiz item]")
+        {
+            int Pool(string tag)
+            {
+                var matches = sections.Where(s => s.Name == tag).ToArray();
+                return matches is [{ Values: [{ Kind: PvfTokenKind.Int32, Value: > 0 } value] }] ? value.Value : 0;
+            }
+            var correct = Pool("[correct answer]");
+            var incorrect = Pool("[incorrect answer]");
+            if (correct == 0 || incorrect == 0 || correct == id || incorrect == id
+                || typeSection?.Values is not [_, { Kind: PvfTokenKind.Int32, Value: 0 }])
+                errors.Add("Invalid quiz box pools.");
+            return new(id, OpeningPackageKind.Quiz, [], [], 0, 0, 0, 1, false, errors.ToImmutable())
+                { QuizPools = (correct, incorrect) };
+        }
         var lotteryWidth = LotteryRowWidth(type);
         var kind = lotteryWidth != 0 ? OpeningPackageKind.Lottery : type switch
         {

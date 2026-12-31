@@ -3,7 +3,7 @@ using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Abstractions.Content;
 
-public enum OpeningPackageKind { Unsupported, MagicBox, Package, AvatarPackage, Selection, Lottery }
+public enum OpeningPackageKind { Unsupported, MagicBox, Package, AvatarPackage, Selection, Lottery, Quiz }
 public enum OpeningPackageActivity { None, GrowthEquipment, PhoenixWeapon }
 public sealed record OpeningWeightedReward(OpeningReward Reward, int Weight);
 public sealed record OpeningRewardPool(int Draws, ImmutableArray<OpeningWeightedReward> Choices)
@@ -24,6 +24,7 @@ public sealed record OpeningPackageDefinition(int ItemId, OpeningPackageKind Kin
 {
     /// <summary>A marked selection requires this activity to prepare and record the grant.</summary>
     public OpeningPackageActivity RequiredActivity { get; init; }
+    public (int Correct, int Incorrect)? QuizPools { get; init; }
     public LotteryProgressRule? LotteryProgress { get; init; }
     public int GoldCost { get; init; }
     public ImmutableArray<long> CumulativeWeights { get; init; } = [];
