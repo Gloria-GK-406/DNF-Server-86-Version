@@ -8,7 +8,7 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Application.Inventory;
 
-internal sealed class QuizBoxDomainService(ICharacterInventoryEntryRepository bags, IPackageOpeningDefinitionSource content,
+internal sealed class QuizBoxDomainService(ICharacterInventoryEntryRepository bags,
     IOpeningInventoryDomainService inventory, IPackageOpeningRuleService rules, IOpeningEffectPlanRuleService plans,
     ICharacterDomainService characters, TimeProvider clock) : IQuizBoxDomainService
 {
@@ -17,8 +17,12 @@ internal sealed class QuizBoxDomainService(ICharacterInventoryEntryRepository ba
 
     public async ValueTask<int?> OpenAsync(SelectedSessionIdentity session, short slot, int item, CancellationToken ct)
     {
-        if (await content.GetAsync(item, ct).ConfigureAwait(false) is not
-            { Kind: OpeningPackageKind.Quiz, Diagnostics.IsEmpty: true, QuizPools: not null }) return null;
+        try
+        {
+            var box = await rules.DefinitionAsync(item, OpeningPackageKind.Quiz, ct).ConfigureAwait(false);
+            if (box.QuizPools is null) return null;
+        }
+        catch (OpeningRejectedException) { return null; }
         var stored = await bags.LoadCharacterAsync(session.AccountId, session.CharacterId, ct).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         if (!stored.CharacterItems.Any(row => row.ContainerId.TryGetCharacterOwner(out _, out var type)

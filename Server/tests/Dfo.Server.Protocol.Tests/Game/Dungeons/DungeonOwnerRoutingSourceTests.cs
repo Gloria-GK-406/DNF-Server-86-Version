@@ -309,6 +309,10 @@ public sealed class DungeonOwnerRoutingSourceTests(ITestOutputHelper output)
             "A replayed room command cannot alter a newer room or transfer the same donation again."),
         new(Rule.Stale, "Game/EventReward/EventRewardRegistration.cs", "HandleAsync", 1,
             "An old phantom-anvil claim cannot grant the reward of the next game day or activity season."),
+        new(Rule.Stale, "Game/QuizBox/QuizBoxSlice.cs", "HandleAsync", 1,
+            "A stale opening must not replace the current quiz challenge."),
+        new(Rule.Stale, "Game/QuizBox/QuizAnswerCommandHandler.cs", "HandleAsync", 1,
+            "A stale answer must not settle the current quiz box."),
         new(Rule.Stale, "Game/FatigueReward/FatigueRewardSlice.cs", "HandleAsync", 1,
             "A replayed claim cannot consume the next game's daily fatigue reward."),
 
