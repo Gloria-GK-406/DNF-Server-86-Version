@@ -78,6 +78,7 @@ public sealed class HellRewardRuleServiceTests
 
     private sealed class Parties : IHellDungeonDefinitionSource
     {
+        public ValueTask<IReadOnlyList<int>> AccessQuestsAsync(int worldMapId, CancellationToken ct) => throw new NotSupportedException();
         public ValueTask<HellDungeonDefinition?> GetAsync(int id, CancellationToken ct) => throw new NotSupportedException();
         public ValueTask<HellPartyDefinition> GetPartyAsync(CancellationToken ct) =>
             ValueTask.FromResult(new HellPartyDefinition([new(1, 100) { RewardRollCount = 8 }, new(2, 100) { RewardRollCount = 6 }], []));

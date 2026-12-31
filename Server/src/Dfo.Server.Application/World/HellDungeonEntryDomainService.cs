@@ -13,6 +13,18 @@ internal sealed class HellDungeonEntryDomainService(IHellDungeonEntryRuleService
     IPartyService parties, IPartyHellInterestDomainService interest, IDomainTransactionAccessor transactions,
     IEnumerable<IHellEntryOfferSource> offers, TimeProvider clock) : IHellDungeonEntryDomainService
 {
+    public async ValueTask<IReadOnlyList<byte>> BlockedSlotsAsync(byte townId, byte areaId, PartySnapshot party, CancellationToken ct)
+    {
+        var required = await hellRules.GateAccessQuestsAsync(townId, areaId, ct).ConfigureAwait(false);
+        if (required.Count == 0) return [];
+
+        var blocked = new List<byte>();
+        foreach (var member in party.Members)
+            if (!await admission.HasRequiredQuestsAsync(member.Character.AccountId, member.CharacterId, required, ct).ConfigureAwait(false))
+                blocked.Add(member.Slot);
+        return blocked;
+    }
+
     public async ValueTask<DungeonEntryAttempt> EnterRandomAsync(DungeonEntryContext context, CancellationToken ct)
     {
         if (!hellRules.CanConsiderRandomEntry(context.DungeonId, context.RequestMode, context.PracticeMode,

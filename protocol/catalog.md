@@ -1589,6 +1589,8 @@ DGN120／121／122以独立大会领域服务复用统一门禁、单Cell四轮�
 
 ## 2026-11-28 随机深渊前置取证（#140）
 
+**CurrentImplementation / #281**。[NOTI 001B 主动深渊权益名单](game/server-to-client/NOTI-0x001B.md#主动深渊权益名单)在交互选图时同步全队缺少权益的槽位，[CMD 0010](game/client-to-server/0x0010.md) 按相同任务规则重新校验。**ClientVerified（2026-12-31）**。A21 单人选图在时空之门可点击深渊按钮，在斯曼工业基地和寂静城不可点击。组队界面、提示与快捷键待验。
+
 **ClientStatic / CurrentImplementation。** [NOTI 00CF](game/server-to-client/NOTI-0x00CF.md#a21-队伍深渊关注度)、[NOTI 001B](game/server-to-client/NOTI-0x001B.md#a21-深渊关注度初始投影) 和 [NOTI 0023](game/server-to-client/NOTI-0x0023.md#a21-通关结算深渊关注度) 投影同一队伍关注度。客户端侧人数 ≤1 时清零。普通深渊界面低于 PVF 门槛 63 时显示「无」。生产路由按已批准的 JP86 规则在普通准入上判定随机命中，并沿用 [NOTI 001C](game/server-to-client/NOTI-0x001C.md#a21-深渊房间坐标) 的深渊房投影。隔离双端实机确认固定命中及结算值 80 时显示「高」。原服累计、概率和生命周期仍待取证。[规则与实机记录](../Document/tasks/a21-issue-140/evidence-and-acceptance.md)
 
 ## 2026-10-07 主动深渊入场（CurrentImplementation）

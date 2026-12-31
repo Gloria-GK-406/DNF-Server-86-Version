@@ -200,7 +200,7 @@ PVF 档案中不存在统一的 `[dungeon type]` 枚举（仅少数特例家族�
 | `MissingRequiredItem` | `0x11` | 普通材料或费用不足 |
 | `MissingHellTicket` | `0x1B` | 深渊门票不足 |
 | `LevelTooLow` | `0xAC`（主动深渊 `0x6F`） | 等级不足 |
-| `MissingPrerequisite` / `HellQuestNotCleared` | `0x07` | 前置条件不满足 |
+| `MissingPrerequisite` / `HellQuestNotCleared` | `0x13` | 前置条件不满足 |
 | `InsufficientFatigue` | `0x16` | 疲劳不足（附阻挡成员槽位） |
 | `AlreadyInDungeon` / 会话不可用 | `0x13` | 当前选择状态不可用 |
 | `MemberEntryLimitReached` | `0xAD` | 成员次数/权限限制 |
@@ -208,8 +208,8 @@ PVF 档案中不存在统一的 `[dungeon type]` 枚举（仅少数特例家族�
 
 ### 3.2 进图到通关、再次挑战与离场主链路
 
-1. **进入选图（`CMD 0x000F`）**：记录按连接代次绑定的选图意图（`0` 为交互普通，非零为定向剧情；若刚从普通局点再次挑战退出则保留 `OrdinaryRechallenge` 分区避免误入剧情过滤）。推送 `NOTI 0x0002`（属性）、`0x0003`（`UserState=0x01`）、`0x001A`（UDP 主机槽位）。同批成员离开城镇后，仅向原共享区域的剩余观察者发送[选图离场增量](../../../protocol/game/server-to-client/NOTI-0x0017.md#选图离开共享区域)，保留实际回城位置。取消选图走普通回城投影。（1 级新角色进城会自动发 `0x000F=10000` → `0x0010=10000` 进入教程副本，走同一条通用流程。）
-2. **选定入场（`CMD 0x0010`）**：A21 请求 15B（`u32 dungeonId + u8 difficulty + ...`）。路由并完成准入/扣费/建房后，依次推送 `NOTI 0x001B`（37B，含绝望塔下一层）、`NOTI 0x001C`（32B，副本/难度/迷宫/Boss 坐标）、`NOTI 0x001D`（`START_MAP`，含首房 Actor 表与可破坏物掉落表）、`NOTI 0x019F`（助战）及 `NOTI 0x0024`（疲劳更新）。进入选图与选定入场只读取各成员的入场视图，不组装完整角色视图（见[角色域当前视图窄读](../character/README.md#2-在线身份精确会话与运行期当前视图)）。
+1. **进入选图（`CMD 0x000F`）**：记录按连接代次绑定的选图意图（`0` 为交互普通，非零为定向剧情；若刚从普通局点再次挑战退出则保留 `OrdinaryRechallenge` 分区避免误入剧情过滤）。推送 `NOTI 0x0002`（属性）、`0x0003`（`UserState=0x01`）、`0x001A`（UDP 主机槽位）。未延迟选图的成员还会收到 [`0x001B`](../../../protocol/game/server-to-client/NOTI-0x001B.md)，包含绝望塔下一层和交互选图的深渊权益名单。同批成员离开城镇后，仅向原共享区域的剩余观察者发送[选图离场增量](../../../protocol/game/server-to-client/NOTI-0x0017.md#选图离开共享区域)，保留实际回城位置。取消选图走普通回城投影。（1 级新角色进城会自动发 `0x000F=10000` → `0x0010=10000` 进入教程副本，走同一条通用流程。）
+2. **选定入场（`CMD 0x0010`）**：A21 请求 15B（`u32 dungeonId + u8 difficulty + ...`）。路由并完成准入/扣费/建房后，仅对缺少选图前序或延迟选图的成员补发空名单 `NOTI 0x001B`。随后推送 `NOTI 0x001C`（32B，副本/难度/迷宫/Boss 坐标）、`NOTI 0x001D`（`START_MAP`，含首房 Actor 表与可破坏物掉落表）、`NOTI 0x019F`（助战）及 `NOTI 0x0024`（疲劳更新）。进入选图与选定入场只读取各成员的入场视图，不组装完整角色视图（见[角色域当前视图窄读](../character/README.md#2-在线身份精确会话与运行期当前视图)）。
 3. **装载开闸（`CMD 0x0025` → `NOTI 0x001E`）**：全员加载完成后发 `NOTI 0x001E` 开闸；若角色带有未恢复虚弱，在首房首次加载完成紧随其后补发 `NOTI 0x0021` 保持战斗惩罚。
 4. **切房与房间机关（`CMD 0x002D`）**：校验门连通与当前房清场状态，首次进新房创建 Cell 并扣疲劳，重访发省略 Actor/地面物的 `NOTI 0x001D`。特殊房间机关（如疑惑之村电梯控制物件 `1113`）由 `DungeonDeadlineScheduler` 驱动阶段推进（每 15 秒一阶段，60 秒内清怪正常停梯右出、超时坠落左出）并经 `NOTI 0x00FE` 同步。
 5. **清场与通关结算（`NOTI 0x001F` → `NOTI 0x0023`）**：

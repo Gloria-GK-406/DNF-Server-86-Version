@@ -274,6 +274,16 @@ internal sealed partial class GameDungeonSelectionCommandHandler
             if (selection.Origins.Count > 0)
                 intent = intent with { GuildSelection = selection };
         }
+        IReadOnlyList<byte> blockedSlots = [];
+        if (intent.Kind == DungeonEntryIntentKind.Interactive)
+        {
+            // A return from a run may have consumed the intent and left only the saved town position.
+            var gate = onlineCharacters.StandingOf(session)?.Area ?? entryIntents.Find(session)?.SelectionOrigin;
+            var position = onlineCharacters.PositionOf(session) ?? standing;
+            blockedSlots = await workUnits.ReadOnlyAsync(execution, new("hell-selection-access", []),
+                token => hell.BlockedSlotsAsync(gate?.TownId ?? position.TownId, gate?.AreaId ?? position.AreaId,
+                    roster, token), cancellationToken).ConfigureAwait(false);
+        }
         var wireUserIds = attached
             .Select(value => value.Session.WireUserId)
             .ToImmutableArray();
@@ -288,12 +298,13 @@ internal sealed partial class GameDungeonSelectionCommandHandler
             transit.LeaveTown(selecting, TownAreaDepartureReason.DungeonSelection),
             cancellationToken).ConfigureAwait(false);
         logger.LogInformation(
-            "Enter select dungeon {ConnectionId} user={WireUserId}: selection={Selection} intent={Intent} "
+            "Enter select dungeon {ConnectionId} user={WireUserId}: selection={Selection} intent={Intent} blockedHellCount={BlockedHellCount} "
                 + "town={TownId} area={AreaId}->0xFF pos=({X},{Y})",
             context.Connection.ConnectionId,
             session.WireUserId,
             message.Selection,
             intent,
+            blockedSlots.Count,
             standing.TownId,
             standing.AreaId,
             standing.X,
@@ -369,7 +380,8 @@ internal sealed partial class GameDungeonSelectionCommandHandler
                 if (await sao.ReadStatusAsync(cancellationToken).ConfigureAwait(false) is { } saoProgress)
                     notifications.Add(new SaoCurrentFloorNotification(saoProgress));
                 notifications.Add(new EnterSelectDungeonNotification(
-                    wireUserIds, checked((ushort)(tower?.NextFloor ?? 1)), roster.HellInterest, roster.AncientGateInterest));
+                    wireUserIds, checked((ushort)(tower?.NextFloor ?? 1)), roster.HellInterest, roster.AncientGateInterest)
+                    { BlockedHellSlots = blockedSlots });
                 if (roster.HellInterest != 0)
                     notifications.Add(new HellPartyInterestNotification(roster.HellInterest));
             }

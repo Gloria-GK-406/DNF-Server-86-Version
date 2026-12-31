@@ -106,7 +106,8 @@ internal sealed partial class DungeonEntryCoordinator
                 {
                     DungeonEntryFailure.ConfigurationInvalid or DungeonEntryFailure.HellConfigurationInvalid => LogLevel.Warning,
                     DungeonEntryFailure.DungeonNotFound or DungeonEntryFailure.DifficultyNotUnlocked
-                        or DungeonEntryFailure.PartyLimitExceeded or DungeonEntryFailure.SoloQuestRequired => LogLevel.Information,
+                        or DungeonEntryFailure.HellQuestNotCleared or DungeonEntryFailure.PartyLimitExceeded
+                        or DungeonEntryFailure.SoloQuestRequired => LogLevel.Information,
                     _ => LogLevel.Debug,
                 };
                 logger.Log(refusalLevel, "Dungeon {DungeonId} entry refused: {Failure}, code=0x{ErrorCode:X2}, memberSlot={BlockedSlot}, requestedDifficulty={RequestedDifficulty}, detail={Detail}",

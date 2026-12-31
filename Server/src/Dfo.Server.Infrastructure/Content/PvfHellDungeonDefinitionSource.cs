@@ -12,7 +12,8 @@ internal sealed class PvfHellDungeonDefinitionSource(PvfArchiveProvider provider
 {
     private readonly Lock gate = new();
     private readonly Dictionary<int, HellDungeonDefinition?> cache = [];
-    private Dictionary<int, Area>? areas;
+    private sealed record AreaIndex(Dictionary<int, Area> ByDungeon, Dictionary<int, Area> ByWorldMap);
+    private AreaIndex? areas;
     private IReadOnlyDictionary<int, string>? dungeons;
     private IReadOnlyDictionary<int, string>? maps;
     private IReadOnlyDictionary<int, string>? aiCharacters;
@@ -27,7 +28,7 @@ internal sealed class PvfHellDungeonDefinitionSource(PvfArchiveProvider provider
         lock (gate)
         {
             DungeonIndexes();
-            return areas.Count + dungeons.Count + maps.Count;
+            return areas.ByDungeon.Count + dungeons.Count + maps.Count;
         }
     }
 
@@ -37,6 +38,16 @@ internal sealed class PvfHellDungeonDefinitionSource(PvfArchiveProvider provider
         areas ??= ReadAreas();
         dungeons ??= Paths("dungeon");
         maps ??= Paths("map");
+    }
+
+    public ValueTask<IReadOnlyList<int>> AccessQuestsAsync(int worldMapId, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        lock (gate)
+        {
+            areas ??= ReadAreas();
+            return ValueTask.FromResult<IReadOnlyList<int>>(areas.ByWorldMap.GetValueOrDefault(worldMapId)?.Quests ?? []);
+        }
     }
 
     public ValueTask<HellDungeonDefinition?> GetAsync(int dungeonId, CancellationToken token)
@@ -64,13 +75,15 @@ internal sealed class PvfHellDungeonDefinitionSource(PvfArchiveProvider provider
     private int[] Ints(PvfDocument doc, string name) => doc.Sections.FirstOrDefault(x => x.Name == name) is { } section
         ? Ints(section, name) : [];
 
-    private Dictionary<int, Area> ReadAreas()
+    private AreaIndex ReadAreas()
     {
-        var result = new Dictionary<int, Area>();
-        // Admission-only WDMs can be absent from the UI list (same distinction as upstream).
-        var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (_, relative) in PvfListFile.Read(Archive, "worldmap/worldmap.lst"))
-            paths.Add(relative.StartsWith("worldmap/", StringComparison.OrdinalIgnoreCase) ? relative : "worldmap/" + relative);
+        var result = new AreaIndex([], []);
+        // Keep admission-only WDMs even when no selection gate references them.
+        var listed = PvfListFile.Read(Archive, "worldmap/worldmap.lst").ToLookup(
+            row => row.RelativePath.StartsWith("worldmap/", StringComparison.OrdinalIgnoreCase)
+                ? row.RelativePath : "worldmap/" + row.RelativePath,
+            row => row.Id, StringComparer.OrdinalIgnoreCase);
+        var paths = new SortedSet<string>(listed.Select(group => group.Key), StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < Archive.FileCount; i++)
         {
             var entry = Archive.GetEntry(i);
@@ -89,6 +102,8 @@ internal sealed class PvfHellDungeonDefinitionSource(PvfArchiveProvider provider
             var passes = Enumerable.Range(0, free.Length / 2).Select(i => new HellTicketAlternative(free[i * 2], free[i * 2 + 1]))
                 .ToImmutableArray();
             var area = new Area(quests, passes, Ints(doc, "[item condition]").Where(x => x > 0).ToImmutableArray());
+            foreach (var key in listed[path])
+                result.ByWorldMap.Add(key, area);
             // The [dungeon] stream is dungeonId [in progress]? questId, not a flat ID list.
             var inside = false;
             var values = new List<PvfToken>();
@@ -102,7 +117,9 @@ internal sealed class PvfHellDungeonDefinitionSource(PvfArchiveProvider provider
             var ids = values.Where(x => x.Kind == PvfTokenKind.Int32).Select(x => x.Value).ToArray();
             if (ids.Length % 2 != 0) throw new InvalidDataException($"{path}: incomplete dungeon/quest pair.");
             for (var at = 0; at < ids.Length; at += 2)
-                if (ids[at] > 0) result.TryAdd(ids[at], area);
+                if (ids[at] > 0 && !result.ByDungeon.TryAdd(ids[at], area)
+                    && !result.ByDungeon[ids[at]].Quests.ToHashSet().SetEquals(quests))
+                    throw new InvalidDataException($"{path}: conflicting hell access quests for dungeon {ids[at]}.");
         }
         return result;
     }
@@ -110,7 +127,7 @@ internal sealed class PvfHellDungeonDefinitionSource(PvfArchiveProvider provider
     private HellDungeonDefinition? ReadDungeon(int id)
     {
         DungeonIndexes();
-        if (!areas.TryGetValue(id, out var area) || !dungeons.TryGetValue(id, out var path)) return null;
+        if (!areas.ByDungeon.TryGetValue(id, out var area) || !dungeons.TryGetValue(id, out var path)) return null;
         var doc = Open("dungeon/" + path);
         if (doc is null) return null;
         var rooms = new Dictionary<int, HellRoomDefinition>();

@@ -17,7 +17,7 @@ WDM 并调用列表构建器 `0x0231D490`。WDM 条目谓词 `0x00A64AC0` 对任
 
 ## A21 深渊关注度初始投影
 
-**ClientStatic / Confirmed。** b1 `VA 0x01190202` 从正文 offset 0 读取 `u32`，写入与 [NOTI 0x00CF](NOTI-0x00CF.md#a21-队伍深渊关注度) 相同的关注度标量 `VA 0x03A5CEC0`。`0x011902A7–0x0119034A` 还原当前队伍人数后，人数 ≤1 时以 0 覆盖该值。`VA 0x01190358` 从 offset 4 读取下一 `u32`，写入 [古代之门关注度](NOTI-0x02FC.md) 的保护标量 `VA 0x03A5CEC8`。深渊的人数覆盖发生在读取第二个标量前。随后两个 `u8` 计数分别控制 `u16` 数组，两个数组的业务语义待验证。镜像与指令依据见 [NOTI 0x00CF](NOTI-0x00CF.md#a21-队伍深渊关注度) 和 [A21 地图通知前缀](../../../Document/abyss-research-20261007/client.md#地图通知真实前缀)。
+**ClientStatic / Confirmed。** b1 `VA 0x01190202` 从正文 offset 0 读取 `u32`，写入与 [NOTI 0x00CF](NOTI-0x00CF.md#a21-队伍深渊关注度) 相同的关注度标量 `VA 0x03A5CEC0`。`0x011902A7–0x0119034A` 还原当前队伍人数后，人数 ≤1 时以 0 覆盖该值。`VA 0x01190358` 从 offset 4 读取下一 `u32`，写入 [古代之门关注度](NOTI-0x02FC.md) 的保护标量 `VA 0x03A5CEC8`。深渊的人数覆盖发生在读取第二个标量前。随后两个 `u8` 计数分别控制 `u16` 数组，第一个数组见[主动深渊权益名单](#主动深渊权益名单)，第二个数组的业务语义待验证。镜像与指令依据见 [NOTI 0x00CF](NOTI-0x00CF.md#a21-队伍深渊关注度) 和 [A21 地图通知前缀](../../../Document/abyss-research-20261007/client.md#地图通知真实前缀)。
 
 **CurrentImplementation。** 首字段写选图队伍的深渊关注度整数部分。#73 分支的第二字段写本队古代之门关注度整数部分。虚拟队伍两个字段均为 0。[当前编码器](../../../Server/src/Dfo.Server.Protocol/Game/DungeonSelection/DungeonSelectionSlice.cs)
 
@@ -127,10 +127,10 @@ u16 towerOfDespairFloor    ← 单人时位于 body 偏移 14
 （[副本段对照](../../patterns/data/traces/a21-dungeon-wire-20260826.md)），以及产出那份参照的
 服务端自己的构包器。
 
-**37 字节，不是 19。**
+**单人空名单样本为 37 字节。**
 
 本仓此前那 19 字节来自旧客户端的构包器，与 A21 的形状**在任何偏移上都对不齐**。
-A21 的顺序是：两个零 `i32`、地狱任务封禁槽位数、一个零字节、用户数，随后每个用户
+A21 的顺序是：两个关注度 `u32`、深渊权益名单人数及对应的 `u16` 数组、一个零字节、用户数，随后每个用户
 `{u16 userId, u8 0}`，再是一个零 `i32`、绝望塔当前层数 `u16`、一个零 `u16`、一个零 `i32`、
 两个零字节、两个零 `i32`、最后一个零字节。
 
@@ -140,8 +140,16 @@ A21 的顺序是：两个零 `i32`、地狱任务封禁槽位数、一个零字�
 **发送时机也变了。** 本仓此前在 `ENTER_SELECT_DUNGEON` 的回包里发它；参照是在
 `SELECT_DUNGEON` 的回包里发，紧跟在第二个 CMD `0x000F` 接受字节之后。
 
-**2026-10-11 更正（ClientStatic，High）：** A21 仍有绝望塔层数字段，单人 body offset 18 的 `u16`，每增加一个用户偏移增加 3。handler RVA `0xD90190` 读到该字段后调用塔模块 setter RVA `0xA13E20`，clamp 到 1..100，存入对象 `+0x1CC`。此前把参照样本的 1 误当成常量，导致服务端进度推进而 UI 一直第一层。当前构包改为角色下一层，其他未知字段仍保持原值；只在选图流程发此包，不用于战斗中刷新次数。
+**2026-10-11 更正（ClientStatic，High）：** A21 仍有绝望塔层数字段，单人空名单 body offset 18 的 `u16`，每增加一个用户偏移增加 3。handler RVA `0xD90190` 读到该字段后调用塔模块 setter RVA `0xA13E20`，clamp 到 1..100，存入对象 `+0x1CC`。此前把参照样本的 1 误当成常量，导致服务端进度推进而 UI 一直第一层。当前构包改为角色下一层，其他未知字段仍保持原值；只在选图流程发此包，不用于战斗中刷新次数。
 
 复核 dump SHA-256：`aaae24216e0e260afa528445775e767d104f658fd68fdad21ec7bb601b9c8a3d`，客户端 SHA-256：`1F8244D3F7309BBE2FDE4299E1863A894F6B28D5707BF01732980585B20B00DD`。本次修改后仍待 ClientVerified。
+
+## 主动深渊权益名单
+
+**CurrentImplementation / Confirmed**。交互选图在正文偏移 8 写入 `u8 M`，随后是 M 个小端 `u16` 队伍槽位。单人使用槽位 0，保留组队空槽，不用线上用户编号。编码最多接受 8 项，第二个计数仍写 0。队伍 N 人时，绝望塔层数偏移为 `15 + 3N + 2M`，正文长 `34 + 3N + 2M`。定向进入和入场成功后的补发均为 M=0。见[编码器](../../../Server/src/Dfo.Server.Protocol/Game/DungeonSelection/DungeonSelectionSlice.cs)和[选图实包测试](../../../Server/tests/Dfo.Server.Application.Tests/World/HellAccessSelectionTests.cs)。
+
+**参照实现 / High**。`ServerS4A21/Server/DfoServer/Network/Handlers/Dungeon/DungeonEntryHandler.cs` 将 `member.SlotIndex` 写入 `BlockedSlots`。A21 对列表值的具体消费、低等级行为、组队按钮与快捷键仍待实机确认。
+
+**ClientVerified / Confirmed（2026-12-31）**。A21 单人选图时，同一角色在时空之门可点击深渊按钮，在斯曼工业基地（能源中心）和寂静城不可点击。三处选图日志的未取得权益人数依次为 0、1、1。详见[实机记录](../../../Document/tasks/issue-281-hell-access/user-test.md)。
 
 **2026-11-29 深渊队友任务提示（ClientStatic）**：固定转储 `6BD2746D…53507` 中，RVA `0x00D90470` 读取正文偏移 8 的计数，`0x00D90488` 循环读 `u16`。计数大于 0 且 `0x00D904B9` 的本地对象虚方法结果至少为 `0x31` 时，`0x00D904C0` 取本地化文本 `0x1537`，由 `0x00D904D4`、`0x00D904DB` 调显示。中、日文资源均说明存在未完成深渊任务的队员，深渊按钮无法激活。该提示只证实深渊专用语义；列表每项身份及普通地图前置提示仍需独立证据。

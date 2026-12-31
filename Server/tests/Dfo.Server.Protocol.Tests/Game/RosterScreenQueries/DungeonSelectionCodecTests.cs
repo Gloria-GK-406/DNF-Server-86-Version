@@ -21,6 +21,34 @@ public sealed class DungeonSelectionCodecTests
     private static readonly EntrySpawnState Spawn =
         new(TownId: 3, AreaId: 7, X: 0x1234, Y: -2, Direction: 5, AreaState: 3, IsTransient: false);
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Hell_slots_preserve_interest_users_floor_and_suffix(int count)
+    {
+        ushort[] users = [0x0102, 0x0304];
+        byte[] slots = [0, 3];
+        var baseline = DungeonSelectionPayloadCodec.EncodeEnterSelectDungeon(users, 72, 63, 85);
+        var body = DungeonSelectionPayloadCodec.EncodeEnterSelectDungeon(users, 72, 63, 85, slots[..count]);
+        Assert.Equal(baseline[..8], body[..8]);
+        Assert.Equal(count, body[8]);
+        for (var i = 0; i < count; i++)
+            Assert.Equal(slots[i], BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(9 + 2 * i)));
+        Assert.Equal(baseline[9..], body[(9 + 2 * count)..]);
+        Assert.Equal(72, BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(15 + 3 * users.Length + 2 * count)));
+    }
+
+    [Fact]
+    public void Invalid_hell_slot_lists_cannot_shift_the_client_past_its_buffer()
+    {
+        ushort[] users = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        Assert.Throws<InvalidDataException>(() => DungeonSelectionPayloadCodec.EncodeEnterSelectDungeon(
+            users, blockedHellSlots: [0, 1, 2, 3, 4, 5, 6, 7, 8]));
+        Assert.Throws<InvalidDataException>(() => DungeonSelectionPayloadCodec.EncodeEnterSelectDungeon(
+            users, blockedHellSlots: [1, 1]));
+    }
+
     [Fact]
     public void Selection_and_dedicated_notification_encode_the_same_hell_interest_field()
     {

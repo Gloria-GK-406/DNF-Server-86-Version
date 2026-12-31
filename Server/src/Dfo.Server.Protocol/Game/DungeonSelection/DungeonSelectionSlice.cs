@@ -126,6 +126,8 @@ internal sealed record UdpHostNotification(byte HostSlot = 0) : IGameNotiMessage
 internal sealed record EnterSelectDungeonNotification(
     ImmutableArray<ushort> WireUserIds, ushort DespairFloor = 1, uint HellInterest = 0, uint AncientGateInterest = 0) : IGameNotiMessage
 {
+    public IReadOnlyList<byte> BlockedHellSlots { get; init; } = [];
+
     public EnterSelectDungeonNotification(ushort wireUserId)
         : this(ImmutableArray.Create(wireUserId))
     {
@@ -254,11 +256,11 @@ internal static class DungeonSelectionPayloadCodec
 
     public static byte[] EncodeUdpHost(byte hostSlot) => [hostSlot];
 
-    /// <summary>NOTI 0x001B as A21 builds it: 37 bytes for a party of one.</summary>
+    /// <summary>NOTI 0x001B as A21 builds it: 37 bytes for an unblocked party of one.</summary>
     /// <remarks>
     /// The nineteen-byte shape this replaces came from the older client's builder and lines up with
-    /// A21's at no offset. A21's own builder writes, in order: two zero <c>i32</c>s, a count of
-    /// hell-quest blocked slots, a zero byte, the user count, then <c>{u16 userId, u8 0}</c> per
+    /// A21's at no offset. A21's own builder writes, in order: two interest values, a count of
+    /// blocked slots and their u16 indices, a zero byte, the user count, then <c>{u16 userId, u8 0}</c> per
     /// user, then a zero <c>i32</c>, the despair floor <c>u16</c>, a zero <c>u16</c>, a zero <c>i32</c>, two
     /// zero bytes, two zero <c>i32</c>s and a final zero byte.
     ///
@@ -273,7 +275,7 @@ internal static class DungeonSelectionPayloadCodec
         EncodeEnterSelectDungeon([wireUserId]);
 
     public static byte[] EncodeEnterSelectDungeon(IReadOnlyList<ushort> wireUserIds, ushort despairFloor = 1,
-        uint hellInterest = 0, uint ancientGateInterest = 0)
+        uint hellInterest = 0, uint ancientGateInterest = 0, IReadOnlyList<byte>? blockedHellSlots = null)
     {
         ArgumentNullException.ThrowIfNull(wireUserIds);
         if (wireUserIds.Count is 0 or > byte.MaxValue)
@@ -282,11 +284,17 @@ internal static class DungeonSelectionPayloadCodec
             throw new InvalidDataException("Dungeon-selection users must be distinct.");
         if (despairFloor is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(despairFloor));
 
-        using var stream = new MemoryStream(34 + (wireUserIds.Count * 3));
+        blockedHellSlots ??= [];
+        if (blockedHellSlots.Count > 8 || blockedHellSlots.Count > wireUserIds.Count
+            || blockedHellSlots.Any(slot => slot >= 8) || blockedHellSlots.Distinct().Count() != blockedHellSlots.Count)
+            throw new InvalidDataException("Invalid dungeon-selection hell slots.");
+
+        using var stream = new MemoryStream(34 + wireUserIds.Count * 3 + blockedHellSlots.Count * 2);
         using var writer = new BinaryWriter(stream);
         writer.Write(hellInterest);
         writer.Write(ancientGateInterest);
-        writer.Write((byte)0);   // hell-quest blocked slot count
+        writer.Write(checked((byte)blockedHellSlots.Count));
+        foreach (var slot in blockedHellSlots) writer.Write((ushort)slot);
         writer.Write((byte)0);
         writer.Write(checked((byte)wireUserIds.Count));
         foreach (var wireUserId in wireUserIds)
@@ -339,7 +347,7 @@ internal sealed class EnterSelectDungeonEncoder
         OnePayload(
             GameProtocol.EnterSelectDungeonNotificationType,
             DungeonSelectionPayloadCodec.EncodeEnterSelectDungeon(message.WireUserIds, message.DespairFloor,
-                message.HellInterest, message.AncientGateInterest));
+                message.HellInterest, message.AncientGateInterest, message.BlockedHellSlots));
 }
 
 /// <summary>

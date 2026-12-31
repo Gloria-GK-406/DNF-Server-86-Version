@@ -3,6 +3,7 @@ using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Accounts;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Inventory;
+using Dfo.Server.Data.Parties;
 
 namespace Dfo.Server.Abstractions.World;
 
@@ -39,6 +40,7 @@ public sealed record HellPartyDefinition(
 
 public interface IHellDungeonDefinitionSource
 {
+    ValueTask<IReadOnlyList<int>> AccessQuestsAsync(int worldMapId, CancellationToken cancellationToken);
     ValueTask<HellDungeonDefinition?> GetAsync(int dungeonId, CancellationToken cancellationToken);
     ValueTask<HellPartyDefinition> GetPartyAsync(CancellationToken cancellationToken);
 }
@@ -65,6 +67,7 @@ public interface IHellEntryOfferSource
 
 public interface IHellDungeonEntryRuleService
 {
+    ValueTask<IReadOnlyList<int>> GateAccessQuestsAsync(byte townId, byte areaId, CancellationToken cancellationToken);
     ValueTask<HellDungeonDefinition?> GetRulesAsync(int dungeonId, CancellationToken cancellationToken);
     bool CanConsiderRandomEntry(int dungeonId, byte requestMode, byte practiceMode, int participantCount);
     int RandomEntryChance(decimal interest);
@@ -78,6 +81,7 @@ public interface IHellDungeonEntryRuleService
 
 public interface IHellDungeonEntryDomainService
 {
+    ValueTask<IReadOnlyList<byte>> BlockedSlotsAsync(byte townId, byte areaId, PartySnapshot party, CancellationToken cancellationToken);
     ValueTask<DungeonEntryAttempt> EnterManualAsync(DungeonEntryContext context, CancellationToken cancellationToken);
     ValueTask<DungeonEntryAttempt> EnterRandomAsync(DungeonEntryContext context, CancellationToken cancellationToken);
 }
