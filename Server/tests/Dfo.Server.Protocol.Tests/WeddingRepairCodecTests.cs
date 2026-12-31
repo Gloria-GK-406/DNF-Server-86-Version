@@ -52,7 +52,8 @@ public sealed class WeddingRepairCodecTests
         var request = Assert.IsType<SharedEffectRequest>(new SharedEffectDecoder().Decode(GameMessageMetadata.Empty, Convert.FromHexString("D1A098004100")));
         Assert.Equal(10002641, request.ItemId); Assert.Equal(65, request.Slot);
         Assert.Equal(Convert.FromHexString("01410000"), Assert.Single(new SharedEffectAckEncoder().Encode(new SharedEffectAck(true, 65)))[15..]);
-        Assert.Equal(Convert.FromHexString("0013"), Assert.Single(new SharedEffectAckEncoder().Encode(new SharedEffectAck(false, 65)))[15..]);
+        Assert.Equal(Convert.FromHexString("0011"), Assert.Single(new SharedEffectAckEncoder().Encode(new SharedEffectAck(false, 65)))[15..]);
+        Assert.Equal(Convert.FromHexString("0001"), Assert.Single(new SharedEffectAckEncoder().Encode(new SharedEffectAck(false, 65, 1)))[15..]);
         Assert.Equal(Convert.FromHexString("0800D1A0980000"), Assert.Single(new SharedEffectNotificationEncoder().Encode(new SharedEffectNotification(8, 10002641, 0)))[15..]);
         Assert.Throws<InvalidDataException>(() => new SharedEffectDecoder().Decode(GameMessageMetadata.Empty, new byte[7]));
     }

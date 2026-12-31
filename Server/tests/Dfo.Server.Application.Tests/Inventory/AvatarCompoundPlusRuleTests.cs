@@ -30,7 +30,7 @@ public sealed class AvatarCompoundPlusRuleTests
         private static readonly ItemJobRestriction SwordmanOnly = new(false, [QuestJobRequirement.Swordman, QuestJobRequirement.DemonicSwordman]);
         private static readonly ItemJobRestriction GunnerOnly = new(false, [QuestJobRequirement.Gunner]);
 
-        public ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, CancellationToken ct) =>
+        public ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, int converterId, CancellationToken ct) =>
             ValueTask.FromResult<AvatarCompoundDefinition?>(null);
 
         public ValueTask<AvatarConverterDefinition?> ConverterAsync(byte job, int itemId, CancellationToken ct) =>

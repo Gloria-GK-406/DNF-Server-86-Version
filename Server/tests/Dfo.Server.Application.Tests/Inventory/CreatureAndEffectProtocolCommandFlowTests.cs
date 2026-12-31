@@ -257,6 +257,35 @@ public sealed class CreatureAndEffectProtocolCommandFlowTests(ITestOutputHelper 
         Assert.Equal(2, f.Count(1000));
     }
 
+    [Dfo.Server.Testing.PvfTheory]
+    [InlineData(10002497, 10002498, 10002499)]
+    [InlineData(10004383, 10004385, 10004385)]
+    public async Task Reward_firework_updates_owner_before_effect_and_only_broadcasts_animation(int item, int first, int second)
+    {
+        await using var delivery = new RemainingOpeningProtocolCommandFlowTests.SenderProbe();
+        using var shop = new CeraShopFixture(useArchive: true, configure: s => s.AddSingleton<IOutboundSender>(delivery.Recorder));
+        var f = shop.Host;
+        var owner = delivery.Add(f.Connection);
+        var peer = delivery.Add(AddPeer(f, 2, visible: true));
+        var hidden = delivery.Add(AddPeer(f, 3, visible: false));
+        await f.Seed(65, item, 1);
+        var body = new byte[6];
+        BinaryPrimitives.WriteInt32LittleEndian(body, item);
+        BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(4), 65);
+        await EffectRequestTransport.SendRaw(f, new(1, 0xFB, 0, 1), body);
+        await delivery.Settled();
+        var frames = Split(owner.Sends).ToArray();
+        Assert.Equal(0, f.Count(item));
+        Assert.Equal(1, f.Count(first) + (second == first ? 0 : f.Count(second)));
+        Assert.Equal(0xFB, Type(frames[0]));
+        Assert.Contains(frames, frame => Type(frame) == 0x0E);
+        Assert.Equal(0xDB, Type(frames[^1]));
+        var other = Assert.Single(Split(peer.Sends));
+        Assert.Equal(0xDB, Type(other));
+        Assert.Equal(frames[^1][15..], other[15..]);
+        Assert.Empty(hidden.Sends);
+    }
+
     private static NetworkConnectionContext AddPeer(ShopFixture f, int id, bool visible)
     {
         f.Sql($"INSERT INTO accounts(account_id,m_id) VALUES({id},'peer{id}'); INSERT INTO characters(character_id,account_id,name,job,level,slot_index) VALUES({id + 1},{id},'peer{id}',0,50,0)");

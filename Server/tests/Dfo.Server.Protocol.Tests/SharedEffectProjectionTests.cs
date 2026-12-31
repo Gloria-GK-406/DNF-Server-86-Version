@@ -31,7 +31,15 @@ public sealed class SharedEffectProjectionTests
             var request = new SharedEffectRequest(GameMessageMetadata.Empty, 10002625, 65);
             Assert.Equal(ReplayProjectionNeeds.Inventory, ((IEffectSettlementRequest)request).MinimumReplayNeeds);
             var delivery = SharedEffectProjection.Compose(actor, request, new SharedEffectUseResult(success), sessions, areas);
-            Assert.Equal(success, Assert.IsType<SharedEffectAck>(delivery.RequiredDirectMessages[0]).Success);
+            var ack = Assert.IsType<SharedEffectAck>(delivery.RequiredDirectMessages[0]);
+            Assert.Equal(success, ack.Success);
+            if (!success)
+            {
+                Assert.Equal(17, ack.Reason);
+                var blocked = SharedEffectProjection.Compose(actor, request,
+                    new SharedEffectUseResult(false, Rejection: ItemUsability.PlaceNotAllowed), sessions, areas);
+                Assert.Equal(1, Assert.IsType<SharedEffectAck>(Assert.Single(blocked.RequiredDirectMessages)).Reason);
+            }
             if (success)
             {
                 var self = Assert.IsType<SharedEffectNotification>(delivery.RequiredDirectMessages[1]); Assert.Equal(actor.WireUserId, self.Actor);

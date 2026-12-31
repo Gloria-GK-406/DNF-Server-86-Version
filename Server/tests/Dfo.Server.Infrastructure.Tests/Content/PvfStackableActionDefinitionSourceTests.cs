@@ -24,7 +24,12 @@ public sealed class PvfStackableActionDefinitionSourceTests
         }
         Assert.Equal(90000, (await actions.GetAsync(2683638, default))!.LevelIncreaseChoices.Sum(x => x.Weight));
         Assert.Equal(10, (await actions.GetAsync(10012995, default))!.LevelIncreaseChoices.Count);
-        Assert.False((await actions.GetAsync(10156788, default))!.IsReadable);
+        var capped = await actions.GetAsync(10156788, default);
+        Assert.NotNull(capped);
+        Assert.True(capped.IsReadable);
+        Assert.Equal(85, Assert.Single(capped.ActionOperands));
+        Assert.Equal(84, capped.MaximumLevel);
+        Assert.Equal(Enumerable.Range(1, 10), capped.LevelIncreaseChoices.Select(c => c.Levels).Order());
         Assert.Null(await actions.GetAsync(490003669, default));
     }
 

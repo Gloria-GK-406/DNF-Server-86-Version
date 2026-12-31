@@ -640,6 +640,7 @@ internal static class StateSynchronizationEncoderRegistration
         AddCmd<PremiumServiceStateMessage>(services);
         AddCmd<MercenarySupportStateMessage>(services);
         AddNoti<CoupleRoomEmptyCompatibilityMessage>(services);
+        AddNoti<LotteryOpening.LotteryProgressMessage>(services);
         AddNoti<LotteryCounterStateMessage>(services);
         AddNoti<LuckyStarStateMessage>(services);
         AddNoti<ChampionBreakStateMessage>(services);

@@ -1,4 +1,5 @@
 using Dfo.Server.Application.Dispatching;
+using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Inventory;
@@ -22,13 +23,13 @@ internal sealed class SharedEffectDecoder : IGameMessageDecoder
         return new SharedEffectRequest(m, BinaryPrimitives.ReadInt32LittleEndian(b), BinaryPrimitives.ReadUInt16LittleEndian(b[4..]));
     }
 }
-internal sealed record SharedEffectAck(bool Success, ushort Slot) : IGameCmdMessage
+internal sealed record SharedEffectAck(bool Success, ushort Slot, byte Reason = 17) : IGameCmdMessage
 { public ServerMessageType MessageType => ServerMessageType.GameSharedEffect; }
 internal sealed class SharedEffectAckEncoder : GameCmdMessageEncoder<SharedEffectAck>
 {
     protected override IReadOnlyList<GameMessagePayload> EncodePayloads(SharedEffectAck m)
     {
-        if (!m.Success) return OnePayload(m, new byte[] { 0, 19 });
+        if (!m.Success) return OnePayload(m, new byte[] { 0, m.Reason });
         var b = new byte[4]; b[0] = 1; BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(1), m.Slot);
         return OnePayload(m, b);
     }
@@ -50,7 +51,8 @@ public sealed record GameSharedEffectCommand(NetworkDispatchContext Dispatch, Sh
     public ProtocolFrameMetadata Frame => new ProtocolFrameMetadata.Game(Input.Metadata);
 }
 public sealed class GameSharedEffectCommandHandler(ISelectedSessionDomainService sessions,
-    ITownAreaDomainService areas, ISharedEffectDomainService effects, ICommandWorkUnits units, IGameCommandOutbox outbox) : ICommandHandler<GameSharedEffectCommand, bool>
+    ITownAreaDomainService areas, ISharedEffectDomainService effects, ICommandWorkUnits units, IGameCommandOutbox outbox,
+    ILogger<GameSharedEffectCommandHandler> logger) : ICommandHandler<GameSharedEffectCommand, bool>
 {
     public async ValueTask<bool> HandleAsync(CommandExecutionContext execution, GameSharedEffectCommand command, CancellationToken ct)
     {
@@ -65,11 +67,32 @@ public sealed class GameSharedEffectCommandHandler(ISelectedSessionDomainService
         {
             if (request is not CommandRequestContext.ProtocolEffectSelected selected || selected.Recipient.Session != actor)
                 throw new InvalidOperationException("SharedEffect requires its originally selected actor.");
-            result = await units.WriteAsync(execution, new("SharedEffect", [selected.Recipient], CommandWorkUnitKind.MainSettlement),
-                (unit, token) => effects.UseAsync(actor, slot, m.ItemId, unit.Footprint, token), ct).ConfigureAwait(false);
+            var outcome = await units.WriteResultAsync(execution, new("SharedEffect", [selected.Recipient], CommandWorkUnitKind.MainSettlement),
+                async (unit, token) =>
+                {
+                    try { return await effects.UseAsync(actor, slot, m.ItemId, unit.Footprint, token).ConfigureAwait(false); }
+                    catch (OpeningRejectedException rejection)
+                    {
+                        unit.RequireRollback(rejection);
+                        logger.LogInformation("Shared effect rejected item={Item} reason={Reason}", m.ItemId, rejection.Message);
+                        return new SharedEffectUseResult(false);
+                    }
+                }, ct).ConfigureAwait(false);
+            result = outcome switch
+            {
+                CommandWriteResult<SharedEffectUseResult>.Returned returned => returned.Value,
+                CommandWriteResult<SharedEffectUseResult>.CommitRolledBack rollback => throw rollback.Cause,
+                _ => throw new InvalidOperationException("Missing shared effect outcome.")
+            };
         }
         var delivery = SharedEffectProjection.Compose(actor, m, result, sessions, areas);
         await outbox.RegisterExplicitAsync(c.Connection.ConnectionId, delivery, ct).ConfigureAwait(false);
+        if (result.Succeeded && actor is not null)
+        {
+            logger.LogInformation("Shared effect character={Character} item={Item} selector={Selector} rewards={Rewards}",
+                actor.CharacterId, m.ItemId, result.Selector, result.Rewards is { } receipt
+                    ? string.Join(",", receipt.Rewards.Select(r => $"{r.ItemId}x{r.Count}")) : "-");
+        }
         return result.Succeeded;
     }
 }
@@ -85,13 +108,17 @@ internal static class SharedEffectProjection
     internal static GameExplicitMessageDelivery Compose(SelectedSessionIdentity? actor, SharedEffectRequest m, SharedEffectUseResult result,
         ISelectedSessionDomainService sessions, ITownAreaDomainService areas)
     {
-        var messages = new List<IGameServerMessage> { new SharedEffectAck(result.Succeeded, m.Slot) };
+        // A21 00FB recognizes 1 (area) and 17 (item). Unknown reasons display string 0.
+        var reason = result.Rejection == ItemUsability.PlaceNotAllowed ? (byte)1 : (byte)17;
+        var messages = new List<IGameServerMessage> { new SharedEffectAck(result.Succeeded, m.Slot, reason) };
         var targets = new List<GameExplicitMessageTarget>();
         if (result.Succeeded && actor is not null)
         {
             var effect = new SharedEffectNotification(actor.WireUserId, m.ItemId, result.Selector);
             // ACK performs the native decrement; authoritative absolute state follows it.
-            if (result.State is { } state)
+            if (result.Rewards is { } rewards)
+                messages.AddRange(OpeningCompletedHandler.InventoryMessages(rewards));
+            else if (result.State is { } state)
                 messages.Add(state.Item is { } item
                     ? GameInventoryDelivery.Notification(new(InventoryContainerType.Main, [new(item.ItemUid, m.Slot, item.ToCore(), item.AvatarDetail)], state.PreparedAt))
                     : GameInventoryDelivery.ClearedSlotNotification(InventoryContainerType.Main, m.Slot, state.PreparedAt));

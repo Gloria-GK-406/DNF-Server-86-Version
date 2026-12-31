@@ -25,6 +25,28 @@ public sealed class OrdinaryUseRestrictionTests
     private const int ItemId = 7440;
     private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.FromHours(8));
 
+    [Fact]
+    public void Shared_effect_plan_uses_one_seeded_row_for_both_animation_and_reward()
+    {
+        var rule = ItemUseRules.Potion(0) with
+        {
+            SharedEffectSelector = 0,
+            SharedEffectRows = [new(0, 3, 10), new(1, 7, 11)]
+        };
+        var character = Character(50, ItemUsePlace.Village);
+        Assert.Equal(ItemUsability.NotAUsableItem, Plan(rule, character, null).Status);
+        foreach (var seed in Enumerable.Range(0, 32))
+        {
+            var expected = rule.SharedEffectRows[new Random(seed).NextInt64(10) < 3 ? 0 : 1];
+            var plan = Plan(rule, character, null, seed);
+            Assert.Equal(ItemUsability.Allowed, plan.Status);
+            Assert.Equal(expected, plan.SharedEffect);
+        }
+        var fixedPlan = Plan(rule with { SharedEffectRows = [] }, character, null);
+        Assert.Equal(ItemUsability.Allowed, fixedPlan.Status);
+        Assert.Null(fixedPlan.SharedEffect);
+    }
+
     [Theory]
     [InlineData(84, ItemUsability.Allowed)]
     [InlineData(85, ItemUsability.LevelTooHigh)]

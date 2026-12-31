@@ -17,7 +17,7 @@ public abstract record EquipmentForgingConsumable
         IReadOnlySet<int>? AllowedTargetItemIds = null) : EquipmentForgingConsumable;
     public sealed record PortableFurnace(int MinimumLevel, int MaximumLevel) : EquipmentForgingConsumable;
     public sealed record RandomTicket(IReadOnlyList<EquipmentUpgradeTicketLevel> Levels,
-        IReadOnlyList<int> Rarities, int SealRestriction) : EquipmentForgingConsumable;
+        IReadOnlyList<int> Rarities, int SealRestriction, IReadOnlySet<int>? AllowedTargetItemIds = null) : EquipmentForgingConsumable;
 }
 
 public interface IEquipmentForgingContentSource

@@ -21,7 +21,7 @@ public sealed record AvatarCompoundItemDefinition(int ItemId, string EquipmentTy
 }
 public interface IAvatarCompoundDefinitionSource
 {
-    ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, CancellationToken ct);
+    ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, int converterId, CancellationToken ct);
     ValueTask<AvatarCompoundItemDefinition?> ItemAsync(int itemId, CancellationToken ct);
     ValueTask<AvatarConverterDefinition?> ConverterAsync(byte job, int itemId, CancellationToken ct);
 }

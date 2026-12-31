@@ -77,6 +77,7 @@ public sealed class GameLotteryOpeningCommandHandler(ISelectedSessionDomainServi
         else
         {
             IReadOnlyList<IServerNetworkMessage> following = [];
+            if (result.Progress is { } progress) following = [new LotteryProgressMessage(progress)];
             if (message.Mode == 1)
             {
                 var snapshot = await units.ReadOnlyAsync(context, new("LotteryPremiumSnapshot", [selected.Recipient]),

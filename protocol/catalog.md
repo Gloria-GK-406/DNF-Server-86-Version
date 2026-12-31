@@ -1,5 +1,11 @@
 # 协议清单
 
+2026-12-31 · #41 ClientStatic 复核[共享特效城镇请求](game/client-to-server/0x00FB.md)、[成功回执](game/server-to-client/CMD-0x00FB.md)与[随机播放选择器](game/server-to-client/NOTI-0x00DB.md#random41)。第五批修订后两端各收到 9 条 00DB。第七批强化、增幅及锻造的扣券与保护结果见[分批验收记录](../Document/tasks/consumable-use-41/README.md)。
+
+2026-12-31 · #41 [答题开题](game/client-to-server/0x03AA.md)与[提交](game/client-to-server/0x03AB.md)已有三档实机样本，75ddc88 初级答对、中高级答错均已实机核对扣盒、发奖和库存。
+
+2026-12-31 · #41 第三批。A21 [抽奖重置](game/client-to-server/0x0453.md)已捕获请求，[进度通知](game/server-to-client/NOTI-0x0442.md)已确认读取长度。[开盒](game/client-to-server/0x001B.md)增加账号分池去重，[升级券](game/client-to-server/0x01A2.md)接受可选等级上限。服务端候选待 A21 回归，未改婚房 0x03D8。
+
 ## 消耗品、活动券与商城材料（2026-12-30）
 
 **ClientStatic / ContentStatic / CurrentImplementation**。本轮补充[恢复与药剂](game/client-to-server/0x002C.md)、[调级与封装](game/client-to-server/0x0051.md)、[装备开孔](game/client-to-server/0x037A.md)、[宠物换名](game/client-to-server/0x0064.md)、[宠物封印](game/client-to-server/0x03DC.md)、[合成器窗口](game/client-to-server/0x019E.md)、[单开](game/client-to-server/0x00D0.md)和[批量开盒](game/client-to-server/0x0450.md)的内置分派依据。[退点支付](game/client-to-server/0x00D2.md)和[公会改名凭证](game/client-to-server/0x00B3.md)区分场景入口与实际消耗。证据均记录于各页人工区。
@@ -1548,7 +1554,7 @@ DGN120／121／122以独立大会领域服务复用统一门禁、单Cell四轮�
 
 ## 2026-10-09 普通/黄金装扮合成（CurrentImplementation，实机待测）
 
-[CMD0063请求](game/client-to-server/0x0063.md)固定22B，点击合成器仅本地打开UI，确认才结算；独立领域/规则服务按职业、同部位、普通/高级档、合法目标/属性和实际合成器配置校验。普通、黄金与钻石共用三档概率，后两者从 PVF 读取各自加成。钻石类别 5 的 10008512 已实机确认单产物成功。主高级产物+概率稀有赠送为本次兼容策略，不称原生概率。永久、未镶嵌材料的消费与新实例同事务；[成功响应](game/server-to-client/CMD-0x0063.md)含扣量与两结果，空模板不带附加块；首次不重复NOTI增量，重放先零扣量恢复ACK再权威库存快照。客户端/PVF未变更。钻石双产物显示和另一钻石模板尚待实测。
+[CMD0063请求](game/client-to-server/0x0063.md)固定22B，点击合成器仅本地打开UI，确认才结算；独立领域/规则服务按职业、同部位、普通/高级档、合法目标/属性和实际合成器配置校验。普通、黄金与钻石共用三档概率，后两者从 PVF 读取各自加成。钻石类别 5 的 10008512 已实机确认单产物成功。追忆 2683630 与普通 21 同为类别 0，按实际模板选择独立职业表。追忆拒绝请求已有实帧，修复后成功待实测。主高级产物+概率稀有赠送为本次兼容策略，不称原生概率。永久、未镶嵌材料的消费与新实例同事务；[成功响应](game/server-to-client/CMD-0x0063.md)含扣量与两结果，空模板不带附加块；首次不重复NOTI增量，重放先零扣量恢复ACK再权威库存快照。客户端/PVF未变更。钻石双产物显示和另一钻石模板尚待实测。
 
 [CMD0013](game/client-to-server/0x0013.md) 已实机验证任务完成券 10003230 可存入个人金库，多段限制合并后未再触发断线。
 ## 2026-10-09 魔法封印词条品级（CurrentImplementation，实机待测）

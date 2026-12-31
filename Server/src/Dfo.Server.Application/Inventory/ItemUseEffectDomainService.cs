@@ -26,7 +26,7 @@ internal sealed class ItemUseEffectDomainService(ICharacterItemUseDomainService 
     ITownDisguiseDomainService disguises, StackableUseParticipants participants,
     IDungeonRunQueryDomainService runs, IConsumableStateDomainService usages,
     IPotionBuffDomainService potions, IStreetAssaultProtectionDomainService protection,
-    IMaterialConsumptionDomainService materials, ILogger<ItemUseEffectDomainService> logger) : IItemUseEffectDomainService
+    IMaterialConsumptionDomainService materials, SharedEffectRewardService sharedRewards, ILogger<ItemUseEffectDomainService> logger) : IItemUseEffectDomainService
 {
     private enum UsePath { Ordinary, SharedEffect, LuckyStarAction, GuildExtensionAction, TransformationAction }
 
@@ -71,7 +71,7 @@ internal sealed class ItemUseEffectDomainService(ICharacterItemUseDomainService 
             return null;
         var use = await UseWithRuleAsync(session, source, item, rule, clock.GetUtcNow(), footprint,
             UsePath.SharedEffect, ct).ConfigureAwait(false);
-        return (use, selector);
+        return (use, use.SharedSelector ?? selector);
     }
 
     public async ValueTask<TransformationReceipt> UseTransformationAsync(SelectedSessionIdentity session, BusinessSlot source, TransformationKind kind,
@@ -192,7 +192,10 @@ internal sealed class ItemUseEffectDomainService(ICharacterItemUseDomainService 
             if (debits.Count > 0)
                 footprint.RecordInventorySlots(session, [.. debits.Select(debit => debit.Cost.Slot)]);
         }
-        var opening = path is UsePath.LuckyStarAction or UsePath.GuildExtensionAction or UsePath.TransformationAction
+        var selected = path == UsePath.SharedEffect ? plan.SharedEffect : null;
+        var opening = selected is { PoolId: > 0 } row
+            ? await sharedRewards.ApplyAsync(session, row.PoolId, plan.Effects, at, footprint, ct).ConfigureAwait(false)
+            : path is UsePath.LuckyStarAction or UsePath.GuildExtensionAction or UsePath.TransformationAction
             ? await openingInventory.ApplyAsync(session, plan.Effects, at, footprint, ct).ConfigureAwait(false)
             : null;
         var applied = opening?.Applied ?? await effects.ApplyAsync(new(session.AccountId, session.CharacterId, at, footprint, session),
@@ -202,7 +205,7 @@ internal sealed class ItemUseEffectDomainService(ICharacterItemUseDomainService 
         await events.EnqueueAsync(new Dfo.Server.Abstractions.Achievements.ItemUsed(session.CharacterId, item.ItemId, 1), ct);
         return new(ItemUsability.Allowed, item.ItemId, remaining, applied)
         {
-            OpeningReceipt = opening?.Inventory, MaterialDebits = debits,
+            SharedSelector = selected?.Selector, OpeningReceipt = opening?.Inventory, MaterialDebits = debits,
             Outcome = applied.Changes<PotionBuffChange>().SingleOrDefault() is { } buff ? new PotionBuffOutcome(buff)
                 : applied.Changes<SessionBenefitChange>().Select(change => change.Buff).SingleOrDefault(change => change is not null)
         };

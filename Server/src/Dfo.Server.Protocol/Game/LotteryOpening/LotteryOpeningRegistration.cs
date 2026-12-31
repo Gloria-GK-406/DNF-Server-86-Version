@@ -19,6 +19,12 @@ internal static class LotteryOpeningRegistration
             new[] { CommandRegistrationExit.CommittedReplayCurrentStateBatch },
             new ProtocolCommandMessageBinding(ClientMessageType.GameLotteryOpening, typeof(LotteryOpeningRequest)));
         services.RegisterProtocolMessageHandler<LotteryOpeningHandler, LotteryOpeningRequest, GameLotteryOpeningCommand>(ClientMessageType.GameLotteryOpening);
+        services.AddGameCmdMessageDecoder<LotteryResetDecoder>(ClientMessageType.GameLotteryReset);
+        services.AddGameCmdMessageEncoder<LotteryResetResponse, LotteryResetEncoder>();
+        services.AddProtocolCommandHandler<GameLotteryResetCommand, bool, GameLotteryResetCommandHandler>(
+            new[] { CommandRegistrationExit.CommittedReplayCurrentStateBatch },
+            new ProtocolCommandMessageBinding(ClientMessageType.GameLotteryReset, typeof(LotteryResetRequest)));
+        services.RegisterProtocolMessageHandler<LotteryResetHandler, LotteryResetRequest, GameLotteryResetCommand>(ClientMessageType.GameLotteryReset);
         return services;
     }
 }

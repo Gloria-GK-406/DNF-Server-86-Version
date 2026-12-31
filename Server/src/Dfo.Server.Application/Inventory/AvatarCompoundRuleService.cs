@@ -14,7 +14,7 @@ internal sealed class AvatarCompoundRuleService(IAvatarCompoundDefinitionSource 
         if (input.RandomTarget > 1 || (input.TargetItemId == 1) != (input.RandomTarget == 1)
             || input.TargetItemId <= 0 || input.Ability > byte.MaxValue)
             return new(AvatarCompoundRejection.InvalidRequest);
-        var definition = await content.ForJobAsync(job, ct).ConfigureAwait(false);
+        var definition = await content.ForJobAsync(job, materialId, ct).ConfigureAwait(false);
         if (definition is null) return new(AvatarCompoundRejection.UnsupportedContent);
         if (await content.ConverterAsync(job, materialId, ct).ConfigureAwait(false) is not BindCubeDefinition converter
             || converter.Category != input.Category)

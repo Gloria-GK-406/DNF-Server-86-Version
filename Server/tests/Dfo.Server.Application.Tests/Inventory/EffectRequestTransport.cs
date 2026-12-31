@@ -137,6 +137,7 @@ internal static class EffectRequestTransport
             case CompoundItemRequest x:
                 writer.Write(x.Source); writer.Write(x.SourceMode); writer.Write(x.Count);
                 if (!x.Valid) { writer.Write((byte)1); writer.Write((byte)0); } break;
+            case LotteryResetRequest x: writer.Write(new byte[14]); writer.Write((int)x.Slot); writer.Write(x.ItemId); break;
             case LotteryOpeningRequest x: writer.Write(x.Mode); writer.Write(x.Slot); break;
             case Dfo.Server.Protocol.Game.QuestClearCoupon.QuestClearCouponRequest x:
                 writer.Write(x.SourceSlot); writer.Write(x.Container); writer.Write(x.Reserved1); writer.Write(x.Action); writer.Write(x.Reserved2); writer.Write(x.Reserved3);

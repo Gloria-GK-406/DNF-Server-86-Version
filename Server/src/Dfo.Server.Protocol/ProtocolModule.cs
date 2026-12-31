@@ -480,6 +480,7 @@ public sealed class ProtocolModule : IServerModule
         services.AddCraneStartSlice();
         services.AddCranePickupSlice();
         services.AddLotteryOpeningSlice();
+        Game.QuizBox.QuizBoxRegistration.Add(services);
         services.AddCompoundItemSlice();
         services.AddEquipmentCompoundSlice();
         services.AddEquipmentSynthesizerSlice();

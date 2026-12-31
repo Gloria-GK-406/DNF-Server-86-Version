@@ -43,6 +43,7 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
         internal static readonly PvfField<IReadOnlyList<int>> IntDataField = PvfField.Int32List("[int data]", optional: true);
         internal static readonly PvfField<IReadOnlyList<PvfToken>> DisguiseAppendageField =
             PvfField.Tokens("[disguise appendage]", optional: true);
+        internal static readonly PvfField<IReadOnlyList<PvfToken>> RandomImages = PvfField.Tokens("[chn random image percent]", optional: true);
         internal static readonly PvfField<int> SharedEffectField = PvfField.Int32("[shared effect]", optional: true);
         internal static readonly PvfField<int> CoolTimeField = PvfField.Int32("[cool time]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> CooltimeMaintenanceField =
@@ -171,6 +172,13 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             ? archive.ResolveString(actionToken.Value)
             : null;
         var shared = FirstInt32(archive, ref reader, Fields.SharedEffectField, ref unreadable);
+        IReadOnlyList<SharedEffectRow> images = [];
+        if (shared == 1 && stackableType == "[random reward item]")
+        {
+            var tokens = RootSectionValues(archive, ref reader, Fields.RandomImages, out var duplicate, out _);
+            images = ParseRandomImages(tokens);
+            if (duplicate || images.Count == 0 || action is not null) unreadable = true;
+        }
         // Fireworks and roses use [etc] with the animation in [string data]. Never route an action
         // item through the effect-only command just because it also has a visual effect.
         var sharedAnimation = shared == 1 && stackableType == "[etc]" && action is null
@@ -303,6 +311,7 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             OneMatchBuff = action == "[celebrate big transition]" || (stackableType == "[waste]" && action is null)
                 ? potionBuffs.Value.Fixed.GetValueOrDefault(itemId) : null,
             CooldownMaintenance = maintenance,
+            SharedEffectRows = images,
             SharedEffectSelector = sharedAnimation || (shared == 1 && stackableType is "[only effect]" or "[random reward item]")
                 ? (byte)0 : null,
         };
@@ -550,6 +559,25 @@ internal sealed class PvfItemUseRuleDefinitionSource(PvfArchiveProvider provider
             return reader.TryReadSectionValue(out value);
         }
         catch (InvalidDataException) { unreadable = true; return false; }
+    }
+
+    internal static IReadOnlyList<SharedEffectRow> ParseRandomImages(IReadOnlyList<PvfToken>? tokens)
+    {
+        if (tokens is null) return [];
+        var rows = new List<SharedEffectRow>();
+        for (var n = 0; n < tokens.Count;)
+        {
+            if (tokens.Count - n < 5 || rows.Count > byte.MaxValue
+                || tokens[n].Kind != PvfTokenKind.Int32 || tokens[n].Value != rows.Count
+                || tokens[n + 1].Kind != PvfTokenKind.Int32 || tokens[n + 1].Value <= 0
+                || tokens[n + 2].Kind != PvfTokenKind.Int32 || tokens[n + 2].Value < -1
+                || !tokens[n + 3].IsString || !tokens[n + 4].IsString) return [];
+            rows.Add(new((byte)rows.Count, tokens[n + 1].Value, tokens[n + 2].Value));
+            n += 5;
+            // Layered roses also supply a third animation path. Empty strings still occupy a token.
+            if (n < tokens.Count && tokens[n].IsString) n++;
+        }
+        return rows;
     }
 
     private static IReadOnlyList<PvfToken>? RootSectionValues(PvfArchive archive, ref PvfTokenReader reader,

@@ -226,7 +226,8 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
             if (usedToday >= limit) return new(ItemUsability.DailyLimitReached, []);
         }
         // Deterministic callers (e.g. entry tickets) do not supply randomness.
-        var needsDraw = rule.PotionBuff is not null || monsterAction || rule.StackableType == "[random disguise]";
+        var drawSharedEffect = rule.SharedEffectSelector is not null && rule.SharedEffectRows.Count > 0;
+        var needsDraw = drawSharedEffect || rule.PotionBuff is not null || monsterAction || rule.StackableType == "[random disguise]";
         if (needsDraw && seed is null) return new(ItemUsability.NotAUsableItem, []);
         var random = needsDraw ? new Random(seed!.Value) : null;
         var effects = new List<DomainEffect>();
@@ -266,7 +267,32 @@ internal sealed class ItemUseEffectRuleService(IItemUseRuleService judgement, IS
         if (rule.PetFoodAmount > 0) effects.Add(new AddPetStomachEffect(currentPetUid!.Value, rule.PetFoodAmount));
         if (rule.DailyLimit is not null)
             effects.Add(new SetItemUsageStateEffect(item.ItemId, situation!.Usage, new(checked(usedToday + 1), at)));
-        return new(ItemUsability.Allowed, effects.AsReadOnly());
+        return new(ItemUsability.Allowed, effects.AsReadOnly())
+        {
+            SharedEffect = drawSharedEffect ? SelectSharedEffect(rule.SharedEffectRows, random!.NextInt64) : null
+        };
+    }
+
+    internal static SharedEffectRow SelectSharedEffect(IReadOnlyList<SharedEffectRow> rows, Func<long, long> next)
+    {
+        long total = 0;
+        foreach (var row in rows)
+        {
+            if (row.Weight <= 0)
+                throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Invalid shared effect weight.");
+            total += row.Weight;
+        }
+        if (total == 0)
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Empty shared effect distribution.");
+        // Use the authored total without rounding individual rows or leaving an unclaimed interval.
+        var draw = next(total);
+        if (draw < 0 || draw >= total) throw new ArgumentOutOfRangeException(nameof(next));
+        foreach (var row in rows)
+        {
+            draw -= row.Weight;
+            if (draw < 0) return row;
+        }
+        throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Missing shared effect outcome.");
     }
 
     // A run whose dungeon is unknown (the towers) cannot be shown to be one the archive permits.

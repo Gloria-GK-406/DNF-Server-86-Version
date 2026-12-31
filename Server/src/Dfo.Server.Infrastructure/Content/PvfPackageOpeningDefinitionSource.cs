@@ -16,6 +16,7 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
 
     private static class Fields
     {
+        internal static readonly PvfField<IReadOnlyList<PvfToken>> ActionTypeField = PvfField.Tokens("[action type]", optional: true);
         internal static readonly PvfField<int> LotteryUseCostField = PvfField.Int32("[lottery use cost]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> LotteryUseNeedItemField = PvfField.Int32List("[lottery use need item]", optional: true);
         internal static readonly PvfField<IReadOnlyList<int>> IntDataField = PvfField.Int32List("[int data]", optional: true);
@@ -314,6 +315,21 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             typeSection.Values.Skip(1).Any(value => value.Kind != PvfTokenKind.Int32))) errors.Add("Invalid stackable type");
         var typeToken = typeSection?.Values.FirstOrDefault();
         var type = typeToken is { IsString: true } token ? text(token).ToLowerInvariant() : "";
+        if (type == "[quiz item]")
+        {
+            int Pool(string tag)
+            {
+                var matches = sections.Where(s => s.Name == tag).ToArray();
+                return matches is [{ Values: [{ Kind: PvfTokenKind.Int32, Value: > 0 } value] }] ? value.Value : 0;
+            }
+            var correct = Pool("[correct answer]");
+            var incorrect = Pool("[incorrect answer]");
+            if (correct == 0 || incorrect == 0 || correct == id || incorrect == id
+                || typeSection?.Values is not [_, { Kind: PvfTokenKind.Int32, Value: 0 }])
+                errors.Add("Invalid quiz box pools.");
+            return new(id, OpeningPackageKind.Quiz, [], [], 0, 0, 0, 1, false, errors.ToImmutable())
+                { QuizPools = (correct, incorrect) };
+        }
         var lotteryWidth = LotteryRowWidth(type);
         var kind = lotteryWidth != 0 ? OpeningPackageKind.Lottery : type switch
         {
@@ -647,10 +663,25 @@ internal sealed class PvfPackageOpeningDefinitionSource(PvfArchiveProvider provi
             errors.Add("Invalid selection category rows");
         if (fixedRewards.Any(r => r.ItemId <= 0 || r.Count <= 0 || r.PeriodDays < 0)) errors.Add("Invalid fixed reward");
         if (fixedRewards.Count == 0 && pools.Count == 0 && categories.Count == 0 && purchaseGroups == 0) errors.Add("No rewards");
+        LotteryProgressRule? progress = null;
+        if (kind == OpeningPackageKind.Lottery)
+        {
+            foreach (var action in sections.Where(s => s.Name == Fields.ActionTypeField.Name))
+            {
+                if (action.Values is not [{ IsString: true } head, ..] || text(head) != "[increase chance lottery]") continue;
+                if (progress is not null || action.Values is not [_, { Kind: PvfTokenKind.Int32, Value: 1 },
+                    { Kind: PvfTokenKind.Int32, Value: > 0 } threshold, { Kind: PvfTokenKind.Int32, Value: >= 0 } cost]
+                    || pools.Count != 1 || pools[0].Choices.Length > 20
+                    || pools[0].Choices.Count(c => c.Weight > 0) < threshold.Value
+                    || pools[0].Choices.DistinctBy(c => c.Reward.ItemId).Count() != pools[0].Choices.Length)
+                    errors.Add("Invalid increase chance lottery");
+                else progress = new(threshold.Value, cost.Value);
+            }
+        }
         return new(id, kind, fixedRewards.ToImmutable(), pools.ToImmutable(), selectionCount,
             material, materialCount, sourceCount, seriaLuck, errors.ToImmutable())
         {
-            RequiredActivity = requiredActivity, GoldCost = goldCost, Categories = [.. categories], PurchaseSelectionGroups = purchaseGroups,
+            LotteryProgress = progress, RequiredActivity = requiredActivity, GoldCost = goldCost, Categories = [.. categories], PurchaseSelectionGroups = purchaseGroups,
             ExpandsWhenGranted = type is "[cera package]" or "[cera booster]",
         };
     }

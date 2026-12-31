@@ -19,7 +19,9 @@ internal sealed class SharedEffectDomainService(ISelectedSessionDomainService se
         if (item is null || item.ItemId != itemId) return new(false);
         footprint.DemandActive(actor);
         var used = await effects.UseSharedEffectAsync(actor, slot, item, footprint, ct).ConfigureAwait(false);
-        if (used is not ({ Status: ItemUsability.Allowed }, var selector)) return new(false);
+        if (used is not ({ Status: ItemUsability.Allowed }, var selector))
+            return new(false, Rejection: used?.Use.Status);
+        if (used.Value.Use.OpeningReceipt is { } receipt) return new(true, selector, Rewards: receipt);
         var remaining = await bound!.Container.GetAsync(bound.Slot.Index, ct).ConfigureAwait(false);
         return new(true, selector, new(remaining?.Snapshot, clock.GetUtcNow()));
     }

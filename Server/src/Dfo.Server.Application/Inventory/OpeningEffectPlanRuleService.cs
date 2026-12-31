@@ -72,6 +72,17 @@ internal sealed class OpeningEffectPlanRuleService(IItemUseRuleService useRules)
         if (gold > 0) result.Add(new SpendGoldEffect(gold));
         if (gold < 0) throw Reject(OpeningRejection.UnsupportedContent, "Negative opening gold cost.");
         if (quota is not null) result.Add(new SetDoublePotUsageEffect(quota));
+        AppendGrants(result, grants, premiums, at, delivery);
+        if (luckBefore is { } before && luckAfter is { } after) result.Add(new SetSeriaLuckEffect(before, after));
+        else if (luckBefore is not null || luckAfter is not null) throw Reject(OpeningRejection.InvalidRequest, "Incomplete luck decision.");
+        if (useRules.CooldownFor(sourceId, rule) is { } cooldown)
+            result.Add(new StartItemCooldownEffect(sourceId, cooldown));
+        return result.ToImmutable();
+    }
+
+    internal static void AppendGrants(ImmutableArray<DomainEffect>.Builder result, ImmutableArray<OpeningPreparedGrant> grants,
+        IReadOnlyList<AccountPremiumEntryState> premiums, DateTimeOffset at, ItemDeliveryMode delivery)
+    {
         var expiries = premiums.ToDictionary(x => x.PremiumType, x => x.ExpiresAtUnixSeconds);
         foreach (var grant in grants)
         {
@@ -100,11 +111,7 @@ internal sealed class OpeningEffectPlanRuleService(IItemUseRuleService useRules)
             }
             else result.Add(new GrantPreparedItemEffect(grant, delivery));
         }
-        if (luckBefore is { } before && luckAfter is { } after) result.Add(new SetSeriaLuckEffect(before, after));
-        else if (luckBefore is not null || luckAfter is not null) throw Reject(OpeningRejection.InvalidRequest, "Incomplete luck decision.");
-        if (useRules.CooldownFor(sourceId, rule) is { } cooldown)
-            result.Add(new StartItemCooldownEffect(sourceId, cooldown));
-        return result.ToImmutable();
     }
+
     private static OpeningRejectedException Reject(OpeningRejection reason, string detail) => new(reason, detail);
 }

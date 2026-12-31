@@ -242,6 +242,14 @@ internal sealed class SqliteAccountPremiumTable(SqliteDatabase database) : IAcco
 internal sealed class SqliteAccountLotteryProgressTable(SqliteDatabase database)
     : IAccountLotteryProgressTable
 {
+    public ValueTask<int> ClaimAsync(AccountId account, int item, int index, CancellationToken token) =>
+        database.ExecuteAsync("INSERT INTO account_increase_chance_lottery_progress(account_id,item_template_id,reward_index) VALUES(@a,@i,@r)",
+            p => { p.AddWithValue("@a", account.Value); p.AddWithValue("@i", item); p.AddWithValue("@r", index); }, token);
+
+    public ValueTask<int> ClearAsync(AccountId account, int item, CancellationToken token) =>
+        database.ExecuteAsync("DELETE FROM account_increase_chance_lottery_progress WHERE account_id=@a AND item_template_id=@i",
+            p => { p.AddWithValue("@a", account.Value); p.AddWithValue("@i", item); }, token);
+
     public async ValueTask<IReadOnlyList<AccountLotteryRow>> ReadAsync(
         AccountId accountId, CancellationToken cancellationToken)
     {

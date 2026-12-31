@@ -135,6 +135,8 @@ internal static class SelectedCharacterStateMessageFactory
         }
         if (result.CollectionBoxes is { } collections) messages.AddRange(Dfo.Server.Protocol.Game.CollectionBox.CollectionBoxContentsMessage.Full(collections));
         if (result.Capsules is { } capsules) messages.Add(new Dfo.Server.Protocol.Game.MarriageHousing.CapsuleStateMessage(capsules));
+        if (result.Account.Progression.LotteryProgress is { Count: > 0 } claims)
+            messages.Add(new LotteryOpening.LotteryProgressMessage(new(-1, null, claims)));
         messages.Add(new ChampionBreakStateMessage(result.CharacterEntry.Progression));
         messages.Add(new IpGnoLimitStateMessage());
         messages.Add(new GoldLimitStateMessage(result.CharacterEntry.Progression.GoldLimitUpgradeLevel));
