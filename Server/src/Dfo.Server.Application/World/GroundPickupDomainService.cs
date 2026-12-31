@@ -171,6 +171,20 @@ internal sealed class GroundPickupDomainService(
 
         try
         {
+            if (SpecialItemIds.IsVoucher(piece.ItemId))
+            {
+                try { await itemGrants.GrantAllAsync(request.CharacterId, piece.ItemId, piece.Count, cancellationToken).ConfigureAwait(false); }
+                catch (ContainerAdditionException error) when (error.Reason == ContainerAdditionFailure.NoRoom)
+                {
+                    runs.ReleaseGroundDrop(itemClaim);
+                    return GroundPickupOutcome.Refused(GroundPickupStatus.InventoryFull, piece.ItemId);
+                }
+                var voucher = runs.StageGroundDrop(itemClaim, DungeonPickupKind.Item);
+                if (!voucher.IsDeferred && voucher.Change is null)
+                    throw new InvalidOperationException("The balance pickup is no longer current.");
+                return new(GroundPickupStatus.PickedUp, piece.ItemId, Change: voucher.Change,
+                    PendingCommit: voucher.IsDeferred ? voucher : null);
+            }
             var granted = await itemGrants.GrantAsync(
                     request.CharacterId, containers, piece.ItemId, piece.Count,
                     cancellationToken)

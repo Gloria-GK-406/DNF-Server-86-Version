@@ -44,7 +44,7 @@ public readonly record struct RolledDrop(
     public bool RequiresOrdinaryDimensionEntry { get; init; }
 
     /// <summary>What the wire calls gold.</summary>
-    public const int GoldItemId = 0;
+    public const int GoldItemId = Dfo.Server.Data.Inventory.SpecialItemIds.Gold;
 
     /// <summary>Whether this is gold rather than an item.</summary>
     public bool IsGold => this.ItemId == GoldItemId;

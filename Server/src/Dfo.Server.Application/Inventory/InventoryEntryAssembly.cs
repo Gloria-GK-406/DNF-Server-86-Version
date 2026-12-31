@@ -45,7 +45,7 @@ internal sealed class InventoryEntryAssembly(
     /// </remarks>
     private const int CarriedGoldSlot = 0;
 
-    private const int CarriedGoldItemId = 0;
+    private const int CarriedGoldItemId = SpecialItemIds.Gold;
 
     public async ValueTask<CharacterInventoryEntryStorageRecord> LoadCharacterAsync(
         AccountId accountId,

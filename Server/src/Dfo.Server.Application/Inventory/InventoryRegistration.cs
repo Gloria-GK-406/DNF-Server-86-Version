@@ -61,6 +61,9 @@ internal static class InventoryRegistration
         services.TryAddSingleton<IInventoryContentsEventDomainService, InventoryContentsEventDomainService>();
         services.TryAddSingleton<IDailyRefillRuleService, DailyRefillRuleService>();
         services.TryAddSingleton<IAccountMaterialRuleService, AccountMaterialRuleService>();
+        services.TryAddSingleton<MaterialBalanceDomainService>();
+        services.TryAddSingleton<IMaterialDomainService, MaterialDomainService>();
+        services.AddDomainEvent<MaterialWalletChanged>("inventory.material-wallet-changed", 1);
         services.TryAddSingleton<IItemGrantDomainService, ItemGrantDomainService>();
         services.TryAddSingleton<IItemDeliveryRuleService, ItemDeliveryRuleService>();
         services.TryAddSingleton<IItemDeliveryDomainService, ItemDeliveryDomainService>();

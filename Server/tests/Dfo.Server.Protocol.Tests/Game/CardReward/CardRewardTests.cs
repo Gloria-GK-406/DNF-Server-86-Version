@@ -1348,7 +1348,7 @@ public sealed class CardRewardTests
                 this._runs,
                 new OnePlayingCharacter(this.Gold),
                 new FixedClock(Flipped),
-                new Dfo.Server.Persistence.Tests.Support.BagRewardDelivery(new Dfo.Server.Protocol.Tests.Support.OrdinaryItemGrantDomainService(), new StubContainers(bagBound ? this.Bag : null)), new BaseCost());
+                new Dfo.Server.Persistence.Tests.Support.BagRewardDelivery(new Dfo.Server.Protocol.Tests.Support.OrdinaryItemGrantDomainService(), new StubContainers(bagBound ? this.Bag : null), this.Gold), new BaseCost());
 
             TestGameplay.Run(() =>
             {

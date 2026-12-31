@@ -35,7 +35,7 @@ public abstract record MailAsset
     /// </summary>
     public sealed record TokenCera(int Amount) : MailAsset
     {
-        public const int VoucherItemId = 2681762;
+        public const int VoucherItemId = Dfo.Server.Data.Inventory.SpecialItemIds.TokenCera;
     }
 }
 

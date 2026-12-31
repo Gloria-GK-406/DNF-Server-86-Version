@@ -77,6 +77,109 @@ public sealed partial class ItemDeliveryTests
     }
 
     [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SpecialMaterial_full_bag_keeps_currency_out_of_overflow_mail()
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            using var f = Fixture();
+            await f.Seed(121, 9001, 10, 3);
+            await FillQuick(f);
+            f.Sql("UPDATE accounts SET token_cera=10,happy_token_cera=1 WHERE account_id=1");
+            var result = await Grant(f, new(0, 12), new(2681917, 1000), new(2681762, 123), new(9001, 2));
+            Assert.Equal(100012, f.Gold);
+            Assert.Equal(f.Gold, result.GoldBalance);
+            Assert.Equal(1001, f.Scalar("SELECT happy_token_cera FROM accounts WHERE account_id=1"));
+            Assert.Equal(133, f.Scalar("SELECT token_cera FROM accounts WHERE account_id=1"));
+            Assert.Equal([12, 1000, 123, 0], result.Allocations.Select(x => x.Credited));
+            Assert.Empty(result.Inventory);
+            Assert.Equal(9001, Assert.Single(result.MailedItems).ItemId);
+        });
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(2681917)]
+    [InlineData(2681762)]
+    public async Task SpecialMaterial_system_mail_credits_only_once_at_claim(int itemId)
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            using var f = Fixture();
+            f.Sql("UPDATE accounts SET token_cera=0,happy_token_cera=0 WHERE account_id=1");
+            const string total = "SELECT token_cera+happy_token_cera FROM accounts WHERE account_id=1";
+            await using (var tx = Scope(f).Begin())
+            {
+                await Delivery(f).GrantByMailAsync(new(1), new(1), [new(itemId, 99)], "补发", default);
+                await tx.CommitAsync(default);
+            }
+            Assert.Equal(0, f.Scalar(total));
+            var attachment = Assert.Single(Assert.Single(await Mail(f).InboxAsync(new(1))).Attachments);
+            var claim = await Mail(f).ClaimAsync(new(1), attachment.Id);
+            Assert.True(claim.AccountCurrencyChanged);
+            await Assert.ThrowsAsync<MailException>(() => Mail(f).ClaimAsync(new(1), attachment.Id).AsTask());
+            Assert.Equal(99, f.Scalar(total));
+            Assert.Equal(0, f.Count(itemId));
+        });
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(0)]
+    [InlineData(2681917)]
+    [InlineData(2681762)]
+    [InlineData(3037)]
+    [InlineData(9001)]
+    public async Task SpecialMaterial_add_count_and_consume_share_one_balance(int itemId)
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            using var f = Fixture();
+            var materials = f.Services.GetRequiredService<IMaterialDomainService>();
+            await using var tx = Scope(f).Begin();
+            var before = await materials.CountAsync(f.Session, itemId, default);
+            await materials.AddAsync(f.Session, itemId, 8, default);
+            Assert.Equal(before + 8, await materials.CountAsync(f.Session, itemId, default));
+            Assert.False(await materials.TryConsumeAsync(f.Session, itemId, checked((int)before + 9), default));
+            Assert.True(await materials.TryConsumeAsync(f.Session, itemId, 7, default));
+            Assert.Equal(before + 1, await materials.CountAsync(f.Session, itemId, default));
+            await tx.CommitAsync(default);
+        });
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SpecialMaterial_over_cap_rolls_back_prior_credits_unless_partial_gold_is_explicit()
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            using var f = Fixture();
+            var before = f.Gold;
+            f.Sql("UPDATE accounts SET happy_token_cera=4 WHERE account_id=1");
+            await using (var tx = Scope(f).Begin())
+            {
+                var error = await Assert.ThrowsAsync<ContainerAdditionException>(() => Delivery(f).GrantToInventoryAsync(
+                    new(1), new(1), [new(2681917, 3), new(0, int.MaxValue)], "礼包", default, mailOverflow: true).AsTask());
+                Assert.Equal(ContainerAdditionFailure.NoRoom, error.Reason);
+                await tx.CommitAsync(default);
+            }
+            Assert.Equal(before, f.Gold);
+            Assert.Equal(4, f.Scalar("SELECT happy_token_cera FROM accounts WHERE account_id=1"));
+            await using (var tx = Scope(f).Begin())
+            {
+                var result = await Delivery(f).GrantToInventoryAsync(new(1), new(1), [new(0, int.MaxValue)],
+                    "地下城", default, mailOverflow: false, ItemDeliveryOptions.DungeonReward);
+                var line = Assert.Single(result.Allocations);
+                Assert.True(line.Discarded > 0);
+                Assert.Equal(int.MaxValue, line.Credited + line.Discarded);
+                Assert.Equal(before + line.Credited, result.GoldBalance);
+                await tx.CommitAsync(default);
+                Assert.Equal(result.GoldBalance, f.Gold);
+            }
+        });
+    }
+
+    [Fact]
     public async Task Partial_stack_keeps_exact_remainder_in_one_mail_and_counts_unclaimed_stock()
     {
         await TestGameplay.RunAsync(async () =>
@@ -405,6 +508,8 @@ public sealed partial class ItemDeliveryTests
     {
         public ValueTask<ItemPlacement?> GetAsync(int id, CancellationToken ct) => ValueTask.FromResult<ItemPlacement?>(id switch
         {
+            3037 => new(11, 9999, new(BusinessInventorySpace.Material, 0, 55)),
+            2681917 or 2681762 => new(3, 9999, new(BusinessInventorySpace.Material, 0, 0)),
             9001 => new(3, 10, new(BusinessInventorySpace.Material, 0, 0)),
             9002 or 28269 => new(1, 1, new(BusinessInventorySpace.CarriedEquipment, 0, 0)) { WorldClass = ItemWorldClass.Equipment },
             9003 => new(8, 1, new(BusinessInventorySpace.Avatar, 0, 0)) { WorldClass = ItemWorldClass.Avatar },

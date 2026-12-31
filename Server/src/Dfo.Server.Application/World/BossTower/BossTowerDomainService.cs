@@ -344,17 +344,12 @@ internal sealed class BossTowerDomainService(
     private async ValueTask<(ImmutableArray<TowerInventoryUpdate> Updates, int? Gold, QuestProgressSnapshot? QuestProgress)> GrantDropAsync(
         SelectedSessionIdentity session, RolledDrop drop, CancellationToken token)
     {
-        ImmutableArray<TowerInventoryUpdate> updates = [];
-        int? gold = null;
-        if (drop.IsGold) gold = await characters.Get(session.CharacterId).AddGoldAsync(drop.Count, token).ConfigureAwait(false);
-        else
-        {
-            var receipt = await delivery.GrantToInventoryAsync(session.AccountId, session.CharacterId,
-                [new(drop.ItemId, drop.Count) { Durability = drop.Durability }], "领主之塔掉落", token, mailOverflow: true).ConfigureAwait(false);
-            updates = receipt.Inventory.Select(x => new TowerInventoryUpdate(x.Slot, x.Snapshot)).ToImmutableArray();
-        }
+        var receipt = await delivery.GrantToInventoryAsync(session.AccountId, session.CharacterId,
+            [new(drop.ItemId, drop.Count) { Durability = drop.IsGold ? null : drop.Durability }],
+            "领主之塔掉落", token, mailOverflow: true, ItemDeliveryOptions.DungeonReward).ConfigureAwait(false);
+        var updates = receipt.Inventory.Select(x => new TowerInventoryUpdate(x.Slot, x.Snapshot)).ToImmutableArray();
         var report = await quests.ReportAsync(session.AccountId, session.CharacterId, [new QuestHoldingsChanged()], token).ConfigureAwait(false);
-        return (updates, gold, report.NotificationSnapshot);
+        return (updates, receipt.GoldBalance, report.NotificationSnapshot);
     }
 
     private ValueTask<BossTowerActionResult> RewardingMutation(TowerActionContext context,

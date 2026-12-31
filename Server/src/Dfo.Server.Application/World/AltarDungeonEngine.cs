@@ -14,6 +14,7 @@ using Dfo.Server.Abstractions.World;
 using Dfo.Server.Application.Activities;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.World;
+using Dfo.Server.Data.Inventory;
 
 namespace Dfo.Server.Application.World;
 
@@ -280,11 +281,12 @@ internal sealed class AltarDungeonEngine(IAltarDungeonRuleService rules,
             var character = characters.Get(reward.Participant.CharacterId);
             var standing = await character.ProgressAsync(ct).ConfigureAwait(false) ?? throw new InvalidDataException("Altar character is unavailable.");
             var exp = reward.Experience > 0 ? await character.AddExpAsync(new ExperienceBreakdown(Base: reward.Experience), standing, ct).ConfigureAwait(false) : null;
-            var receipt = reward.Items.Count > 0 ? await delivery.GrantToInventoryAsync(reward.Participant.AccountId, reward.Participant.CharacterId,
-                reward.Items.Select(x => new ItemDeliveryGrant(x.ItemId, x.Count) { Durability = x.Durability }).ToArray(),
-                state.Definition.Kind == AltarDungeonKind.Endless ? "无尽的祭坛奖励" : "极限的祭坛奖励", ct,
-                mailOverflow: true).ConfigureAwait(false) : null;
-            var gold = reward.Gold > 0 ? await character.AddGoldAsync(reward.Gold, ct).ConfigureAwait(false) : await character.GoldAsync(ct).ConfigureAwait(false);
+            var grants = reward.Items.Select(x => new ItemDeliveryGrant(x.ItemId, x.Count) { Durability = x.Durability }).ToList();
+            if (reward.Gold > 0) grants.Add(new(SpecialItemIds.Gold, reward.Gold));
+            var receipt = grants.Count > 0 ? await delivery.GrantToInventoryAsync(reward.Participant.AccountId, reward.Participant.CharacterId,
+                grants, state.Definition.Kind == AltarDungeonKind.Endless ? "无尽的祭坛奖励" : "极限的祭坛奖励", ct,
+                mailOverflow: true, ItemDeliveryOptions.DungeonReward).ConfigureAwait(false) : null;
+            var gold = receipt?.GoldBalance ?? await character.GoldAsync(ct).ConfigureAwait(false);
             awards.Add(new(reward.Participant, exp, await character.RemainingSkillPointsAsync(ct).ConfigureAwait(false), receipt, gold));
         }
         var next = state with { Status = participant is null ? AltarStatus.Awarded : state.Status,

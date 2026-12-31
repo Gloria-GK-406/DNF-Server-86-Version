@@ -15,6 +15,9 @@ public sealed record ItemDeliveryOptions(DateTimeOffset? ExpiresAt = null, strin
     public string? Message { get; init; }
     public bool NotifyOnline { get; init; }
     public bool RequireFullInventory { get; init; }
+    /// <summary>Dungeon settlements may deliver only the amount that fits. Boxes always require full credit.</summary>
+    public bool AllowPartialGold { get; init; }
+    public static ItemDeliveryOptions DungeonReward { get; } = new() { AllowPartialGold = true };
 
     public static ItemDeliveryOptions FullInventory { get; } = new() { RequireFullInventory = true };
 }
@@ -26,9 +29,13 @@ public sealed record ItemDeliveryGrant(int ItemId, int Count, ItemSnapshot? Snap
     public ItemDeliveryPlacementConstraint? PlacementConstraint { get; init; }
 }
 public sealed record ItemDeliveryAddition(IBusinessItemContainer Container, BusinessSlot Slot, int Count, ItemSnapshot Snapshot);
-public sealed record ItemDeliveryAllocation(int ItemId, int InInventory, int Mailed, int Discarded);
+public sealed record ItemDeliveryAllocation(int ItemId, int InInventory, int Mailed, int Discarded)
+{
+    public int Credited { get; init; }
+}
 public sealed record ItemDeliveryReceipt(IReadOnlyList<ItemDeliveryAddition> Inventory, IReadOnlyList<long> MailIds, long MailedCount)
 {
+    public int? GoldBalance { get; init; }
     public IReadOnlyList<ItemSnapshot> MailedItems { get; init; } = [];
     public IReadOnlyList<ItemDeliveryAllocation> Allocations { get; init; } = [];
     public string? Message { get; init; }

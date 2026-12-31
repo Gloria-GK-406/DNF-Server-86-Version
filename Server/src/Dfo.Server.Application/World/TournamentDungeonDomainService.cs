@@ -179,13 +179,13 @@ internal sealed class TournamentDungeonDomainService(ITournamentDungeonRuleServi
         var reward = state.Rewards[row][index];
         ItemDeliveryReceipt? receipt = null;
         int? gold = null;
-        if (reward.ItemId > 0 && reward.Count > 0)
+        if (reward.ItemId >= 0 && reward.Count > 0)
         {
             receipt = await delivery.GrantToInventoryAsync(session.AccountId, session.CharacterId, [new(reward.ItemId, reward.Count)],
-                "武斗大会奖励", ct, mailOverflow: true).ConfigureAwait(false);
+                "武斗大会奖励", ct, mailOverflow: true, ItemDeliveryOptions.DungeonReward).ConfigureAwait(false);
+            gold = receipt.GoldBalance;
+            if (gold.HasValue) receipt = null;
         }
-        else if (reward.ItemId == 0 && reward.Count > 0)
-            gold = await characters.Get(session.CharacterId).AddGoldAsync(reward.Count, ct).ConfigureAwait(false);
         var selections = state.Selections.ToArray();
         selections[row] = index;
         var next = state with { Selections = Array.AsReadOnly(selections) };

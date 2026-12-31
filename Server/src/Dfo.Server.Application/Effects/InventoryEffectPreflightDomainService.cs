@@ -15,7 +15,8 @@ internal sealed class InventoryEffectPreflightDomainService(IBusinessInventorySl
     IItemPlacementRuleService placements, IItemArrivalRuleService arrivals,
     IEnumerable<IInventoryEffectPreviewHandler> extensions, ICharacterContainerDomainService containers,
     IPremiumServiceDomainService premiums, IAccountTable accountTable,
-    IPremiumServiceUsageDomainService usage, IItemExpirationRuleService expiration) : IInventoryEffectPreflightDomainService
+    IPremiumServiceUsageDomainService usage, IItemExpirationRuleService expiration,
+    IAccountWalletDomainService wallets, IAccountWalletRuleService walletRules) : IInventoryEffectPreflightDomainService
 {
     private readonly IReadOnlyDictionary<Type, IInventoryEffectPreviewHandler> registered = extensions.ToDictionary(x => x.EffectType);
 
@@ -27,10 +28,33 @@ internal sealed class InventoryEffectPreflightDomainService(IBusinessInventorySl
         IReadOnlyList<DomainEffect> effects, bool includeHoldings, CancellationToken ct)
     {
         var state = new Standing(context, slots, characters, containers, premiums, accountTable, usage);
+        Dfo.Server.Data.Accounts.AccountCeraBalances? wallet = null;
         try
         {
             foreach (var effect in effects)
             {
+                // Simulate repeated credits against one wallet before considering physical capacity.
+                var (id, quantity) = effect switch
+                {
+                    GrantStackableEffect stack => (stack.ItemId, stack.Count),
+                    GrantBasicCharacterItemEffect basicGrant => (basicGrant.ItemId, basicGrant.Count),
+                    GrantPreparedItemEffect prepared when prepared.DeliveryMode != ItemDeliveryMode.MailOnly =>
+                        (prepared.Grant.Item.ItemId, prepared.Grant.Reward.Count),
+                    _ => (-1, 0),
+                };
+                if (SpecialItemIds.IsVoucher(id))
+                {
+                    wallet ??= await wallets.ReadAsync(context.AccountId, ct).ConfigureAwait(false)
+                        ?? throw new InventoryEffectException(InventoryEffectRejection.InvalidTarget);
+                    try { wallet = walletRules.Add(wallet, MaterialBalanceDomainService.Currency(id), quantity); }
+                    catch (WalletException error)
+                    {
+                        Refuse(error.Rejection == WalletRejection.BalanceLimit
+                            ? InventoryEffectRejection.NoRoom : InventoryEffectRejection.UnsupportedItem);
+                    }
+                    state.AddedRewardEntries(1);
+                    continue;
+                }
                 switch (effect)
                 {
                     case ConsumeFromContainerEffect consume:

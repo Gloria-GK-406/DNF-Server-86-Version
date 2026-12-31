@@ -1,4 +1,4 @@
-using Dfo.Server.Abstractions.Characters;
+using Dfo.Server.Data.Inventory;
 using Dfo.Server.Abstractions.DomainEvents;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Mail;
@@ -8,7 +8,7 @@ using Dfo.Server.Data.Mail;
 
 namespace Dfo.Server.Application.Raids;
 
-internal sealed class AntonRaidRewardGrantDomainService(IAntonRaidRewardLedger ledger, ICharacterDomainService characters,
+internal sealed class AntonRaidRewardGrantDomainService(IAntonRaidRewardLedger ledger,
     IItemDeliveryDomainService items, IMailboxDomainService mailbox, IQuestProgressDomainService quests,
     IEventService events) : IAntonRaidRewardGrantDomainService
 {
@@ -41,10 +41,11 @@ internal sealed class AntonRaidRewardGrantDomainService(IAntonRaidRewardLedger l
                 int? balance = null;
                 if (online)
                 {
-                    var owner = characters.Get(character);
-                    var before = await owner.GoldAsync(ct).ConfigureAwait(false);
-                    balance = await owner.AddGoldAsync(quantity, ct).ConfigureAwait(false);
-                    quantity -= Math.Clamp(balance.Value - before, 0, quantity);
+                    var credited = await items.GrantToInventoryAsync(recipient.AccountId, character,
+                        [new(SpecialItemIds.Gold, quantity)], RewardTitle, ct, mailOverflow: false,
+                        ItemDeliveryOptions.DungeonReward).ConfigureAwait(false);
+                    balance = credited.GoldBalance;
+                    quantity -= credited.Allocations.Single().Credited;
                 }
                 if (quantity > 0)
                     await mailbox.SendAsync(MailBuilder.FromSystem(character)

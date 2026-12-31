@@ -101,7 +101,7 @@ internal sealed class TreasureCityDomainService(TreasureCityRuleService rules, I
         var receipt = await delivery.GrantToInventoryAsync(account, character, [grant], reason, ct,
             mailOverflow: true, new ItemDeliveryOptions { NotifyOnline = true }).ConfigureAwait(false);
         if (receipt.Allocations is not [var allocation] || allocation.ItemId != grant.ItemId
-            || allocation.Discarded != 0 || allocation.InInventory + allocation.Mailed != grant.Count
+            || allocation.Discarded != 0 || allocation.InInventory + allocation.Mailed + allocation.Credited != grant.Count
             || (allocation.Mailed > 0 && receipt.MailIds.Count == 0))
             throw new InvalidOperationException("Treasure City could not deliver the full reward.");
     }

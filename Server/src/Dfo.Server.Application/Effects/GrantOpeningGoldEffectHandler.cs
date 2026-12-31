@@ -3,11 +3,11 @@ using Dfo.Server.Abstractions.Effects;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Abstractions.Persistence;
 using Dfo.Server.Data.Inventory;
+using Dfo.Server.Application.Inventory;
 
 namespace Dfo.Server.Application.Effects;
 
-internal sealed class GrantOpeningGoldEffectHandler(ICharacterDomainService characters,
-    ICharacterCarriedGoldTable balances, ICarriedGoldRuleService limits) : OpeningEffectHandler<GrantOpeningGoldEffect>
+internal sealed class GrantOpeningGoldEffectHandler(ICharacterCarriedGoldTable balances, ICarriedGoldRuleService limits, MaterialBalanceDomainService materials) : OpeningEffectHandler<GrantOpeningGoldEffect>
 {
     public override ValueTask ValidateAsync(EffectExecutionContext context, GrantOpeningGoldEffect effect, CancellationToken ct)
     {
@@ -35,13 +35,15 @@ internal sealed class GrantOpeningGoldEffectHandler(ICharacterDomainService char
     public override async ValueTask<EffectChange> ApplyAsync(EffectExecutionContext context, GrantOpeningGoldEffect effect, CancellationToken ct)
     {
         context.Footprint.DemandEffects(context.Owner);
-        var character = characters.Get(context.CharacterId);
-        var total = await TotalAsync(context, await character.GoldAsync(ct).ConfigureAwait(false), effect.Amount, ct).ConfigureAwait(false);
-        context.Footprint.DemandEffects(context.Owner);
-        if (await character.AddGoldAsync(effect.Amount, ct).ConfigureAwait(false) != total)
-            throw new InventoryEffectException(InventoryEffectRejection.NoRoom);
+        int total;
+        try
+        {
+            (total, _) = await materials.AddAsync(context.AccountId, context.CharacterId, SpecialItemIds.Gold, effect.Amount, ct)
+                .ConfigureAwait(false);
+        }
+        catch (ContainerAdditionException) { throw new InventoryEffectException(InventoryEffectRejection.NoRoom); }
         var slot = new BusinessSlot(BusinessInventorySpace.VirtualResource, 0);
-        var core = new ItemSnapshot { ItemId = 0, LegacyKind = 0, IsPile = true, Count = total };
-        return new OpeningVirtualChange(slot, core, new(slot, 0, effect.Amount, 0, 0, 0, core));
+        var core = new ItemSnapshot { ItemId = SpecialItemIds.Gold, LegacyKind = 0, IsPile = true, Count = total };
+        return new OpeningVirtualChange(slot, core, new(slot, SpecialItemIds.Gold, effect.Amount, 0, 0, 0, core));
     }
 }
