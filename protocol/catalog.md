@@ -1,6 +1,6 @@
 # 协议清单
 
-2026-12-31 · #41 ClientStatic 复核[共享特效城镇请求](game/client-to-server/0x00FB.md)、[成功回执](game/server-to-client/CMD-0x00FB.md)与[随机播放选择器](game/server-to-client/NOTI-0x00DB.md#random41)。第五批未实测，奖励结算待验证。
+2026-12-31 · #41 ClientStatic 复核[共享特效城镇请求](game/client-to-server/0x00FB.md)、[成功回执](game/server-to-client/CMD-0x00FB.md)与[随机播放选择器](game/server-to-client/NOTI-0x00DB.md#random41)。第五批首轮已试用，[失败码](game/server-to-client/CMD-0x00FB.md)与非标准权重表已修订，待复测。
 
 2026-12-31 · #41 [答题开题](game/client-to-server/0x03AA.md)与[提交](game/client-to-server/0x03AB.md)已有三档实机样本，75ddc88 初级答对、中高级答错均已实机核对扣盒、发奖和库存。
 

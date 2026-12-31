@@ -18,7 +18,7 @@ public sealed class SharedEffectRewardTests
     public void Draw_selects_the_same_row_for_reward_and_animation(int draw, byte expected)
     {
         SharedEffectRow[] rows = [new(0, 94999, 10), new(1, 5000, 11), new(2, 1, 12)];
-        var row = SharedEffectRewardService.Select(rows, draw);
+        var row = SharedEffectRewardService.Select(rows, _ => draw);
         Assert.Equal(expected, row.Selector);
         Assert.Equal(10 + expected, row.PoolId);
     }
@@ -57,9 +57,8 @@ public sealed class SharedEffectRewardTests
             var rule = await source.GetAsync(id, default);
             Assert.True(rule is { IsReadable: true, IsConsumedOnUse: true, SharedEffectRows.Count: > 0 }, id.ToString());
             all.AddRange(rule.SharedEffectRows);
-            if (id is 2682766 or 2683281)
-                Assert.Throws<OpeningRejectedException>(() => SharedEffectRewardService.Select(rule.SharedEffectRows, 0));
-            else Assert.Equal(0, SharedEffectRewardService.Select(rule.SharedEffectRows, 0).Selector);
+            Assert.Equal(0, SharedEffectRewardService.Select(rule.SharedEffectRows, _ => 0).Selector);
+            Assert.Equal(rule.SharedEffectRows[^1], SharedEffectRewardService.Select(rule.SharedEffectRows, total => total - 1));
         }
         Assert.Equal(95, all.Count);
         var pools = all.Select(r => r.PoolId).Where(x => x > 0).Distinct().ToArray();
@@ -73,10 +72,31 @@ public sealed class SharedEffectRewardTests
     }
 
     [Dfo.Server.Testing.PvfTheory]
-    [InlineData(10002497, 1)]
-    [InlineData(2682766, 0)]
-    [InlineData(2683281, 0)]
-    public async Task Shared_request_settles_once_or_preserves_source(int item, int spent)
+    [InlineData(2682766, 101000, 98999, 2, -1)]
+    [InlineData(2682766, 101000, 99000, 3, 2682783)]
+    [InlineData(2682766, 101000, 100999, 3, 2682783)]
+    [InlineData(2683281, 98000, 97949, 3, 2683297)]
+    [InlineData(2683281, 98000, 97950, 4, 2683298)]
+    [InlineData(2683281, 98000, 97999, 4, 2683298)]
+    public async Task Unusual_totals_keep_the_last_reward(int item, long expectedTotal, long draw, byte selector, int pool)
+    {
+        using var shop = new CeraShopFixture(useArchive: true);
+        var source = shop.Host.Services.GetRequiredService<IItemUseRuleDefinitionSource>();
+        var rule = await source.GetAsync(item, default);
+        var row = SharedEffectRewardService.Select(rule!.SharedEffectRows, total =>
+        {
+            Assert.Equal(expectedTotal, total);
+            return draw;
+        });
+        Assert.Equal(selector, row.Selector);
+        Assert.Equal(pool, row.PoolId);
+    }
+
+    [Dfo.Server.Testing.PvfTheory]
+    [InlineData(10002497)]
+    [InlineData(2682766)]
+    [InlineData(2683281)]
+    public async Task Shared_request_settles_once(int item)
     {
         using var shop = new CeraShopFixture(useArchive: true);
         var host = shop.Host;
@@ -86,8 +106,8 @@ public sealed class SharedEffectRewardTests
         BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(4), 65);
         for (int i = 0; i < 2; i++)
             await EffectRequestTransport.SendRaw(host, new(1, 0xFB, 0, 1), body);
-        Assert.Equal(2 - spent, host.Count(item));
-        Assert.Equal(spent, host.Count(10002498) + host.Count(10002499));
+        Assert.Equal(1, host.Count(item));
+        if (item == 10002497) Assert.Equal(1, host.Count(10002498) + host.Count(10002499));
         Assert.Equal(0, host.Count(10002500));
     }
 }

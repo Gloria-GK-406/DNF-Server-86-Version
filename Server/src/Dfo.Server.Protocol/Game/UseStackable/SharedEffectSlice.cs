@@ -23,13 +23,13 @@ internal sealed class SharedEffectDecoder : IGameMessageDecoder
         return new SharedEffectRequest(m, BinaryPrimitives.ReadInt32LittleEndian(b), BinaryPrimitives.ReadUInt16LittleEndian(b[4..]));
     }
 }
-internal sealed record SharedEffectAck(bool Success, ushort Slot) : IGameCmdMessage
+internal sealed record SharedEffectAck(bool Success, ushort Slot, byte Reason = 17) : IGameCmdMessage
 { public ServerMessageType MessageType => ServerMessageType.GameSharedEffect; }
 internal sealed class SharedEffectAckEncoder : GameCmdMessageEncoder<SharedEffectAck>
 {
     protected override IReadOnlyList<GameMessagePayload> EncodePayloads(SharedEffectAck m)
     {
-        if (!m.Success) return OnePayload(m, new byte[] { 0, 19 });
+        if (!m.Success) return OnePayload(m, new byte[] { 0, m.Reason });
         var b = new byte[4]; b[0] = 1; BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(1), m.Slot);
         return OnePayload(m, b);
     }
@@ -108,7 +108,9 @@ internal static class SharedEffectProjection
     internal static GameExplicitMessageDelivery Compose(SelectedSessionIdentity? actor, SharedEffectRequest m, SharedEffectUseResult result,
         ISelectedSessionDomainService sessions, ITownAreaDomainService areas)
     {
-        var messages = new List<IGameServerMessage> { new SharedEffectAck(result.Succeeded, m.Slot) };
+        // A21 00FB recognizes 1 (area) and 17 (item). Unknown reasons display string 0.
+        var reason = result.Rejection == ItemUsability.PlaceNotAllowed ? (byte)1 : (byte)17;
+        var messages = new List<IGameServerMessage> { new SharedEffectAck(result.Succeeded, m.Slot, reason) };
         var targets = new List<GameExplicitMessageTarget>();
         if (result.Succeeded && actor is not null)
         {
