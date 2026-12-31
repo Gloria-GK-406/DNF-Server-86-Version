@@ -72,4 +72,4 @@ BodyLength = 未知（字段集合已知不完整）
 
 **ContentStatic / High**。0x025A2B77–0x025A2C7D 每行读取三整数、两字符串后放入 +0xA98，0x025A2DBF–0x025A2E7B 将分层记录放入 +0xAAC。形状分别匹配 [chn random image percent]、[shared effect ani]。Client-411 PVF CEDE9FB0 的 28 表 95 行首列均为从零连续的下标。两张带分层动画的单行玫瑰 10002497、10004383 另有第三个非空字符串，不能把它当下一行。其余表含空字符串占位。选择器应来自同一次抽取的行号。第三列正值全部指向 booster，但具体发奖策略不是客户端接收路径能证明的。未新增 WireCaptured 或 ClientVerified。
 
-**CurrentImplementation**。第五批候选按同一行生成选择器和可选的使用者奖励。成功回执之后先同步库存，再向本人和可见同屏角色发相同的特效。按实际正权重总和抽取，首轮 2682766 和 2683281 的拒用已修订，待复测。详见[验收说明](../../../Document/tasks/consumable-use-41/README.md)。
+**CurrentImplementation**。第五批候选按同一行生成选择器和可选的使用者奖励。成功回执之后先同步库存，再向本人和可见同屏角色发相同的特效。按实际正权重总和抽取，首轮 2682766 和 2683281 的拒用已修订。2026-12-31 双端复测，3 次爆竹、6 次礼袋，两端各收到 9 条 00DB，用户确认正常。详见[验收说明](../../../Document/tasks/consumable-use-41/README.md)。
