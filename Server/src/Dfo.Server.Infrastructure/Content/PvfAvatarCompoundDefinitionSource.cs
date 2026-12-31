@@ -41,7 +41,12 @@ internal sealed class PvfAvatarCompoundDefinitionSource(PvfArchiveProvider provi
         foreach (var key in keys)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            lock (gate) _ = GetJob(checked((byte)(key - 1)), false);
+            var job = checked((byte)(key - 1));
+            lock (gate)
+            {
+                _ = GetJob(job, memory: false);
+                _ = GetJob(job, memory: true);
+            }
         }
         return ValueTask.FromResult(keys.Length);
     }

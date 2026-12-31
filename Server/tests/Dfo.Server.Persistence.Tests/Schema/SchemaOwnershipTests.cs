@@ -57,7 +57,8 @@ public sealed class SchemaOwnershipTests
             shape, StringComparison.Ordinal);
         Assert.Contains("character_item_making_progress(category:INTEGER,character_id:INTEGER,points:INTEGER)",
             shape, StringComparison.Ordinal);
-        Assert.Equal(223, shape.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Contains("banner_settings(allowed_mask:INTEGER,enabled:INTEGER,id:INTEGER,revision:INTEGER)", shape, StringComparison.Ordinal);
+        Assert.Equal(224, shape.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Contains("event_dice_board(account_id:INTEGER,bonus_session:TEXT,game_day:INTEGER,laps:INTEGER,position:INTEGER,season_id:TEXT,turn:INTEGER,used_rolls:INTEGER)", shape, StringComparison.Ordinal);
         Assert.Contains("event_fatigue_reward(account_id:INTEGER,day:INTEGER,points:INTEGER,recipient_id:INTEGER,season_id:TEXT)", shape, StringComparison.Ordinal);
         Assert.Contains("event_lucky_pick_draws(", shape, StringComparison.Ordinal);

@@ -110,7 +110,7 @@ public sealed class CreatureAndEffectProtocolCommandFlowTests(ITestOutputHelper 
         using var f = await Create(protocol); var before = f.Scalar("SELECT sum(count) FROM item_slots");
         await Send(f, protocol, invalid: true);
         var frame = Assert.Single(f.Sender.Outbound.Frames); Assert.Equal((byte)1, frame[0]);
-        Assert.Equal(new byte[] { 0, protocol == 2 ? (byte)19 : (byte)2 }, frame[15..]);
+        Assert.Equal(new byte[] { 0, protocol == 2 ? (byte)17 : (byte)2 }, frame[15..]);
         Assert.Equal(before, f.Scalar("SELECT sum(count) FROM item_slots"));
     }
 
@@ -305,7 +305,9 @@ public sealed class CreatureAndEffectProtocolCommandFlowTests(ITestOutputHelper 
         var f = new ShopFixture(s => {
             s.AddSingleton<IItemPlacementDefinitionSource, Placements>();
             s.AddSingleton<ICreatureRuleSource, Rules>();
-            s.AddSingleton<IItemUseRuleDefinitionSource>(new FakeItemUseRules((1000, ItemUseRules.Potion(0) with { SharedEffectSelector = 0 })));
+            s.AddSingleton<IItemUseRuleDefinitionSource>(new FakeItemUseRules(
+                (25, ItemUseRules.Potion(0) with { PetRenameCard = true }),
+                (1000, ItemUseRules.Potion(0) with { SharedEffectSelector = 0 })));
             if (delivery is not null) s.AddSingleton<IOutboundSender>(delivery.Recorder);
             configure?.Invoke(s);
         });
