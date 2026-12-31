@@ -51,7 +51,8 @@ public sealed class GuardianAltarProtocolFlowTests
         await EffectRequestTransport.SendRaw(f, new(1, 0x28, 0, sequence++), new byte[4]);
         var deathAt = f.Clock.GetUtcNow();
         ushort Type(byte[] frame) => BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(1));
-        Assert.Equal(new ushort[] { 0x28, 0x20 }, f.Sender.Outbound.Frames.Skip(before).Select(Type));
+        Assert.Equal(new ushort[] { 0x28 }, f.Sender.Outbound.Frames.Skip(before).Select(Type));
+        Assert.Equal(new byte[] { 1 }, f.Sender.Outbound.Frames.Last()[15..]);
         f.Clock.Advance(TimeSpan.FromMilliseconds(250));
         await commands.SendInternalAsync(new AdvanceGuardianAltarCommand(altar.Find(run.RunId)!), Origin());
         Assert.DoesNotContain(f.Sender.Outbound.Frames.Skip(before), x => Type(x) is 0x360 or 0x361);
@@ -75,7 +76,7 @@ public sealed class GuardianAltarProtocolFlowTests
         var ended = altar.Find(run.RunId)!;
         Assert.Equal(GuardianAltarStatus.Lost, ended.Status);
         Assert.Equal(deathAt.AddSeconds(51), ended.Deadline);
-        Assert.DoesNotContain(f.Sender.Outbound.Frames.Skip(before), x => Type(x) == 0x361);
+        Assert.DoesNotContain(f.Sender.Outbound.Frames.Skip(before), x => Type(x) is 0x20 or 0x361);
         var eplp = Assert.Single(f.Sender.Outbound.Frames.Skip(before), x => Type(x) == 0x360);
         Assert.Equal(new byte[] { 1, 0, 0, 0, 1 }, eplp[15..]);
         var count = f.Sender.Outbound.Frames.Count;
@@ -142,11 +143,13 @@ public sealed class GuardianAltarProtocolFlowTests
         Assert.Equal(2, f.Count(2749213));
     }
     [SkippableTheory]
-    [InlineData(false, (byte)0)]
-    [InlineData(true, (byte)0)]
-    [InlineData(false, (byte)3)]
-    [InlineData(true, (byte)3)]
-    public async Task Native_selection_loading_failure_and_return_use_registered_commands_and_fence_stale_generation(bool finishLoading, byte requestMode)
+    [InlineData(false, (byte)0, false)]
+    [InlineData(true, (byte)0, false)]
+    [InlineData(false, (byte)3, false)]
+    [InlineData(true, (byte)3, false)]
+    [InlineData(true, (byte)3, true)]
+    public async Task Native_selection_loading_failure_and_return_use_registered_commands_and_fence_stale_generation(
+        bool finishLoading, byte requestMode, bool deathAfterCenter)
     {
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
         using var f = new ShopFixture(useArchive: true, configure: services =>
@@ -180,6 +183,20 @@ public sealed class GuardianAltarProtocolFlowTests
             BinaryPrimitives.WriteUInt16LittleEndian(death.AsSpan(4), f.Session.WireUserId);
             await EffectRequestTransport.SendRaw(f, new(1, 0x27, 0, 10), death);
             Assert.True(runs.Find(run.RunId)!.CurrentCellState.Actors.Single(x => x.Actor.Code == 64597).IsDead);
+            if (deathAfterCenter)
+            {
+                // A21 can report the player death while the center failure is already pending.
+                var deadline = altar.Find(run.RunId)!.Deadline;
+                var beforeDeath = f.Sender.Outbound.Frames.Count;
+                f.Clock.Advance(TimeSpan.FromMilliseconds(530));
+                await EffectRequestTransport.SendRaw(f, new(1, 0x28, 0, 11), new byte[4]);
+                var ack = Assert.Single(f.Sender.Outbound.Frames.Skip(beforeDeath));
+                Assert.Equal(1, ack[0]);
+                Assert.Equal(0x28, BinaryPrimitives.ReadUInt16LittleEndian(ack.AsSpan(1)));
+                Assert.Equal(new byte[] { 1 }, ack[15..]);
+                Assert.Contains(f.Session.CharacterId, runs.Find(run.RunId)!.DeadParticipants);
+                Assert.Equal(deadline, altar.Find(run.RunId)!.Deadline);
+            }
             f.Clock.Advance(TimeSpan.FromSeconds(1));
         }
         else f.Clock.Advance(TimeSpan.FromMinutes(2));
@@ -187,7 +204,13 @@ public sealed class GuardianAltarProtocolFlowTests
         InternalCommandOrigin Origin() => new(GameplayCallSource.Timer, GameplayCallChain.NewRoot(GameplayCallSource.Timer), "test:guardian-deadline", InternalCommandCancellation.BodyOnly);
         Assert.True(await commands.SendInternalAsync(new AdvanceGuardianAltarCommand(altar.Find(run.RunId)!), Origin()));
         var lost = altar.Find(run.RunId)!; Assert.Equal(GuardianAltarStatus.Lost, lost.Status);
-        if (finishLoading) Assert.Equal(GuardianAltarEndReason.CenterDestroyed, lost.EndReason);
+        if (finishLoading)
+        {
+            Assert.Equal(GuardianAltarEndReason.CenterDestroyed, lost.EndReason);
+            Assert.DoesNotContain(f.Sender.Outbound.Frames, x => BinaryPrimitives.ReadUInt16LittleEndian(x.AsSpan(1)) == 0x20);
+            var end = Assert.Single(f.Sender.Outbound.Frames, x => BinaryPrimitives.ReadUInt16LittleEndian(x.AsSpan(1)) == 0x360);
+            Assert.Equal(new byte[] { 0, 0, 0, 0, 1 }, end[15..]);
+        }
         Assert.DoesNotContain(f.Sender.Outbound.Frames, x => BinaryPrimitives.ReadUInt16LittleEndian(x.AsSpan(1)) == 0x361);
         Assert.Empty(await commands.SendInternalAsync(new ReturnGuardianAltarCommand(loading), Origin()));
         Assert.Empty(await commands.SendInternalAsync(new ReturnGuardianAltarCommand(lost), Origin()));
