@@ -26,11 +26,11 @@ public sealed class AvatarCompoundTests
         public int Grade1 { get; set; } = 2;
         public int Grade2 { get; set; } = 2;
         public string Part2 { get; set; } = "hat avatar";
-        public ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, CancellationToken ct) =>
+        public ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, int converterId, CancellationToken ct) =>
             ValueTask.FromResult<AvatarCompoundDefinition?>(new(1, 2, [new(21, 1, 0, 0), new(899, 1, 1, 200), new(10008512, 1, 5, 400)],
                 [new("hat avatar", Rate, Rate is 0 or 10000 ? 0 : 325, [new(42601, 1)], [new(39088, 1)])]));
         public async ValueTask<AvatarConverterDefinition?> ConverterAsync(byte job, int itemId, CancellationToken ct) =>
-            (await ForJobAsync(job, ct))?.Converters.SingleOrDefault(x => x.ItemId == itemId);
+            (await ForJobAsync(job, itemId, ct))?.Converters.SingleOrDefault(x => x.ItemId == itemId);
         public ValueTask<AvatarCompoundItemDefinition?> ItemAsync(int id, CancellationToken ct) =>
             ValueTask.FromResult<AvatarCompoundItemDefinition?>(id switch
             {
@@ -549,7 +549,7 @@ public sealed class AvatarCompoundTests
     public async Task Real_PVF_job_pool_materials_options_and_golden_random_mode_are_usable()
     {
         using var f = Fixture(); var source = f.Services.GetRequiredService<IAvatarCompoundDefinitionSource>();
-        var definition = await source.ForJobAsync(0, default); Assert.NotNull(definition); Assert.Equal(8, definition.Parts.Length);
+        var definition = await source.ForJobAsync(0, 21, default); Assert.NotNull(definition); Assert.Equal(8, definition.Parts.Length);
         Assert.Equal(new[] { 21, 899, 490700150 }, definition.Converters.Select(x => x.ItemId));
         Assert.Equal(200, definition.Converters.Single(x => x.Category == 1).RareRateBonus);
         var hat = Assert.Single(definition.Parts, x => x.EquipmentType == "hat avatar");
@@ -559,6 +559,68 @@ public sealed class AvatarCompoundTests
         await Seed(f, 899); var result = await Roll(f, Input(1, 1)); Assert.NotNull(result.Receipt);
         Assert.Equal(1425, result.Receipt.RareRate); Assert.Contains(hat.Advanced, x => x.ItemId == result.Receipt.Outputs[0].Item.ItemId);
     }
+    [SkippableFact]
+    public async Task Memory_cube_selects_its_own_rare_pool_without_changing_the_regular_cache()
+    {
+        using var f = Fixture();
+        var source = f.Services.GetRequiredService<IAvatarCompoundDefinitionSource>();
+        var normal = await source.ForJobAsync(0, 21, default);
+        var memory = await source.ForJobAsync(0, 2683630, default);
+        Assert.NotNull(memory);
+        Assert.NotNull(normal);
+        Assert.NotSame(normal, memory);
+        Assert.Same(normal, await source.ForJobAsync(0, 10008512, default));
+        Assert.Same(memory, await source.ForJobAsync(0, 2683630, default));
+        var shoes = Assert.Single(memory.Parts, p => p.EquipmentType == "shoes avatar");
+        Assert.Equal(new[] { 101540649, 101540633, 101540634, 42615, 42059, 42060 }, shoes.Rare.Select(x => x.ItemId));
+        Assert.Contains(shoes.Advanced, x => x.ItemId == 41910);
+        foreach (byte job in new byte[] { 12, 13 })
+        {
+            Assert.Null(await source.ForJobAsync(job, 2683630, default));
+            Assert.Null(await source.ConverterAsync(job, 2683630, default));
+        }
+    }
+
+    [SkippableFact]
+    public async Task Memory_cube_can_grant_each_of_the_six_rare_shoes_alongside_the_chosen_target()
+    {
+        using var f = Fixture();
+        var rule = new AvatarCompoundRuleService(f.Services.GetRequiredService<IAvatarCompoundDefinitionSource>());
+        var shoe = new ItemSnapshot { ItemId = 101540751 };
+        var input = Input(41910) with { FirstItemId = shoe.ItemId, SecondItemId = shoe.ItemId };
+        var seen = new HashSet<int>();
+        for (var seed = 0; seed < 4096 && seen.Count < 6; seed++)
+        {
+            var plan = await rule.PlanAsync(0, 86, input, 2683630, shoe, shoe, seed, default);
+            Assert.Equal(AvatarCompoundRejection.None, plan.Rejection);
+            Assert.Equal(41910, plan.Outputs[0].ItemId);
+            if (plan.Outputs.Length == 2) seen.Add(plan.Outputs[1].ItemId);
+        }
+        Assert.Equal(new[] { 42059, 42060, 42615, 101540633, 101540634, 101540649 }, seen.Order());
+    }
+
+    [SkippableTheory]
+    [InlineData(3, 7, 1)]
+    [InlineData(0, 7, 0)]
+    [InlineData(0, 9, 0)]
+    public async Task Memory_cube_accepts_A21_shoe_selections(int first, int second, byte ability)
+    {
+        using var f = Fixture();
+        await f.Seed(65, 2683630, 1);
+        foreach (var slot in new[] { first, second })
+            await f.SeedCore(slot, StackableItemCore.Create(8, 101540751, 12345 + slot), InventoryContainerType.Avatar);
+        var input = Input(41910, 0);
+        var result = await Roll(f, input with
+        {
+            First = input.First with { Index = first }, Second = input.Second with { Index = second },
+            FirstItemId = 101540751, SecondItemId = 101540751, Ability = ability
+        });
+        Assert.Equal(AvatarCompoundRejection.None, result.Rejection);
+        Assert.Equal(1, f.Count(41910));
+        Assert.Equal(0, f.Count(101540751));
+        Assert.Equal(0, f.Count(2683630));
+    }
+
     [SkippableTheory]
     [InlineData(10008512)]
     [InlineData(490700150)]

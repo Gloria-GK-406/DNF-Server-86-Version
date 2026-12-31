@@ -16,7 +16,10 @@ internal sealed class PvfAvatarCompoundDefinitionSource(PvfArchiveProvider provi
       ("neck", "neck", "breast avatar"), ("coat", "coat", "coat avatar"), ("pants", "pants", "pants avatar"),
       ("belt", "belt", "waist avatar"), ("shoes", "shoes", "shoes avatar") ];
     private readonly Lock gate = new();
-    private readonly Dictionary<byte, AvatarCompoundDefinition?> cache = [];
+    // A21 selects the memory table by converter ID before it writes category 0 (also used by item 21).
+    private const int MemoryCube = 2683630;
+    private readonly Dictionary<(byte Job, bool Memory), AvatarCompoundDefinition?> cache = [];
+    private IReadOnlyDictionary<int, string>? memoryPaths;
     private IReadOnlyDictionary<int, string>? jobPaths;
     private readonly Dictionary<int, AvatarCompoundItemDefinition?> itemCache = [];
     private IReadOnlyDictionary<int, string>? stackables;
@@ -35,7 +38,11 @@ internal sealed class PvfAvatarCompoundDefinitionSource(PvfArchiveProvider provi
             stackables ??= PvfListFile.Paths(provider.Archive, "stackable/stackable.lst", prefix: "stackable/");
             keys = [.. jobPaths.Keys.Where(key => key is >= 1 and <= byte.MaxValue + 1)];
         }
-        foreach (var key in keys) _ = ForJobAsync(checked((byte)(key - 1)), cancellationToken);
+        foreach (var key in keys)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (gate) _ = GetJob(checked((byte)(key - 1)), false);
+        }
         return ValueTask.FromResult(keys.Length);
     }
 
@@ -45,20 +52,31 @@ internal sealed class PvfAvatarCompoundDefinitionSource(PvfArchiveProvider provi
         jobPaths ??= PvfListFile.Paths(provider.Archive, "etc/compoundavatar.etc", prefix: "etc/");
     }
 
-    public ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, CancellationToken ct)
+    public ValueTask<AvatarCompoundDefinition?> ForJobAsync(byte job, int converterId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         lock (gate)
         {
-            return ValueTask.FromResult(GetJob(job));
+            return ValueTask.FromResult(GetJob(job, converterId == MemoryCube));
         }
     }
 
-    private AvatarCompoundDefinition? GetJob(byte job)
+    private AvatarCompoundDefinition? GetJob(byte job, bool memory)
     {
-        if (cache.TryGetValue(job, out var definition)) return definition;
+        var key = (job, memory);
+        if (cache.TryGetValue(key, out var definition)) return definition;
         JobPathsIndex();
-        return cache[job] = jobPaths.TryGetValue(job + 1, out var path) ? Parse(path) : null;
+        var paths = jobPaths;
+        if (memory)
+        {
+            const string index = "etc/chn_compound/compoundavatar.etc";
+            if (provider.Archive.FindFile(index) < 0) return cache[key] = null;
+            paths = memoryPaths ??= PvfListFile.Paths(provider.Archive, index, prefix: "etc/chn_compound/");
+        }
+        definition = paths.TryGetValue(job + 1, out var path) ? Parse(path) : null;
+        if (memory && definition?.Converters.Any(x => x.ItemId == MemoryCube && x.Category == 0) != true)
+            definition = null;
+        return cache[key] = definition;
     }
 
     public ValueTask<AvatarConverterDefinition?> ConverterAsync(byte job, int itemId, CancellationToken ct)
@@ -68,7 +86,7 @@ internal sealed class PvfAvatarCompoundDefinitionSource(PvfArchiveProvider provi
         {
             if (!converters.TryGetValue((job, itemId), out var converter))
             {
-                converter = ReadConverter(itemId, GetJob(job));
+                converter = ReadConverter(itemId, GetJob(job, itemId == MemoryCube));
                 converters.Add((job, itemId), converter);
             }
             return ValueTask.FromResult(converter);

@@ -8,6 +8,13 @@
 
 **证据分级**。下列“已接”指 CurrentImplementation，“历史实测”限协议页记录的 ClientVerified 样本，自动回归不增加该范围。“待证”均为 Unknown，不代表客户端不支持。70Reference 取自工作区 `Document/礼包开启全量修复-20261114/refs/70-server.md` 的 IsSpecialItem 和 DisPatcher_Lottery。上游对照 `ServerS4A21` 的 InventoryCargoRuntimeService、InventoryHandler.Package、LotteryItemDefinitionProvider、StackableItemFile.ParseLegacyRewards 及 ExperienceItemUseService。上游有普通使用扩容分支，升级券固定加 1。A21 入口以原生记录为准，升级数值以现行内容为准。
 
+## 2026-12-31 实测与本轮范围
+
+- 追忆 2683630 按[合成协议](../../../protocol/game/client-to-server/0x0063.md)的专表分派修复。旧表的追忆待证项以本节为准。修复后仍待 A21 成功验收。
+- Ward41 的 10094262 三张均保留，未见扩容请求。跳过这张背包券。[商城直购](../../../knowledge/domains/shop/README.md)使用商品 102644–102658、模板 2683901–2683915，按 7 格逐档从 105 到 210。WarehousePurchaseTests 覆盖前两档扣款、容量写库和回包，PvfStackableShopServicesTests 覆盖 15 档映射。本轮未实机购买。
+- Forge41 的 10090185–10090188 各 10 件均保留，用户见活动提示，未见强化请求。活动资格与费用未知，随活动暂缓。此前 17 件特殊开盒也按用户决定跳过，不作为已支持项。
+- 测试基于 9d23530 隔离服，Client-411，dev CEDE9FB0。未收到请求不能证明客户端永久不支持。
+
 ## 按原表核销
 
 | 类别与代表模板 | 状态、扣费与限制 | 证据及剩余项 |
