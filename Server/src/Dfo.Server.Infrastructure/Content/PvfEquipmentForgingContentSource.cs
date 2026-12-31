@@ -78,6 +78,18 @@ internal sealed class PvfEquipmentForgingContentSource(PvfArchiveProvider provid
         var sections = document.Sections;
         var ticket = PvfSections.Single(sections, Fields.ForgingTicket, PvfRepeats.AsUndeclared, path);
         var action = PvfSections.Single(sections, Fields.ActionType, PvfRepeats.AsUndeclared, path);
+        var restrictions = sections.Where(section => section.Name is
+            "[reinforcement usable item list]" or "[/reinforcement usable item list]").ToArray();
+        IReadOnlySet<int>? targets = null;
+        if (restrictions.Length != 0)
+        {
+            if (restrictions is not
+                [ { Name: "[reinforcement usable item list]", Values.Count: > 0 } list,
+                  { Name: "[/reinforcement usable item list]", Values.Count: 0 } ]
+                || list.Values.Any(token => Int(token) is not > 0))
+                return null;
+            targets = list.Values.Select(token => token.Value).ToFrozenSet();
+        }
         if (ticket?.Values is { Count: 4 } ticketValues
             && !sections.Any(section => section.Name is "[action type]" or "[enchant random]")
             && Int(ticketValues[0]) is >= 1 and <= byte.MaxValue
@@ -85,21 +97,11 @@ internal sealed class PvfEquipmentForgingContentSource(PvfArchiveProvider provid
             && ticketValues[2].IsString && archive.ResolveString(ticketValues[2].Value) == "fixed"
             && Int(ticketValues[3]) == -1)
         {
-            var restrictions = sections.Where(section => section.Name is
-                "[reinforcement usable item list]" or "[/reinforcement usable item list]").ToArray();
-            if (restrictions.Length == 0)
-                return new EquipmentForgingConsumable.FixedTicket(ticketValues[0].Value, ticketValues[1].Value);
-            if (restrictions is not
-                [ { Name: "[reinforcement usable item list]", Values.Count: > 0 } list,
-                  { Name: "[/reinforcement usable item list]", Values.Count: 0 } ]
-                || list.Values.Any(token => Int(token) is not > 0))
-                return null;
-            return new EquipmentForgingConsumable.FixedTicket(ticketValues[0].Value, ticketValues[1].Value,
-                list.Values.Select(token => token.Value).ToFrozenSet());
+            return new EquipmentForgingConsumable.FixedTicket(ticketValues[0].Value, ticketValues[1].Value, targets);
         }
 
         if (action?.Values is not { Count: 1 } actionValues || !actionValues[0].IsString
-            || sections.Any(section => section.Name is "[equipment separate reinforcement ticket]" or "[reinforcement usable item list]"))
+            || ticket is not null)
             return null;
         var at = sections.ToList().IndexOf(action);
         if (at + 1 >= sections.Count || sections[at + 1] is not { Name: "[/action type]", Values.Count: 0 })
@@ -108,8 +110,8 @@ internal sealed class PvfEquipmentForgingContentSource(PvfArchiveProvider provid
         var actionName = archive.ResolveString(actionValues[0].Value);
         if (actionName == "[random upgrade separate]"
             && PvfWeightedEquipmentUpgrade.Read(archive, sections, path) is { SlotRestriction: 1 } weighted)
-            return new EquipmentForgingConsumable.RandomTicket(weighted.Levels, weighted.Rarities, weighted.SealRestriction);
-        if (actionName == "[portable genuine damage upgrade upgrede]"
+            return new EquipmentForgingConsumable.RandomTicket(weighted.Levels, weighted.Rarities, weighted.SealRestriction, targets);
+        if (targets is null && actionName == "[portable genuine damage upgrade upgrede]"
             && PvfSections.Single(sections, Fields.TargetLevels, PvfRepeats.AsUndeclared, path)?.Values is { Count: 2 } values
             && Int(values[0]) is > 0 and var minimum && Int(values[1]) is int maximum && maximum >= minimum)
             return new EquipmentForgingConsumable.PortableFurnace(minimum, maximum);

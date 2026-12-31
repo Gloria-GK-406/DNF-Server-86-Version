@@ -30,9 +30,13 @@ internal sealed partial class EquipmentUpgradeRuleService
         }
         var consumable = await forgingContent.GetConsumableAsync(materialItemId, ct).ConfigureAwait(false);
         if (mode == EquipmentForgingMode.RandomTicket)
-            return consumable is EquipmentForgingConsumable.RandomTicket weighted
-                ? EquipmentForgingRules.DecideRandomTicket(table, definition, sealFlag, materialItemId, weighted, draw)
-                : new(EquipmentForgingRejection.UnsupportedContent);
+        {
+            if (consumable is not EquipmentForgingConsumable.RandomTicket weighted)
+                return new(EquipmentForgingRejection.UnsupportedContent);
+            if (weighted.AllowedTargetItemIds is { } targets && !targets.Contains(equipmentItemId))
+                return new(EquipmentForgingRejection.InvalidRequest);
+            return EquipmentForgingRules.DecideRandomTicket(table, definition, sealFlag, materialItemId, weighted, draw);
+        }
         if (mode != EquipmentForgingMode.Ordinary)
             return new(EquipmentForgingRejection.InvalidRequest);
         if (consumable is EquipmentForgingConsumable.RandomTicket)

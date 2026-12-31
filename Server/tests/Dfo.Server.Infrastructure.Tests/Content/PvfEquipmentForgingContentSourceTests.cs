@@ -6,6 +6,23 @@ namespace Dfo.Server.Infrastructure.Tests.Content;
 
 public sealed class PvfEquipmentForgingContentSourceTests
 {
+    [SkippableFact]
+    public async Task Random_forging_only_restricts_targets_when_declared()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var source = new PvfEquipmentForgingContentSource(provider);
+        var ticket = Assert.IsType<EquipmentForgingConsumable.RandomTicket>(await source.GetConsumableAsync(490000699, default));
+        Assert.NotNull(ticket.AllowedTargetItemIds);
+        Assert.Equal(29, ticket.AllowedTargetItemIds.Count);
+        Assert.Contains(101000596, ticket.AllowedTargetItemIds);
+        Assert.DoesNotContain(101000330, ticket.AllowedTargetItemIds);
+        Assert.Equal(new[] { 95000, 5000 }, ticket.Levels.Select(x => x.Weight));
+        foreach (var id in new[] { 2683049, 2683624, 2683788 })
+            Assert.Null(Assert.IsType<EquipmentForgingConsumable.RandomTicket>(
+                await source.GetConsumableAsync(id, default)).AllowedTargetItemIds);
+    }
+
     [SkippableTheory]
     [InlineData(10005166, 3)]
     [InlineData(10005167, 5)]
