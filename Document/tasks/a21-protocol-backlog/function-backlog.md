@@ -29,7 +29,6 @@
 
 | 功能组 | 议题 | 对应协议证据 | 后续动作 |
 |---|---|---|---|
-| 独立技能退点 | [#7](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/7) | [C2S CMD 0x01AB](../../../protocol/game/client-to-server/0x01AB.md) | 普通学习的降级路径已接。旧独立入口是否由当前技能窗发送，随原议题做入参和确认操作取证。 |
 | 账号范围副本剩余次数 | [#31](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/31) | [S2C NOTI 0x0432](../../../protocol/game/server-to-client/NOTI-0x0432.md)、[S2C NOTI 0x0227](../../../protocol/game/server-to-client/NOTI-0x0227.md) | 现服已有单副本绝对剩余次数。A21 另有可读批量名单，需用同账号跨角色消耗确认哪个页面需要批量同步。 |
 | 场景主线快捷结案 | [#34](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/34) | [C2S CMD 0x0315](../../../protocol/game/client-to-server/0x0315.md) | 已接入单任务结案，不扣券、不发奖励，规则见[任务域](../../../knowledge/domains/quest/README.md#过期主线快捷结案-cmd-0x0315)。待实机核对对话框与任务列表刷新。 |
 | 故事簿解锁、进度和展示 | [#35](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/35#issuecomment-7240506438) | [S2C NOTI 0x02BF](../../../protocol/game/server-to-client/NOTI-0x02BF.md) | 已定位原生故事簿接收及参照线证。实现逐角色章节解锁、登录和章节推进，验收由真实进度触发投影。 |
@@ -54,6 +53,7 @@
 
 ## 优先取证后再确定的常驻候选
 
+- **独立技能退点**。[`0x01AB`](../../../protocol/game/client-to-server/0x01AB.md) 仅见静态入口，疑似历史遗留。[#2](https://github.com/Gloria-GK-406/DNF-Server-86-Version/issues/2) 的常规技能窗退点已由 [`0x001D`](../../../protocol/game/client-to-server/0x001D.md#a21-常规技能窗退点) 验收。发现独立请求再追踪。
 - **组队候补**。[#403](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/403) 撤出当前实现范围。实机常用窗口 0x10 缺候补按钮，保留窗口 0x11、候补请求和名单的静态证据。[实机与裁定](../a21-issue-403/user-test.md)
 - **强化直播房（#452）**。任务分支接入以暗黑城活动区凯丽为默认入口的房间、捐赠与结算候选。隔离 TCP 已覆盖主要玩家动作，正常菜单启用和窗口显示待 A21 实机。[候选规则与演练](../a21-activity-452/README.md)
 - **史诗碎片兑换**。现有 [#36](https://github.com/Gloria-GK-406/DNF-JP-86-Server/issues/36) 继续追踪。现行 PVF 有碎片商人脚本，仍需确认真实出现及三步操作。普通加百利金币购物与史诗图鉴制作各有验收。

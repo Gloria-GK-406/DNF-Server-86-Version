@@ -1866,7 +1866,7 @@ CMD `0x01DE` / NOTI `0x01A1` = Primary；CMD `0x01F8` / NOTI `0x01B9` = Secondar
 | `0x01` | `0x0016` | `SELL_ITEM` | Mutation / 有响应 | ClientVerified（A21 普通装备）；堆叠物自动化通过；特殊装备基础价/零价兜底已实现，实机待验 | [0x0016.md](game/client-to-server/0x0016.md) |
 | `0x01` | `0x0017` | `REPAIR_EQUIPMENT` | Mutation / 有响应 | 普通修理及契约自动修理已实现。装备修复剂 `10015551` 的 8B 请求已抓包，收费全修的取消、报价和成功路径已实机验证 | [0x0017.md](game/client-to-server/0x0017.md) |
 | `0x01` | `0x001A` | `DISJOINT_ITEM` | Mutation / 有响应 | ClientVerified（A21 系统/便携分解成功流程；便携 providerId=0、工具槽分档、批量逐件请求；`0x000E` 修复后当前角色刷新与同账号换角余额一致；成功 S2C body 未归档） | [0x001A.md](game/client-to-server/0x001A.md) |
-| `0x01` | `0x001D` | `BUY_SKILL` | Mutation / 有响应 | 实现服务端功能（A21 普通加点，待实机） | [0x001D.md](game/client-to-server/0x001D.md) |
+| `0x01` | `0x001D` | `BUY_SKILL` | Mutation / 有响应 | ClientVerified（常规加点、减级和全部初始化） | [0x001D.md](game/client-to-server/0x001D.md) |
 | `0x01` | `0x001E` | `INCREASE_STATUS` | Mutation / 有响应 | 已实现经验兵书；C2S有实帧、S2C静态补证；修复后实机待验 | [0x001E.md](game/client-to-server/0x001E.md) |
 | `0x01` | `0x001F` | `ACCEPT_QUEST` | Mutation / 有响应 | ClientVerified（protocol3 接取及重复请求改回 00 12 后无崩溃、无弹窗；有服务端日志对照，特殊任务后续行为仍待实机） | [0x001F.md](game/client-to-server/0x001F.md) |
 | `0x01` | `0x0020` | `GIVEUP_QUEST` | Mutation / 有响应 | 实现服务端功能；A21 静态证实 `0x0020+questId` 请求及成功回包读法，实帧/UI 待验证 | [0x0020.md](game/client-to-server/0x0020.md) |
@@ -2868,7 +2868,11 @@ CMD036F category1/slot3（BUFF）、slot4（HP/MP恢复）使用上报已接入�
 
 CMD001B mode1双倍显示/发奖、CMD0040购买后036F slot1刷新、每日累计30次后续购不恢复已ClientVerified。只读数据库最终累计30/本轮8；跨日与事务回滚由154项相关自动化测试覆盖。普通开罐与双倍仍使用62B成功应答。NOTI0353比较提示经0/30及29/30普通开罐差分验证，维持0/0兼容部署，文案语义问题留#122；不把0353解释为实际额度校验。上述30次业务为用户确认的本服规则。
 
-> 2026-09-23 技能配置：领域支持N套及Reset/ResetAll，首次转职重置；CMD001D遗忘河之水退点与CMD0104双页切换候选实现完成，实机验收待执行。参见Document/技能配置与重置实施.md。
+### A21 常规技能配置
+
+**ClientVerified**。[技能窗加点与退点 0x001D](game/client-to-server/0x001D.md#a21-常规技能窗退点)、[快捷栏换槽 0x001C](game/client-to-server/0x001C.md) 和 [普通频道切页 0x0104](game/client-to-server/0x0104.md) 已实测。[双页验收步骤 9–14](../Document/tasks/cera-shop-rejected-purchases/user-test.md)确认两页加点互不影响，退出重登后配置保留。
+
+[独立退点 0x01AB](game/client-to-server/0x01AB.md) 仅有静态证据，实际入口未知。疑似历史遗留，保留为 Hypothesis。
 
 ### 2026-09-24 技能槽位调整
 
