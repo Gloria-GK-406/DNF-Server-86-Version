@@ -81,10 +81,13 @@ internal sealed class QuizOpenCommandHandler(ISelectedSessionDomainService sessi
             || !sessions.TryGetInWorld(connection.ConnectionId, out var session)) return false;
         var item = BinaryPrimitives.ReadInt32LittleEndian(request.Data.AsSpan(14));
         var slot = BinaryPrimitives.ReadInt16LittleEndian(request.Data.AsSpan(18));
-        if (slot < 3 || item <= 0) return false;
+        if (item <= 0) return false;
+        BusinessSlot source;
+        try { source = OpeningWireSlots.FromMain(slot); }
+        catch (OpeningRejectedException) { return false; }
         var recipient = new SelectedSessionRecipient(session, connection, request.Metadata);
-        var value = await units.ReadOnlyAsync(context, new("QuizOpen", [recipient]),
-            async token => await boxes.OpenAsync(session, slot, item, token).ConfigureAwait(false) ?? 0, ct).ConfigureAwait(false);
+        var value = await units.WriteAsync(context, new("QuizOpen", [recipient]),
+            async (_, token) => await boxes.OpenAsync(session, source, item, token).ConfigureAwait(false) ?? 0, ct).ConfigureAwait(false);
         if (!sessions.IsInWorld(session) || value == 0) return false;
         log.LogInformation("Quiz opened character={Character} item={Item} slot={Slot}", session.CharacterId, item, slot);
         await outbox.RegisterBatchAsync(connection, [new QuizOpenResponse(value)], ct).ConfigureAwait(false);

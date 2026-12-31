@@ -40,6 +40,25 @@ public class QuizBoxTests
         Assert.Equal(3, host.Count(2749721));
     }
 
+    [Dfo.Server.Testing.PvfFact]
+    public async Task Answer_must_use_the_original_slot_even_for_identical_boxes()
+    {
+        using var shop = new CeraShopFixture(useArchive: true);
+        var host = shop.Host;
+        await host.Seed(65, 2749721, 3);
+        await host.Seed(66, 2749721, 3);
+        var data = Convert.FromHexString("000000000000000000000000000019F529004100");
+        await EffectRequestTransport.SendRaw(host, new(1, 0x03AA, 0, 6), data);
+        Assert.Single(host.Sender.Messages.OfType<QuizOpenResponse>());
+        byte[] answer = [..data, 255, 255, 255, 255];
+        answer[18] = 66;
+        await EffectRequestTransport.SendRaw(host, new(1, 0x03AB, 0, 7), answer);
+        Assert.Equal(6, host.Count(2749721));
+        answer[18] = 65;
+        await EffectRequestTransport.SendRaw(host, new(1, 0x03AB, 0, 8), answer);
+        Assert.Equal(5, host.Count(2749721));
+    }
+
     [Dfo.Server.Testing.PvfTheory]
     [InlineData(2749721, true, 2749729)]
     [InlineData(2749721, false, 2749730)]

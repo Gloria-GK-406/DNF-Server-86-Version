@@ -8,14 +8,14 @@ using Dfo.Server.Data.World;
 
 namespace Dfo.Server.Application.Inventory;
 
-internal sealed class QuizBoxDomainService(ICharacterInventoryEntryRepository bags,
+internal sealed class QuizBoxDomainService(ICharacterBusinessInventoryDomainService bags,
     IOpeningInventoryDomainService inventory, IPackageOpeningRuleService rules, IOpeningEffectPlanRuleService plans,
     ICharacterDomainService characters, TimeProvider clock) : IQuizBoxDomainService
 {
-    private sealed record Pending(SelectedSessionIdentity Session, short Slot, int Item, int Expected, DateTimeOffset Until);
+    private sealed record Pending(SelectedSessionIdentity Session, BusinessSlot Slot, int Item, int Expected, DateTimeOffset Until);
     private readonly Dictionary<CharacterId, Pending> pending = [];
 
-    public async ValueTask<int?> OpenAsync(SelectedSessionIdentity session, short slot, int item, CancellationToken ct)
+    public async ValueTask<int?> OpenAsync(SelectedSessionIdentity session, BusinessSlot slot, int item, CancellationToken ct)
     {
         try
         {
@@ -23,11 +23,12 @@ internal sealed class QuizBoxDomainService(ICharacterInventoryEntryRepository ba
             if (box.QuizPools is null) return null;
         }
         catch (OpeningRejectedException) { return null; }
-        var stored = await bags.LoadCharacterAsync(session.AccountId, session.CharacterId, ct).ConfigureAwait(false);
+        var bag = bags.GetStore(session.CharacterId, BusinessInventoryStoreKind.Item).FindContainer(slot.Space);
+        if (bag is null) return null;
+        var source = await bag.GetAsync(slot.Index, ct).ConfigureAwait(false);
         var now = clock.GetUtcNow();
-        if (!stored.CharacterItems.Any(row => row.ContainerId.TryGetCharacterOwner(out _, out var type)
-            && type == InventoryContainerType.Main && row.SlotIndex == slot && row.IsPile && row.Count > 0
-            && row.ItemId == item && !row.Snapshot.Lifetime.IsExpired(now))) return null;
+        if (source is null || !source.IsPile || source.Count <= 0 || source.ItemId != item
+            || source.Snapshot.Lifetime.IsExpired(now)) return null;
         var value = Random.Shared.Next(1, int.MaxValue);
         // A21 reports a local verdict. Character 2 matched both observed successful submissions.
         lock (pending)
@@ -39,7 +40,7 @@ internal sealed class QuizBoxDomainService(ICharacterInventoryEntryRepository ba
         return value;
     }
 
-    public async ValueTask<QuizSettlement> AnswerAsync(SelectedSessionIdentity session, BusinessSlot slot, short wireSlot,
+    public async ValueTask<QuizSettlement> AnswerAsync(SelectedSessionIdentity session, BusinessSlot slot,
         int item, int answer, IEffectFootprintRecorder footprint, CancellationToken ct)
     {
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
@@ -47,7 +48,7 @@ internal sealed class QuizBoxDomainService(ICharacterInventoryEntryRepository ba
         lock (pending)
         {
             if (!pending.TryGetValue(session.CharacterId, out var quiz) || quiz.Session != session
-                || quiz.Item != item || quiz.Slot != wireSlot || now >= quiz.Until
+                || quiz.Item != item || quiz.Slot != slot || now >= quiz.Until
                 || (answer != -1 && answer != quiz.Expected))
                 throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Quiz submission mismatch.");
             // One attempt per opening, including failures. Reopen the retained box to retry.

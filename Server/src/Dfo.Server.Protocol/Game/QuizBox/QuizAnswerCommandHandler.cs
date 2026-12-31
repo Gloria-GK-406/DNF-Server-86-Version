@@ -41,7 +41,7 @@ public sealed class QuizAnswerCommandHandler(ISelectedSessionDomainService sessi
                 var footprint = unit.Footprint;
                 try
                 {
-                    return new ActionOutcome(await boxes.AnswerAsync(session, OpeningWireSlots.FromMain(slot), slot, item, answer, footprint, token).ConfigureAwait(false), null);
+                    return new ActionOutcome(await boxes.AnswerAsync(session, OpeningWireSlots.FromMain(slot), item, answer, footprint, token).ConfigureAwait(false), null);
                 }
                 catch (Exception failure) when (failure is not OperationCanceledException && !TransactionOutcomeUncertainException.Contains(failure))
                 {

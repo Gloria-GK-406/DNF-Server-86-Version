@@ -6,8 +6,8 @@ namespace Dfo.Server.Abstractions.Inventory;
 
 public interface IQuizBoxDomainService
 {
-    ValueTask<int?> OpenAsync(SelectedSessionIdentity session, short slot, int item, CancellationToken ct);
-    ValueTask<QuizSettlement> AnswerAsync(SelectedSessionIdentity session, BusinessSlot slot, short wireSlot,
+    ValueTask<int?> OpenAsync(SelectedSessionIdentity session, BusinessSlot slot, int item, CancellationToken ct);
+    ValueTask<QuizSettlement> AnswerAsync(SelectedSessionIdentity session, BusinessSlot slot,
         int item, int answer, IEffectFootprintRecorder footprint, CancellationToken ct);
 }
 
