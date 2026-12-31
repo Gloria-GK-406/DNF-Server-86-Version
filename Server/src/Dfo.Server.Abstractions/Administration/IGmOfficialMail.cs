@@ -23,6 +23,8 @@ public interface IGmMailRuleService : IItemCatalogSelectionRuleService
     GmMailInput Normalize(GmMailInput input, bool sending);
     string DisplayText(GmMailInput input);
     string PayloadHash(GmMailInput input);
+    /// <summary>What one mail may carry of a stackable; null for equipment, which the expanded attachment count bounds.</summary>
+    int? MaximumPerMail(ItemCatalogDetails item);
     ValueTask<IReadOnlyList<GmMailPreparedItem>> PrepareItemsAsync(GmMailInput input, DateTimeOffset now, CancellationToken token);
 }
 

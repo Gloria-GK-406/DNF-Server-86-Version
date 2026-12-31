@@ -61,8 +61,9 @@ internal sealed class PlayerPortalMailDomainService(IPlayerPortalPersistence por
         var mall = mallItems.Contains(itemId);
         try
         {
-            return await catalog.ItemAsync(itemId, mall ? null : mailRules.SelectionKey, token,
+            var details = await catalog.ItemAsync(itemId, mall ? null : mailRules.SelectionKey, token,
                 definition => cashShop.Allows(policy, mallItems, definition)).ConfigureAwait(false);
+            return details with { MaxPerMail = mailRules.MaximumPerMail(details) };
         }
         catch (ArgumentException) { throw ItemRefused(string.Empty, mall); }
     }

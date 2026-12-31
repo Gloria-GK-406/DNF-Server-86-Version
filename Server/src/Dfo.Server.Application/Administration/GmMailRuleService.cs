@@ -71,10 +71,8 @@ internal sealed partial class GmMailRuleService(IPackageOpeningRuleService openi
                 throw Invalid($"物品 {requested.ItemId} 不属于支持的永久普通装备或堆叠物。");
             // Equipment expands into one attachment per piece. Only a stack occupies a single slot for the whole count.
             var equipment = placement.WorldClass == ItemWorldClass.Equipment;
-            var stackLimit = !equipment && placement.StackLimit > 0 ? placement.StackLimit : GmMailLimits.MaximumSingleGrant;
-            var singleGrantLimit = Math.Min(GmMailLimits.MaximumSingleGrant, stackLimit);
-            if (requested.Count > singleGrantLimit)
-                throw Invalid($"物品 {requested.ItemId} 单次最多发放 {singleGrantLimit} 个。");
+            if (!equipment && StackGrantLimit(requested.ItemId, placement.StackLimit) is var limit && requested.Count > limit)
+                throw Invalid($"物品 {requested.ItemId} 单次最多发放 {limit} 个。");
             expanded = checked(expanded + (equipment ? Math.Min(requested.Count, 11) : 1));
             if (equipment && requested.Count > 10 || expanded > 10) throw Invalid("每人最多 10 个展开物品附件。");
             var core = new ItemSnapshot
@@ -100,6 +98,17 @@ internal sealed partial class GmMailRuleService(IPackageOpeningRuleService openi
                 core.GenuineUpgrade, core.EmblemSocketCount, equipment ? quality : EquipmentQualityTiers.Highest), core));
         }
         return output;
+    }
+    public int? MaximumPerMail(ItemCatalogDetails item) =>
+        item.Kind == "equipment" ? null : StackGrantLimit(item.Item.ItemId, item.StackLimit);
+    /// <remarks>
+    /// Zero is an archive that declares no limit, and int.MaxValue is how account materials are placed; neither is a
+    /// finite pile. Vouchers have their own cap on top, whatever they declare.
+    /// </remarks>
+    private static int StackGrantLimit(int itemId, int stackLimit)
+    {
+        var limit = stackLimit is <= 0 or int.MaxValue ? GmMailLimits.UndeclaredStackGrant : stackLimit;
+        return SpecialItemIds.IsVoucher(itemId) ? Math.Min(limit, GmMailLimits.VoucherGrant) : limit;
     }
     private static string Text(string value)
     {

@@ -16,9 +16,11 @@ public sealed record ItemEquipmentCapabilities(int MaxReinforcementLevel, int Ma
 /// Equal for two items exactly when a grouped search puts them in one row. It is opaque: compare it for equality only.
 /// The catalog service writes it on every item it answers.
 /// </param>
+/// <param name="MaxPerMail">What one mail may carry of a stackable. Only the mail queries fill it; null for equipment.</param>
 public sealed record ItemCatalogDetails(ItemCatalogEntry Item, string Kind, bool DefaultSealed, ushort Durability,
     ItemEquipmentCapabilities? Equipment, int StackLimit = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupKey = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupKey = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxPerMail = null);
 
 /// <summary>Client equipment quality tiers: 0 最下级, 1 下级, 2 中级, 3 上级, 4 最上级.</summary>
 public static class EquipmentQualityTiers { public const int Lowest = 0; public const int Highest = 4; }

@@ -94,7 +94,7 @@ export function PlayerPortalAdminView({ onExpired, onDenied }: Access) {
     ].sort((left, right) => left.itemId - right.itemId);
     void save(switchesOf(settings), settings.limits, { ...settings.itemPolicy, overrides }, false);
   };
-  const setLimits = (itemIds: number[], maxPerMail: number) => {
+  const setLimits = (itemIds: number[], maxPerMail: number | null) => {
     if (!settings || locked) return;
     const ids = new Set(itemIds);
     const overrides = settings.itemPolicy.overrides.map(rule => ids.has(rule.itemId) ? { ...rule, maxPerMail } : rule);
@@ -155,10 +155,13 @@ export function PlayerPortalAdminView({ onExpired, onDenied }: Access) {
         </Panel>
         <Panel title="单物品规则" count={settings ? ruleGroups.length : ''}>
           <div className="grid">
-            <span className="faint small">默认跟随上方分类开关；单独设置“允许”或“禁止”时覆盖分类开关，优先级更高。每次最多发放 1000 个，且不能超过物品自身堆叠上限；可在单物品规则里调低。</span>
+            <span className="faint small">默认跟随上方分类开关；单独设置“允许”或“禁止”时覆盖分类开关，优先级更高。堆叠物单次最多发到物品自身的堆叠上限；没有声明堆叠上限的物品最多 50000 个，代币券最多 1000 个。可在单物品规则里调低。</span>
             {settings && settings.itemPolicy.overrides.length > 0 && <div className="att-list" aria-label="单物品规则列表">
               {ruleGroups.map(group => {
                 const first = group.rules[0]; const details = itemDetails.details[first.itemId]; const brief = briefOf(details);
+                // Variants share one cap; each still stops at its own limit on the server. Unknown limits leave the field open.
+                const limits = group.ids.map(id => itemDetails.details[id]?.maxPerMail ?? null);
+                const limit = limits.includes(null) ? null : Math.max(...limits as number[]);
                 return <div className="p-att rule-row" key={group.key}>
                   <ItemIcon itemId={first.itemId} brief={brief} size="sm" />
                   <div className="nm"><ItemName itemId={first.itemId} brief={brief} showId={group.ids.length === 1} />
@@ -167,8 +170,8 @@ export function PlayerPortalAdminView({ onExpired, onDenied }: Access) {
                     <Pill kind={group.allowed === null ? 'idle' : group.allowed ? 'ok' : 'crit'}>{group.allowed === null ? '混合' : group.allowed ? '单独允许' : '单独禁止'}</Pill></div>
                   <span className="inline-fields" style={{ justifyContent: 'flex-end' }}>
                     <span className="faint small">单次上限</span>
-                    <InputNumber<number> aria-label={`单次上限 ${first.itemId}`} min={1} max={1000} precision={0} style={{ width: 92 }} disabled={locked}
-                      value={group.maxPerMail ?? 1000} onChange={value => setLimits(group.ids, value ?? 1000)} />
+                    <InputNumber<number> aria-label={`单次上限 ${first.itemId}`} min={1} max={limit ?? 2147483647} precision={0} placeholder="默认" style={{ width: 92 }} disabled={locked}
+                      value={group.maxPerMail ?? limit} onChange={value => setLimits(group.ids, value)} />
                   </span>
                   <Button size="small" type="text" danger aria-label={`移除物品规则 ${first.itemId}`} icon={<CloseOutlined />} disabled={locked}
                     onClick={() => removeRules(group.ids)} />

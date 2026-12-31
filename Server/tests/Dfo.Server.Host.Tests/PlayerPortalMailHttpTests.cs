@@ -184,20 +184,22 @@ public sealed class PlayerPortalMailHttpTests
         Assert.Equal("发给 小明：正文", (await SentAsync(await player.SendMailAsync(csrf, A1, body: "只有正文"))).GetProperty("receipt").GetProperty("summary").GetString());
     }
 
-    /// <summary>A GM per-item cap lowers the default 1000; the shared mail rule still enforces the hard 1000.</summary>
+    /// <summary>A GM per-item cap lowers the item's own mail limit and never raises it.</summary>
     [Fact]
     public async Task Per_item_and_hard_single_mail_caps_refuse_oversized_attachments()
     {
         var (host, player, csrf) = await StartAsync();
         await using var _ = host; using var __ = player;
-        await host.ExecuteAsync("""UPDATE player_portal_settings SET item_overrides='[{"itemId":3,"allowed":true,"maxPerMail":5}]',revision=revision+1;""");
+        await host.ExecuteAsync("""UPDATE player_portal_settings SET item_overrides='[{"itemId":3,"allowed":true,"maxPerMail":5},{"itemId":3037,"allowed":true,"maxPerMail":60000}]',revision=revision+1;""");
         var over = await AssertRefusedAsync(await player.SendMailAsync(csrf, A1, items: [new { itemId = 3, count = 6 }]),
             HttpStatusCode.Conflict, "limit_exceeded");
         Assert.Equal("物品 3 单次最多 5 个。", over.GetProperty("message").GetString());
-        var hard = await player.SendMailAsync(csrf, A1, items: [new { itemId = 3037, count = 1001 }]);
+        var hard = await player.SendMailAsync(csrf, A1, items: [new { itemId = 3037, count = 50001 }]);
         Assert.Equal(HttpStatusCode.BadRequest, hard.StatusCode);
-        Assert.Equal("物品 3037 单次最多发放 1000 个。", (await JsonAsync(hard)).GetProperty("message").GetString());
+        Assert.Equal("物品 3037 单次最多发放 50000 个。", (await JsonAsync(hard)).GetProperty("message").GetString());
         Assert.Equal("0:0:0", await MailboxAsync(host));
+        var details = await JsonAsync(await player.Client.GetAsync("/api/player/v1/mail/items/3037"));
+        Assert.Equal(50000, details.GetProperty("maxPerMail").GetInt32());
         using var accepted = await player.SendMailAsync(csrf, A1, items: [new { itemId = 3, count = 5 }]);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         Assert.Equal(["5"], await host.ReadAsync("SELECT item_count FROM mailbox_attachments WHERE item_template_id=3;"));

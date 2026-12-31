@@ -6,7 +6,7 @@ import { AttachmentRows } from './AttachmentRows';
 import { mailDisplayText, utf8Bytes } from './format';
 import { ItemPicker } from './ItemPicker';
 import { rememberDetails, useItemDetails } from './itemInfo';
-import { mergeItems, usedSlots } from './items';
+import { mailCountError, mergeItems, usedSlots } from './items';
 import { emptyMail, type MailDocument, type MailInput } from './mail';
 import { MailFields } from './MailComposer';
 import { useNotiBar } from './NotiBar';
@@ -27,7 +27,7 @@ export function TemplateEditor({ document, templates, onSaved, onClose, onExpire
   const taken = templates.some(t => t.name === name.trim() && t.id !== document?.id);
   const tooMany = !document && templates.length >= 20;
   const bytes = utf8Bytes(mailDisplayText(input.title, input.body));
-  const ok = name.trim().length > 0 && !taken && !tooMany && items.ready && used <= 10 && bytes <= 511;
+  const ok = name.trim().length > 0 && !taken && !tooMany && items.ready && used <= 10 && bytes <= 511 && !input.items.some(item => mailCountError(item, items.details));
   const close = () => { if (!busy) confirmLeave(dirty, onClose); };
   function save() {
     if (!ok) return;

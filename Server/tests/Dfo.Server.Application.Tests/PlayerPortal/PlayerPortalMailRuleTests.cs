@@ -78,17 +78,16 @@ public sealed class PlayerPortalMailRuleTests
     }
 
     [Fact]
-    public void A_per_item_rule_may_lower_the_single_mail_cap_and_never_raise_it()
+    public void A_per_item_rule_carries_any_positive_single_mail_cap()
     {
         var policy = PlayerPortalItemPolicy.Default with { Overrides = [new(3, true, 5), new(3037, true)] };
         Assert.Equal(5, policy.MaxPerMailFor(3));
         Assert.Null(policy.MaxPerMailFor(3037));
-        Assert.Equal(PlayerPortalItemPolicy.DefaultMaxPerMail, 1000);
         var change = new PlayerSettingsChange(true, true, true, PlayerPortalLimits.None, 0, policy, true);
         var normalized = rules.Validate(change);
         Assert.Equal(5, normalized.ItemPolicy.MaxPerMailFor(3));
         Assert.Throws<ArgumentException>(() => rules.Validate(change with { ItemPolicy = policy with { Overrides = [new(3, true, 0)] } }));
-        Assert.Throws<ArgumentException>(() => rules.Validate(change with { ItemPolicy = policy with { Overrides = [new(3, true, 1001)] } }));
+        Assert.Equal(5000, rules.Validate(change with { ItemPolicy = policy with { Overrides = [new(3, true, 5000)] } }).ItemPolicy.MaxPerMailFor(3));
     }
 
     [Fact]
