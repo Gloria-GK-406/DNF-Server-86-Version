@@ -44,6 +44,38 @@ public sealed class LotteryWeightedSelectionTests
         Assert.Equal(3, results.Count(x => x == 103));
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    [InlineData(2, 3)]
+    [InlineData(6, 3)]
+    public void Remaining_weights_keep_original_indexes(long ticket, int expected)
+    {
+        OpeningWeightedReward[] pool = [new(new(1, 1), 2), new(new(2, 1), 90), new(new(3, 1), 0), new(new(4, 1), 5)];
+        var definition = Definition([2, 92, 92, 97]) with
+        {
+            Pools = [new(1, [..pool])],
+            LotteryProgress = new(4, 0)
+        };
+        var random = new Ticket(ticket);
+        var selector = new LotteryRuleService(new Cache(definition), random);
+        Assert.Equal(expected, selector.DrawRemaining(definition, new HashSet<int> { 1 }));
+        Assert.Equal(7, random.Bound);
+        Assert.Equal(1, random.Calls);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(4)]
+    public void Invalid_progress_rejects_before_drawing(int index)
+    {
+        var definition = Definition([0, 2, 2, 5]) with { LotteryProgress = new(4, 0) };
+        var random = new Ticket(0);
+        var selector = new LotteryRuleService(new Cache(definition), random);
+        Assert.Throws<OpeningRejectedException>(() => selector.DrawRemaining(definition, new HashSet<int> { index }));
+        Assert.Equal(0, random.Calls);
+    }
+
     [Fact]
     public void Missing_id_throws_before_randomness()
     {

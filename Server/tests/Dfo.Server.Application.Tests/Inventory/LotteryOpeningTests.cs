@@ -19,7 +19,7 @@ public sealed class LotteryOpeningTests
     [Dfo.Server.Testing.PvfFact]
     public async Task Failed_claim_write_rolls_back_both_box_and_prize()
     {
-        using var shop = Fixture(configure: s => s.AddSingleton<ILotteryRandomSource, FirstRemaining>());
+        using var shop = await ProgressFixtureAsync();
         await shop.Host.Seed(65, 10007572, 2);
         shop.Host.Sql("CREATE TRIGGER fail_claim BEFORE INSERT ON account_increase_chance_lottery_progress BEGIN SELECT RAISE(ABORT,'claim'); END");
         await Network(shop, 10);
@@ -27,6 +27,14 @@ public sealed class LotteryOpeningTests
         Assert.Equal(2, shop.Host.Count(10007572));
         Assert.Equal(0, shop.Host.Count(10007573));
         Assert.Equal(0, shop.Host.Scalar("SELECT COUNT(*) FROM account_increase_chance_lottery_progress"));
+    }
+
+    private static async Task<CeraShopFixture> ProgressFixtureAsync()
+    {
+        var shop = new CeraShopFixture(useArchive: true,
+            configure: s => s.AddSingleton<ILotteryRandomSource, FirstRemaining>());
+        await shop.Host.Services.GetRequiredService<ILotteryDefinitionCache>().InitializeAsync();
+        return shop;
     }
 
     private sealed class FirstRemaining : ILotteryRandomSource
@@ -41,7 +49,7 @@ public sealed class LotteryOpeningTests
     [InlineData(10004889, 20)]
     public async Task Progress_skips_won_rows_and_resets_at_declared_threshold(int pot, int threshold)
     {
-        using var shop = Fixture(configure: s => s.AddSingleton<ILotteryRandomSource, FirstRemaining>());
+        using var shop = await ProgressFixtureAsync();
         await shop.Host.Seed(65, pot, threshold + 1);
         var seen = new HashSet<int>();
         for (var i = 0; i < threshold; i++)
@@ -60,7 +68,7 @@ public sealed class LotteryOpeningTests
     public async Task Reset_requires_matching_slot_claims_and_gold_and_charges_once()
     {
         const int pot = 10007572;
-        using var shop = Fixture(configure: s => s.AddSingleton<ILotteryRandomSource, FirstRemaining>());
+        using var shop = await ProgressFixtureAsync();
         await shop.Host.Seed(65, pot, 3);
         await Network(shop, 10);
         var host = shop.Host;
@@ -81,18 +89,6 @@ public sealed class LotteryOpeningTests
         Assert.Equal(2, host.Count(pot));
         Assert.Equal(0, host.Scalar(count));
         Assert.Equal(1, host.Scalar("SELECT COUNT(*) FROM account_increase_chance_lottery_progress"));
-    }
-
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 0)]
-    [InlineData(2, 3)]
-    [InlineData(6, 3)]
-    public void Remaining_weights_keep_original_indexes(long ticket, int expected)
-    {
-        OpeningWeightedReward[] pool = [new(new(1, 1), 2), new(new(2, 1), 90), new(new(3, 1), 0), new(new(4, 1), 5)];
-        Assert.Equal(expected, Dfo.Server.Application.Inventory.LotteryOpeningDomainService.DrawRemaining(
-            pool, new HashSet<int> { 1 }, new Draw(ticket, 7)));
     }
 
     private sealed class Draw(long ticket, long total = 100000) : ILotteryRandomSource
@@ -136,6 +132,8 @@ public sealed class LotteryOpeningTests
         public int Calls;
         public ILotteryDefinitionCache? Cache;
         public void RequireDeclared(int id) => _ = Cache!.GetRequired(id);
+        public int DrawRemaining(OpeningPackageDefinition definition, IReadOnlySet<int> claimed) =>
+            throw new InvalidOperationException("Fixed selector only supports ordinary draws.");
         public Action? BeforeRoll;
         public OpeningReward Roll(int id)
         {

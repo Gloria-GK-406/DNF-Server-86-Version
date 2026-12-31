@@ -14,6 +14,8 @@ public interface ILotteryRuleService
 
     OpeningReward Roll(int potItemId);
 
+    int DrawRemaining(OpeningPackageDefinition definition, IReadOnlySet<int> claimed);
+
     /// <summary>Empty slots required before drawing, from the quick bar and the pot stack alone.</summary>
     System.Collections.Immutable.ImmutableArray<OpeningRoomRequirement> RoomBeforeDrawing(bool quickBarFull, int potCount);
 }

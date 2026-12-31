@@ -47,6 +47,24 @@ internal sealed class LotteryRuleService(ILotteryDefinitionCache cache, ILottery
         return definition.Pools[0].Choices[low].Reward;
     }
 
+    public int DrawRemaining(OpeningPackageDefinition definition, IReadOnlySet<int> claimed)
+    {
+        if (definition.LotteryProgress is not { } policy || definition.Pools is not [{ Draws: 1 } pool])
+            throw new OpeningRejectedException(OpeningRejection.UnsupportedContent, "Expected a progress lottery.");
+        var choices = pool.Choices;
+        if (claimed.Count >= policy.ResetAfter || claimed.Any(i => i < 0 || i >= choices.Length))
+            throw new OpeningRejectedException(OpeningRejection.StateChanged, "Lottery progress does not match the pool.");
+        long total = 0;
+        for (var i = 0; i < choices.Length; i++)
+            if (!claimed.Contains(i)) total += choices[i].Weight;
+        if (total <= 0) throw new OpeningRejectedException(OpeningRejection.StateChanged, "No lottery reward remains.");
+        var ticket = random.NextInt64(total);
+        if (ticket < 0 || ticket >= total) throw new OpeningRejectedException(OpeningRejection.StateChanged, "Invalid lottery ticket.");
+        for (var i = 0; i < choices.Length; i++)
+            if (!claimed.Contains(i) && (ticket -= choices[i].Weight) < 0) return i;
+        throw new OpeningRejectedException(OpeningRejection.StateChanged, "Lottery weights did not cover the ticket.");
+    }
+
     // 70 CUser::lottery_item: with the quick bar full, the equipment, material and expert material
     // tabs each need an empty slot, and the consumable tab too while more pots remain stacked.
     // Equipment is always checked before drawing so acceptance does not depend on which prize is rolled.
@@ -69,7 +87,7 @@ internal sealed class LotteryOpeningDomainService(IOpeningInventoryDomainService
     IDomainTransactionAccessor transactions, TimeProvider clock,
     IPremiumServiceRuleService premiumRules, IPremiumServiceUsageDomainService usage, IOpeningEffectPlanRuleService plans,
     IServerBroadcastRuleService broadcasts, IEventService events, ICharacterBusinessInventoryDomainService bags,
-    IAccountLotteryProgressTable progress, ILotteryRandomSource random)
+    IAccountLotteryProgressTable progress)
     : ILotteryOpeningDomainService
 {
     public async ValueTask<LotteryOpeningResult> ExecuteAsync(SelectedSessionIdentity session, BusinessSlot slot,
@@ -100,16 +118,13 @@ internal sealed class LotteryOpeningDomainService(IOpeningInventoryDomainService
         await inventory.RequireRoomAsync(session, selector.RoomBeforeDrawing(quickBarFull, source.Count), token).ConfigureAwait(false);
         int? index = null;
         int claimedCount = 0;
-        if (definition.LotteryProgress is { } policy)
+        if (definition.LotteryProgress is not null)
         {
             if (mode != 0) throw Reject("Progress lotteries only support single draws.");
             var rows = await progress.ReadAsync(session.AccountId, token).ConfigureAwait(false);
             var claimed = rows.Where(r => r.ItemTemplateId == source.ItemId).Select(r => r.RewardIndex).ToHashSet();
             claimedCount = claimed.Count;
-            var choices = definition.Pools[0].Choices;
-            if (claimedCount >= policy.ResetAfter || claimed.Any(i => i < 0 || i >= choices.Length))
-                throw Reject("Lottery progress does not match the pool.");
-            index = DrawRemaining(choices, claimed, random);
+            index = selector.DrawRemaining(definition, claimed);
         }
         var reward = index is int chosen ? definition.Pools[0].Choices[chosen].Reward : selector.Roll(source.ItemId);
         var goldReward = reward.ItemId == 0 && reward.Count > 0;
@@ -168,20 +183,6 @@ internal sealed class LotteryOpeningDomainService(IOpeningInventoryDomainService
             snapshot = await SnapshotAsync(session.AccountId, source.ItemId, won, token).ConfigureAwait(false);
         }
         return new(receipt, slot, gold) { Progress = snapshot };
-    }
-
-    internal static int DrawRemaining(IReadOnlyList<OpeningWeightedReward> choices, IReadOnlySet<int> claimed,
-        ILotteryRandomSource random)
-    {
-        long total = 0;
-        for (var i = 0; i < choices.Count; i++)
-            if (!claimed.Contains(i)) total += choices[i].Weight;
-        if (total <= 0) throw Reject("No lottery reward remains.");
-        var ticket = random.NextInt64(total);
-        if (ticket < 0 || ticket >= total) throw Reject("Invalid lottery ticket.");
-        for (var i = 0; i < choices.Count; i++)
-            if (!claimed.Contains(i) && (ticket -= choices[i].Weight) < 0) return i;
-        throw Reject("Lottery weights did not cover the ticket.");
     }
 
     public async ValueTask<LotteryResetResult> ResetAsync(SelectedSessionIdentity session, BusinessSlot slot,
