@@ -216,6 +216,7 @@ internal static class InventoryRegistration
         services.TryAddSingleton<IDailyRefillConfigurationDomainService, DailyRefillConfigurationDomainService>();
         services.TryAddSingleton<StackableUseParticipants>();
         services.TryAddSingleton<NpcTeleportDestinations>();
+        services.TryAddSingleton<SharedEffectRewardService>();
         services.TryAddSingleton<IItemUseEffectDomainService, ItemUseEffectDomainService>();
         services.TryAddSingleton<IItemUseEffectRuleService, ItemUseEffectRuleService>();
         services.TryAddSingleton<ILostLandEntryItemDomainService, LostLandEntryItemDomainService>();

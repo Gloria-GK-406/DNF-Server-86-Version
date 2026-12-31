@@ -135,6 +135,7 @@ public sealed record ItemUseRule(
     /// <summary><c>[limit dungeon]</c>: never inside these dungeons.</summary>
     public IReadOnlyList<int> ProhibitedDungeonIds { get; init; } = [];
     public byte? SharedEffectSelector { get; init; }
+    public IReadOnlyList<SharedEffectRow> SharedEffectRows { get; init; } = [];
     public PotionBuffDefinition? PotionBuff { get; init; }
     public bool IsReadable => Jobs.IsValid && Places.IsValid && !HasUnreadableDeclaration;
 }
@@ -152,3 +153,5 @@ public interface IItemUseRuleDefinitionSource
     /// </summary>
     ValueTask<ItemUseRule?> GetAsync(int itemId, CancellationToken cancellationToken);
 }
+
+public readonly record struct SharedEffectRow(byte Selector, int Weight, int PoolId);

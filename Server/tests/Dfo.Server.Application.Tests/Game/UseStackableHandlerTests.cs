@@ -873,7 +873,7 @@ public sealed class UseStackableHandlerTests : IAsyncLifetime
             protection: TestRequired.Absent<Dfo.Server.Abstractions.Pvp.IStreetAssaultProtectionDomainService>(), participants: new StackableUseParticipants([]),
             runs: TestRequired.Absent<Dfo.Server.Abstractions.World.IDungeonRunQueryDomainService>(), usages: TestRequired.Absent<Dfo.Server.Abstractions.Effects.IConsumableStateDomainService>(),
             materials: TestRequired.Absent<IMaterialConsumptionDomainService>(),
-            logger: Microsoft.Extensions.Logging.Abstractions.NullLogger<ItemUseEffectDomainService>.Instance);
+            sharedRewards: new(null!, null!, null!), logger: Microsoft.Extensions.Logging.Abstractions.NullLogger<ItemUseEffectDomainService>.Instance);
 
         var areas = new Dfo.Server.Application.World.OnlineCharacterLocationDomainService();
         TestGameplay.Run(() => areas.Enter(new(OneSession.Session, new(1, 1, 1), new(1, 1, 0, 0, 0), true)));

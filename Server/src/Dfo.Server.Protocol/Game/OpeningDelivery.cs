@@ -23,17 +23,22 @@ public sealed class OpeningCompletedHandler(ISelectedSessionDomainService sessio
             || !sessions.IsInWorld(receipt.Session)) return ValueTask.FromResult<IReadOnlyList<IServerNetworkMessage>>([]);
         // Magic-box ACKs decrement local piles; ordinary 00A0 with zero flags does not.
         var messages = new List<IServerNetworkMessage>(notification.Responses);
-        messages.AddRange(GameInventoryDelivery.Notifications(receipt));
-        if (!receipt.ChangedPremiums.IsDefaultOrEmpty)
-            foreach (var premium in receipt.ChangedPremiums)
-                messages.Add(GameInstanceDelivery.Premium(premium, receipt.PreparedAt));
-        if (!receipt.CapturedLethePages.IsDefaultOrEmpty)
-            foreach (var page in receipt.CapturedLethePages)
-                messages.Add(new OneDayLetheInitNotification(OneDayLetheInitKind.SnapshotSaved, checked((byte)(page + 1))));
-        if (receipt.CreaturesChanged) messages.Add(GameInstanceDelivery.Creatures(receipt.Pets));
+        messages.AddRange(InventoryMessages(receipt));
         if (notification.GoldAfter is { } gold) messages.Add(GameInventoryDelivery.CarriedGoldNotification(gold, receipt.PreparedAt));
         if (notification.FollowingMessages is { } following) messages.AddRange(following);
         return ValueTask.FromResult<IReadOnlyList<IServerNetworkMessage>>(messages);
+    }
+
+    internal static IEnumerable<IGameServerMessage> InventoryMessages(OpeningInventoryReceipt receipt)
+    {
+        foreach (var update in GameInventoryDelivery.Notifications(receipt)) yield return update;
+        if (!receipt.ChangedPremiums.IsDefaultOrEmpty)
+            foreach (var premium in receipt.ChangedPremiums)
+                yield return GameInstanceDelivery.Premium(premium, receipt.PreparedAt);
+        if (!receipt.CapturedLethePages.IsDefaultOrEmpty)
+            foreach (var page in receipt.CapturedLethePages)
+                yield return new OneDayLetheInitNotification(OneDayLetheInitKind.SnapshotSaved, checked((byte)(page + 1)));
+        if (receipt.CreaturesChanged) yield return GameInstanceDelivery.Creatures(receipt.Pets);
     }
 }
 

@@ -71,6 +71,7 @@ public sealed record ItemUseApplication(ItemUsability Status, int ItemId, int Re
 {
     public ItemUseOutcome? Outcome { get; init; }
     public IReadOnlyList<MaterialDebit> MaterialDebits { get; init; } = [];
+    public byte? SharedSelector { get; init; }
     public OpeningInventoryReceipt? OpeningReceipt { get; init; }
     public Dfo.Server.Abstractions.World.ExperienceAward? ExperienceAward { get; init; }
     public CharacterSkillProtocolMirrorState? SkillPoints { get; init; }
