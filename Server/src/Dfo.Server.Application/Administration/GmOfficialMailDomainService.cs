@@ -28,7 +28,8 @@ internal sealed class GmOfficialMailDomainService(IGmMailPersistence persistence
     public async ValueTask<ItemCatalogDetails> ItemDetailsAsync(string secret, int itemId, CancellationToken token)
     {
         await AuthorizeAsync(secret, token);
-        return await catalog.ItemAsync(itemId, rules.SelectionKey, token);
+        var details = await catalog.ItemAsync(itemId, rules.SelectionKey, token);
+        return details with { MaxPerMail = rules.MaximumPerMail(details) };
     }
     public async ValueTask<GmMailQueryResult> QueryAsync(string secret, GmMailQuery kind, GmPlayerFilter filter, Guid id, GmMailInput? input, CancellationToken token)
     {

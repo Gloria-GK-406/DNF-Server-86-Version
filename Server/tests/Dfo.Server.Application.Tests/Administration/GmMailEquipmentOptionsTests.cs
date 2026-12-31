@@ -157,6 +157,41 @@ public sealed class GmMailEquipmentOptionsTests
         }
     }
 
+    /// <summary>
+    /// A declared stack limit is the cap, even above the 50000 given to items without a finite one; vouchers that redeem
+    /// into the wallet stay at 1000. The details query answers the same number the send path enforces.
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Theory]
+    [InlineData(8001, 10000, 10000)]
+    [InlineData(8001, 100, 100)]
+    [InlineData(8001, 1, 1)]
+    [InlineData(8001, 99999, 99999)]
+    [InlineData(8001, 0, 50000)]
+    [InlineData(3037, int.MaxValue, 50000)]
+    [InlineData(SpecialItemIds.TokenCera, 1000000000, 1000)]
+    [InlineData(SpecialItemIds.HappyTokenCera, 0, 1000)]
+    [InlineData(SpecialItemIds.HappyTokenCera, 10, 10)]
+    public async Task One_mail_carries_a_stackable_up_to_its_own_stack_limit(int itemId, int stackLimit, int expected)
+    {
+        var placement = new ItemPlacement(11, stackLimit, new(BusinessInventorySpace.Material, 0, 55));
+        var mailRules = new GmMailRuleService(
+            new FixedOpenings(new() { [itemId] = (new(itemId, placement, 0, false, [], null, true), 0) }),
+            new FixedPlacements(new() { [itemId] = placement }), TestRequired.Absent<IItemEquipmentRuleService>(),
+            new FixedCatalog(new() { [itemId] = "测试材料" }),
+            new TitleBookRuleService(new FixedTitleBooks(), TestRequired.Absent<IPackageOpeningDefinitionSource>()));
+
+        var prepared = Assert.Single(await mailRules.PrepareItemsAsync(Input(new GmMailItem(itemId, expected)), DateTimeOffset.UtcNow, default));
+        Assert.Equal(expected, prepared.Snapshot.Count);
+        var refusal = await Assert.ThrowsAsync<GmMailException>(async () =>
+            await mailRules.PrepareItemsAsync(Input(new GmMailItem(itemId, expected + 1)), DateTimeOffset.UtcNow, default));
+        Assert.Equal($"物品 {itemId} 单次最多发放 {expected} 个。", refusal.Message);
+
+        ItemCatalogDetails Details(string kind) => new(new(itemId, "测试材料", "material", null, 1, 1), kind, false, 0, null, stackLimit);
+        Assert.Equal(expected, mailRules.MaximumPerMail(Details("stackable")));
+        Assert.Null(mailRules.MaximumPerMail(Details("equipment")));
+    }
+
     private sealed class FixedPlacements(Dictionary<int, ItemPlacement> map) : IItemPlacementRuleService
     {
         public ValueTask<ItemPlacement?> PlacementForAsync(int itemId, CancellationToken cancellationToken) =>

@@ -7,7 +7,7 @@ import { AttachmentRows } from './AttachmentRows';
 import { careerName, DEFAULT_MAIL_BODY, mailDisplayText, nf, numberFormat, utf8Bytes } from './format';
 import { ItemPicker } from './ItemPicker';
 import { rememberDetails, useItemDetails } from './itemInfo';
-import { amplifyTypes, mergeItems, qualityTiers, usedSlots, type ItemCatalogDetails, type ItemInput } from './items';
+import { amplifyTypes, mailCountError, mergeItems, qualityTiers, usedSlots, type ItemCatalogDetails, type ItemInput } from './items';
 import { emptyMail, type MailDocument, type MailInput, type MailPreview, type MailPreviewItem, type MailRecipient } from './mail';
 import { MailWindow, type MailSlot } from './MailWindow';
 import { useNotiBar } from './NotiBar';
@@ -65,7 +65,7 @@ export function MailComposer({ seed, onExpired, onDenied }: { seed?: MailSeed } 
   function update(patch: Partial<MailInput>) { setInput(old => ({ ...old, ...patch })); setDirty(true); setPreview(undefined); }
   const text = mailDisplayText(input.title, input.body); const bytes = utf8Bytes(text);
   const used = usedSlots(input.items, items.details);
-  const countError = input.items.some(item => item.count < 1 || items.details[item.itemId]?.kind === 'equipment' && item.count > 10);
+  const countError = input.items.some(item => item.count < 1 || items.details[item.itemId]?.kind === 'equipment' && item.count > 10 || !!mailCountError(item, items.details));
   const contentOk = bytes <= 511 && items.ready && used <= 10 && input.items.length <= 10 && !countError;
   const leave = () => confirmLeave(dirty, () => nav.go('/grants'), { title: '不写了吗？', content: '没保存的修改会丢掉，已经存过的草稿不受影响。', ok: '不写了', cancel: '继续写' });
   function saveDraft() {

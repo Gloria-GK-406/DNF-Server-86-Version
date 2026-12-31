@@ -18,9 +18,6 @@ public sealed record PlayerPortalItemRule(int ItemId, bool Allowed, int? MaxPerM
 public sealed record PlayerPortalItemPolicy(bool Equipment, bool Material, bool Consumable, bool Quest, bool Other, bool Mall,
     IReadOnlyList<PlayerPortalItemRule> Overrides)
 {
-    /// <summary>Hard cap the GM may lower but never raise for a player's single mail.</summary>
-    public const int DefaultMaxPerMail = Dfo.Server.Data.Administration.GmMailLimits.MaximumSingleGrant;
-
     public static PlayerPortalItemPolicy Default { get; } = new(false, true, true, true, true, false, []);
 
     public bool AllowsCategory(string category, bool mall = false) => mall ? Mall : category switch
@@ -42,6 +39,7 @@ public sealed record PlayerPortalItemPolicy(bool Equipment, bool Material, bool 
 
     public bool Allows(string category, int itemId, bool mall = false) => OverrideFor(itemId) ?? AllowsCategory(category, mall);
 
+    /// <summary>A GM cap below the item's own mail limit, which is checked separately and which this never raises.</summary>
     public int? MaxPerMailFor(int itemId)
     {
         foreach (var rule in Overrides)

@@ -46,8 +46,7 @@ export function PlayerMailView() {
   const goldError = !goldEnabled ? undefined : gold === null ? '请输入金币' : perMail > 0 && gold > perMail ? `单封上限 ${nf(perMail)}` : undefined;
   const maxCount = (itemId: number) => {
     if (kindOf(itemId) === 'equipment') return 10;
-    const stack = details.details[itemId]?.stackLimit ?? 0;
-    return Math.max(1, Math.min(1000, configuredLimits.get(itemId) ?? 1000, stack > 0 ? stack : 1000));
+    return Math.min(configuredLimits.get(itemId) ?? MAX, details.details[itemId]?.maxPerMail ?? MAX);
   };
   const countError = (item: ItemInput) => item.count < 1 ? '数量至少 1' : item.count > maxCount(item.itemId)
     ? `单次最多 ${nf(maxCount(item.itemId))} 个` : slots > 10 ? '超过 10 格' : undefined;

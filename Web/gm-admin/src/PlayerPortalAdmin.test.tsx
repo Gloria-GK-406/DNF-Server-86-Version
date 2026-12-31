@@ -26,7 +26,7 @@ beforeEach(() => {
     if (path === 'player-portal/sessions/kick-all') return { kicked: 2 };
     if (path === 'mail/items/3' || path === 'mail/items/4')
       return { item: { itemId: Number(path.split('/').pop()), name: '辅助装备任务完成券', category: 'quest', equipmentType: null, level: null, rarity: null },
-        kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000, groupKey: 'ticket' };
+        kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 5000, maxPerMail: 5000, groupKey: 'ticket' };
     if (path === 'mail/items/10095021' || path === 'mail/items/10095082') {
       const id = Number(path.split('/').pop());
       return { item: { itemId: id, name: '白金徽章 [强拳]', category: 'other', equipmentType: null, level: 1, rarity: 6, jobs: [id === 10095021 ? '格斗家（男）' : '格斗家（女）'] },
@@ -94,6 +94,8 @@ describe('管理员「玩家后台」页', () => {
   it('单物品上限即时保存且保留允许状态', async () => {
     settings.itemPolicy.overrides = [{ itemId: 3, allowed: true, maxPerMail: null }];
     await open();
+    await waitFor(() => expect((screen.getByLabelText('单次上限 3') as HTMLInputElement).value).toBe('5000'));
+    expect(screen.getByLabelText('单次上限 3').getAttribute('aria-valuemax')).toBe('5000');
     fireEvent.change(screen.getByLabelText('单次上限 3'), { target: { value: '25' } });
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]).toMatchObject({ itemPolicy: { overrides: [{ itemId: 3, allowed: true, maxPerMail: 25 }] }, revision: 3 });

@@ -286,6 +286,25 @@ it('附件与金币进入预览，收件人查询使用邮件窄投影并编码�
   fireEvent.click(screen.getByRole('button', { name: '预览并核对' })); await screen.findByRole('button', { name: /确认整批发送/ });
   expect(mocked).toHaveBeenCalledWith('mail/preview', expect.objectContaining({ items: [{ itemId: 3037, count: 9 }], gold: 1000, recipientIds: [1] }));
 });
+it('堆叠物超过服务端给出的单次上限时不能加入，合并后超限也拦下', async () => {
+  const original = mocked.getMockImplementation()!;
+  const material = { itemId: 10099872, name: '技能使用券', category: 'material', equipmentType: null, level: null, rarity: 1 };
+  mocked.mockImplementation(async (path, payload) => {
+    if (path.startsWith('mail/items?')) return { items: [material], page: 1, pageSize: 30, hasMore: false };
+    if (path === 'mail/items/10099872') return { item: material, kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 10000, maxPerMail: 10000 };
+    return original(path, payload);
+  });
+  const pick = async (count: string) => {
+    fireEvent.click(screen.getByRole('button', { name: /添加物品/ })); fireEvent.click(await screen.findByRole('button', { name: '添加物品 10099872' }));
+    const input = await screen.findByLabelText('数量 1'); expect(input.getAttribute('aria-valuemax')).toBe('10000');
+    fireEvent.change(input, { target: { value: count } });
+  };
+  const confirm = () => screen.getByRole('button', { name: '加入邮件（1 项）' }) as HTMLButtonElement;
+  open(); await compose(); await pick('10000'); await waitFor(() => expect(confirm().disabled).toBe(false)); fireEvent.click(confirm());
+  await waitFor(() => expect(screen.queryByLabelText('数量 1')).toBeNull());
+  expect((screen.getByLabelText('附件 1 数量') as HTMLInputElement).value).toBe('10000');
+  await pick('1'); expect(await screen.findByText('技能使用券 合并后单次最多 10,000 个')).toBeTruthy(); expect(confirm().disabled).toBe(true);
+});
 it.each([401, 403])('未知发送的失权重试%s保留原UUID，换管理员看不到，恢复身份后仍按同一内容恢复结果', async status => {
   const original = mocked.getMockImplementation()!; let attempts = 0; let currentIdentity = identity;
   mocked.mockImplementation(async (path, payload) => {

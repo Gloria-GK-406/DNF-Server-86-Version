@@ -9,13 +9,13 @@ const mocked = vi.mocked(api);
 const player = { accountId: 1, loginName: 'player01', expiresAt: '2030-01-01T00:00:00Z' };
 const zero = { ceraPerGrant: 0, ceraPerDay: 0, tokenCeraPerGrant: 0, tokenCeraPerDay: 0, mailGoldPerMail: 0, mailsPerDay: 0 };
 const material: ItemCatalogEntry = { itemId: 3037, name: '无色小晶块', category: 'material', equipmentType: null, level: null, rarity: 1 };
-const materialDetails: ItemCatalogDetails = { item: material, kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 1000 };
+const materialDetails: ItemCatalogDetails = { item: material, kind: 'stackable', defaultSealed: false, durability: 0, equipment: null, stackLimit: 0, maxPerMail: 1000 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let me: PlayerMe;
 let handle: (call: PlayerCall) => PlayerReply | undefined;
 let calls: PlayerCall[];
 beforeEach(() => {
-  materialDetails.stackLimit = 1000;
+  materialDetails.maxPerMail = 1000;
   me = { accountId: 1, loginName: 'player01', balances: { cera: 1000, tokenCera: 50 },
     characters: [{ characterId: 11, name: '角色一', job: 0, level: 70, isOnline: true }, { characterId: 12, name: '角色二', job: 3, level: 62, isOnline: false }],
     portal: { ceraEnabled: true, goldEnabled: true, mailEnabled: true, limits: { ...zero }, itemCategories: { equipment: false, material: true, consumable: true, quest: true, other: true, mall: false },
@@ -241,14 +241,14 @@ describe('发邮件', () => {
     const count = await screen.findByLabelText('数量 1') as HTMLInputElement;
     expect(count.getAttribute('aria-valuemax')).toBe('5');
   });
-  it('物品堆叠上限也会限制输入数量', async () => {
-    materialDetails.stackLimit = 100;
+  it.each([100, 5000])('输入数量受服务端给出的单次上限 %s 限制', async limit => {
+    materialDetails.maxPerMail = limit;
     await open('/player/mail');
     fireEvent.click(await screen.findByRole('radio', { name: /角色一/ }));
     fireEvent.change(screen.getByLabelText('物品搜索'), { target: { value: '晶块' } });
     fireEvent.click(await screen.findByRole('button', { name: '添加物品 3037' }));
     const count = await screen.findByLabelText('数量 1') as HTMLInputElement;
-    expect(count.getAttribute('aria-valuemax')).toBe('100');
+    expect(count.getAttribute('aria-valuemax')).toBe(String(limit));
   });
 
   it('未选收件人或内容为空时不提交', async () => {

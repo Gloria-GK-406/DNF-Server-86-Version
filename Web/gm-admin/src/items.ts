@@ -1,3 +1,5 @@
+import { nf } from './format';
+
 /** Wire shape of a configured equipment piece. Defaults are omitted so unchanged pieces keep the pre-extension JSON. */
 export type ItemEquipmentOptions = { seal: 'default' | 'unsealed'; growth: 'none' | 'reinforcement' | 'amplification'; level: number; amplifyType: number;
   forge?: number; socket?: boolean; quality?: number | null };
@@ -10,7 +12,9 @@ export type ItemEquipmentCapabilities = { maxReinforcementLevel: number; maxAmpl
   maxForgeLevel?: number; socketCount?: number; socketClass?: string | null };
 export type ItemCatalogDetails = { item: ItemCatalogEntry; kind: string; defaultSealed: boolean; durability: number; equipment: ItemEquipmentCapabilities | null; stackLimit?: number;
   /** Items with equal keys are one row of a grouped search. Opaque: compare for equality only. */
-  groupKey?: string | null };
+  groupKey?: string | null;
+  /** What one mail may carry of a stackable; the server decides it and only the mail queries send it. */
+  maxPerMail?: number | null };
 
 /** Editor state for one equipment piece; every field present. quality 4 (最上级) is the default tier. */
 export type EquipState = { seal: 'default' | 'unsealed'; growth: 'none' | 'reinforcement' | 'amplification'; level: number; amplifyType: number;
@@ -65,6 +69,11 @@ export function mergeItems(existing: ItemInput[], adds: ItemInput[]): ItemInput[
   }
   return out;
 }
+/** Refusal text when a stack exceeds what one mail may carry; the server checks the same limit again. */
+export const mailCountError = (item: { itemId: number; count: number | null }, known: Record<number, ItemCatalogDetails | undefined>) => {
+  const limit = known[item.itemId]?.maxPerMail;
+  return limit && (item.count ?? 0) > limit ? `单次最多 ${nf(limit)} 个` : '';
+};
 /** Each equipment piece occupies its own attachment slot; a stack occupies one. */
 export const usedSlots = (items: ItemInput[], known: Record<number, ItemCatalogDetails | undefined>) =>
   items.reduce((total, item) => total + (known[item.itemId]?.kind === 'equipment' ? item.count : 1), 0);

@@ -4,7 +4,7 @@ import { CloseOutlined, PlusOutlined } from '@ant-design/icons';
 import { equipError, EquipEditor } from './EquipEditor';
 import { briefOf, ItemIcon, ItemName, ItemSourceContext, useItemDetails, useItemSource, type ItemPurpose, type ItemSource } from './itemInfo';
 import { ItemSearch } from './ItemSearch';
-import { defaultEquip, equipOptionsOf, mergeItems, usedSlots, type EquipState, type ItemCatalogDetails, type ItemCatalogEntry, type ItemInput } from './items';
+import { defaultEquip, equipOptionsOf, mailCountError, mergeItems, usedSlots, type EquipState, type ItemCatalogDetails, type ItemCatalogEntry, type ItemInput } from './items';
 
 /* The standalone add-items window: search on the left, configure each queued item on the right, add them all at once.
    mail / template: equipment configurable, each piece takes one of 10 slots. init: one row per item, count only, 10 kinds.
@@ -36,6 +36,7 @@ export function ItemPicker({ purpose, existing = [], known = {}, source: given, 
     if (card.count === null || !Number.isInteger(card.count) || card.count < 1) return '数量至少 1';
     if (card.count > 2147483647) return '数量超出范围';
     if (slotted && loaded.kind === 'equipment' && card.count > 10) return '装备每件占一格，一次最多 10 件';
+    const overLimit = mailCountError({ itemId: card.entry.itemId, count: card.count }, details); if (overLimit) return overLimit;
     return slotted && loaded.kind === 'equipment' ? equipError(loaded, card.equip) : '';
   }
   const inputs: ItemInput[] = queue.map(card => ({ itemId: card.entry.itemId, count: single ? 1 : card.count ?? 0,
@@ -46,6 +47,8 @@ export function ItemPicker({ purpose, existing = [], known = {}, source: given, 
   if (ready && !errors && !single) {
     try { merged = mergeItems(existing, inputs); } catch (failure) { capacity = (failure as Error).message; }
     if (!capacity && slotted && (merged.length > 10 || usedSlots(merged, details) > 10)) capacity = '超过 10 格了：每件装备单独占一个附件位';
+    const over = capacity ? undefined : merged.find(item => mailCountError(item, details));
+    if (over) capacity = `${details[over.itemId]!.item.name} 合并后${mailCountError(over, details)}`;
     if (!capacity && typesOnly && merged.length > 10) capacity = '超过 10 种了';
   }
   const inExisting = (id: number) => existing.filter(item => item.itemId === id).length;
@@ -101,7 +104,7 @@ export function ItemPicker({ purpose, existing = [], known = {}, source: given, 
                 {!single && <Tooltip title="移除"><Button size="small" type="text" danger aria-label={`移除待加入 ${index + 1}`} icon={<CloseOutlined />} onClick={() => setQueue(old => old.filter(x => x.key !== card.key))} /></Tooltip>}</div>
               {!loaded && (queued.failed[card.entry.itemId] ? <span className="small">规则读取失败 <button className="linkbtn" onClick={queued.retry}>重试读取规则</button></span> : <span className="faint small">正在读取物品规则…</span>)}
               {loaded && !single && <div className="ee-row"><label className="ee-label" htmlFor={`picker-count-${card.key}`}>数量</label>
-                <InputNumber id={`picker-count-${card.key}`} aria-label={`数量 ${index + 1}`} size="small" min={1} max={slotted && loaded.kind === 'equipment' ? 10 : 2147483647} precision={0} value={card.count}
+                <InputNumber id={`picker-count-${card.key}`} aria-label={`数量 ${index + 1}`} size="small" min={1} max={slotted && loaded.kind === 'equipment' ? 10 : loaded.maxPerMail ?? 2147483647} precision={0} value={card.count}
                   onChange={value => setCard(card.key, { count: value })} suffix={purpose === 'init' ? '/角色' : '/人'} style={{ width: 140 }} />
                 {slotted && loaded.kind === 'equipment' && <span className="faint small">占 {card.count ?? 0} 格</span>}</div>}
               {loaded && slotted && loaded.kind === 'equipment' && <EquipEditor details={loaded} value={card.equip} onChange={equip => setCard(card.key, { equip })} idPrefix={`picker-${card.key}`} />}

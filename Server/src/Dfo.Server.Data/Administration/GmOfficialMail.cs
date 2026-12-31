@@ -29,10 +29,15 @@ public sealed record GmMailSendResult(GmMailReceipt Receipt, bool Replayed);
 public sealed record GmMailPreparation(Guid RequestId, GmMailInput Input, IReadOnlyList<AccountId> Accounts);
 public sealed record GmMailPreparedItem(GmMailItem Requested, GmMailItemPreview Preview, ItemSnapshot Snapshot);
 
-/// <summary>The hard ceiling shared by every mail-grant path; item stack limits may lower it.</summary>
 public static class GmMailLimits
 {
-    public const int MaximumSingleGrant = 1000;
+    /// <summary>
+    /// What one mail may carry of an item that has no finite stack limit of its own. Most archive stackables declare
+    /// none and pile without bound, so their stack limit cannot serve as the cap.
+    /// </summary>
+    public const int UndeclaredStackGrant = 50_000;
+    /// <summary>Vouchers are redeemed into the wallet when claimed, past the player portal's currency limits.</summary>
+    public const int VoucherGrant = 1000;
 }
 public sealed record GmMailQueryResult(object Value);
 public enum GmMailQuery { Draft, Templates, Recipients, Preview, Prepare, Operations, Operation }
