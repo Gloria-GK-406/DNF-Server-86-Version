@@ -1,6 +1,7 @@
 using Dfo.Server.Abstractions.Characters;
 using Dfo.Server.Abstractions.Content;
 using Dfo.Server.Abstractions.Effects;
+using Dfo.Server.Abstractions.Execution;
 using Dfo.Server.Abstractions.Inventory;
 using Dfo.Server.Data.Characters;
 using Dfo.Server.Data.Inventory;
@@ -17,6 +18,7 @@ internal sealed class QuizBoxDomainService(ICharacterBusinessInventoryDomainServ
 
     public async ValueTask<int?> OpenAsync(SelectedSessionIdentity session, BusinessSlot slot, int item, CancellationToken ct)
     {
+        GameplayWriteAssertion.Writing(nameof(QuizBoxDomainService) + "." + nameof(OpenAsync));
         try
         {
             var box = await rules.DefinitionAsync(item, OpeningPackageKind.Quiz, ct).ConfigureAwait(false);
@@ -31,29 +33,24 @@ internal sealed class QuizBoxDomainService(ICharacterBusinessInventoryDomainServ
             || source.Snapshot.Lifetime.IsExpired(now)) return null;
         var value = Random.Shared.Next(1, int.MaxValue);
         // A21 reports a local verdict. Character 2 matched both observed successful submissions.
-        lock (pending)
-        {
-            foreach (var key in pending.Where(x => x.Value.Until <= now).Select(x => x.Key).ToArray())
-                pending.Remove(key);
-            pending[session.CharacterId] = new(session, slot, item, value ^ session.CharacterId.Value, now.AddMinutes(5));
-        }
+        foreach (var key in pending.Where(x => x.Value.Until <= now).Select(x => x.Key).ToArray())
+            pending.Remove(key);
+        pending[session.CharacterId] = new(session, slot, item, value ^ session.CharacterId.Value, now.AddMinutes(5));
         return value;
     }
 
     public async ValueTask<QuizSettlement> AnswerAsync(SelectedSessionIdentity session, BusinessSlot slot,
         int item, int answer, IEffectFootprintRecorder footprint, CancellationToken ct)
     {
+        GameplayWriteAssertion.Writing(nameof(QuizBoxDomainService) + "." + nameof(AnswerAsync));
         footprint.DemandEffects(new(session.AccountId, session.CharacterId, session));
         var now = clock.GetUtcNow();
-        lock (pending)
-        {
-            if (!pending.TryGetValue(session.CharacterId, out var quiz) || quiz.Session != session
-                || quiz.Item != item || quiz.Slot != slot || now >= quiz.Until
-                || (answer != -1 && answer != quiz.Expected))
-                throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Quiz submission mismatch.");
-            // One attempt per opening, including failures. Reopen the retained box to retry.
-            pending.Remove(session.CharacterId);
-        }
+        if (!pending.TryGetValue(session.CharacterId, out var quiz) || quiz.Session != session
+            || quiz.Item != item || quiz.Slot != slot || now >= quiz.Until
+            || (answer != -1 && answer != quiz.Expected))
+            throw new OpeningRejectedException(OpeningRejection.InvalidRequest, "Quiz submission mismatch.");
+        // One attempt per opening, including failures. Reopen the retained box to retry.
+        pending.Remove(session.CharacterId);
         var source = await inventory.SourceAsync(session, slot, now, ct).ConfigureAwait(false);
         if (source.ItemId != item) throw new OpeningRejectedException(OpeningRejection.WrongItem, "Quiz source changed.");
         var box = await rules.DefinitionAsync(item, OpeningPackageKind.Quiz, ct).ConfigureAwait(false);

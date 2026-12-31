@@ -146,6 +146,7 @@ public sealed class GameplayStateCensusTests(ITestOutputHelper output)
         [typeof(ExperienceRuleService)] = new(Category.E2, ContentRow, LazyRules),
         [typeof(MonsterDeclaredDropRuleService)] = new(Category.E2, ContentRow, LazyRules),
         [typeof(WorldDropRuleService)] = new(Category.E2, ContentRow, LazyRules),
+        [typeof(Dfo.Server.Application.Administration.BannerSettingsDomainService)] = new(Category.E2, ContentRow, ConstantTable),
         [typeof(Dfo.Server.Application.Accounts.AccountSettingsEntryProjection)] = new(Category.E2, ContentRow, ConstantTable),
         [typeof(Dfo.Server.Application.Characters.WeaknessRuleService)] = new(Category.E2, ContentRow, ConstantTable),
         [typeof(Dfo.Server.Application.Characters.GoldLimitRuleService)] = new(Category.E2, ContentRow,

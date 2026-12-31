@@ -146,20 +146,20 @@ internal sealed class TutorialRewardTestDriver(ICharacterContainerDomainService 
 }
 
 /// <summary>
-/// One character's main container, over a store that keeps nothing past the test.
+/// One character's primary container (main by default), over a store that keeps nothing past the test.
 /// </summary>
 /// <remarks>
 /// The container is the persistent one, which is the point: it is the one that refuses a change
 /// made outside a use case boundary, so wiring it here is what keeps these tests honest about the
 /// boundary the real path has. What sits behind it does not have to be a database for that.
 /// </remarks>
-internal abstract class FakeMainInventory(int characterId = 60)
+internal abstract class FakeMainInventory(int characterId = 60, InventoryContainerType listType = InventoryContainerType.Main)
 {
     private readonly CharacterId character = new(characterId);
 
     private readonly VolatileItemDomainStore store = new();
 
-    private ContainerId Main => ContainerId.ForCharacter(this.character, InventoryContainerType.Main);
+    private ContainerId Primary => ContainerId.ForCharacter(this.character, listType);
 
     public DomainTransactionScope Scope { get; init; } = new(logger: Microsoft.Extensions.Logging.Abstractions.NullLogger<Dfo.Server.Application.Transactions.DomainTransaction>.Instance, outboxes: TestRequired.Outboxes());
     public IItemLifecycleDomainService Lifecycle => LifecycleFor(new ConsumableBandPlacements());
@@ -179,7 +179,7 @@ internal abstract class FakeMainInventory(int characterId = 60)
         var rules = new ItemPlacementRuleService(placements ?? new ConsumableBandPlacements(), new NoWearables());
         TestGameplay.Run(() =>
         {
-            foreach (var list in additionalLists.Prepend(InventoryContainerType.Main))
+            foreach (var list in additionalLists.Prepend(listType))
                 containers.Register(character, new PersistentItemContainer(ContainerId.ForCharacter(character, list),
                     new ContainerShape(list, 0), store, Scope, rules, new ItemSlotRuleService()));
         });
@@ -212,11 +212,11 @@ internal abstract class FakeMainInventory(int characterId = 60)
     public void Seed(int slotIndex, int itemId, int count, byte itemKind = 2) =>
         this.Settle(async session =>
         {
-            if (await session.GetAsync(this.Main, slotIndex, default) is { } old)
+            if (await session.GetAsync(this.Primary, slotIndex, default) is { } old)
                 await session.DeleteItemAsync(await session.TakeAsync(old, null, default), default);
             var snapshot = ItemSnapshot.FromCore(StackableItemCore.Create(itemKind, itemId, count),
                 isPile: itemKind is not (1 or 5 or 6 or 8));
-            await session.PutAsync(this.Main, slotIndex, await session.CreateAsync(snapshot, default), default);
+            await session.PutAsync(this.Primary, slotIndex, await session.CreateAsync(snapshot, default), default);
         });
 
     public List<(int Slot, int ItemId, int Count)> Rows()
@@ -224,7 +224,7 @@ internal abstract class FakeMainInventory(int characterId = 60)
         var alone = new DomainTransaction();
         try
         {
-            var items = this.store.SessionIn(alone).GetAllAsync(this.Main, CancellationToken.None)
+            var items = this.store.SessionIn(alone).GetAllAsync(this.Primary, CancellationToken.None)
                 .AsTask().GetAwaiter().GetResult();
             return [.. items.OrderBy(item => item.SlotIndex)
                 .Select(item => (item.SlotIndex, item.ItemId, item.Count))];

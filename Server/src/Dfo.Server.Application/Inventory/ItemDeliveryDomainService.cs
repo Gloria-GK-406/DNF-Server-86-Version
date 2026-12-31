@@ -60,7 +60,7 @@ internal sealed class ItemDeliveryDomainService(IItemPlacementRuleService placem
                     if (grant.Count <= 0 || grant.Instance is not null || grant.PlacementConstraint is not null
                         || grant.Durability is > 0 || options?.ExpiresAt is not null
                         || grant.Snapshot is { } snapshot && (snapshot.ItemId != grant.ItemId || !snapshot.IsPile
-                            || snapshot.IsMirror || snapshot.ExpireTime != 0 || snapshot.ItemUid is not null))
+                            || snapshot.IsMirror || !snapshot.Lifetime.IsPermanent || snapshot.ItemUid is not null))
                         throw new ContainerAdditionException(ContainerAdditionFailure.UnknownItem);
                     var (total, credited) = await balances.AddAsync(account, character, grant.ItemId, grant.Count, ct,
                         options?.AllowPartialGold == true).ConfigureAwait(false);

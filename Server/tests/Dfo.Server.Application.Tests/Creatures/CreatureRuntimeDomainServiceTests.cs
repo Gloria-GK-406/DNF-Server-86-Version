@@ -44,17 +44,17 @@ public sealed class CreatureRuntimeDomainServiceTests
             await f.SeedAsync();
             f.Enter();
             var food = new FoodInventory { Scope = f.Scope };
-            food.Seed(3, 24, 2);
-            var slots = TestRequired.SlotsOver(food.Containers());
-            var source = new BusinessSlot(BusinessInventorySpace.QuickSlot, 0);
-            var executor = new ApplyEffectsDomainService([new ConsumeFromContainerEffectHandler(slots, food.Lifecycle),
+            food.Seed(189, 24, 2, itemKind: 7);
+            var slots = TestRequired.SlotsOver(food.Containers(food));
+            var source = new BusinessSlot(BusinessInventorySpace.CreatureConsumable, 0);
+            var executor = new ApplyEffectsDomainService([new ConsumeFromContainerEffectHandler(slots, food.LifecycleFor(food)),
                 new AddPetStomachEffectHandler(f.Runtime)], f.Scope, new SqliteCharacterDomainStore(f.Path), f.Sessions, ConsumptionEffectPreflight.For(slots));
             await using (var tx = f.Scope.Begin())
             {
                 var item = (await slots.Get(f.Session.CharacterId, source).Container.GetAsync(0, default))!;
                 var pet = (await f.Runtime.Of(f.Session.CharacterId).CurrentPetAsync(default))!;
                 var rules = new ItemUseEffectRuleService(new ItemUseRuleService(new FakeItemUseRules()), Dfo.Server.Testing.TestRequired.Absent<Dfo.Server.Abstractions.Content.IStackableActionDefinitionSource>(), Dfo.Server.Testing.TestRequired.Absent<Dfo.Server.Abstractions.Configuration.IDailyResetRuleService>());
-                var plan = rules.Build(ItemUseRules.Potion(0), source, item,
+                var plan = rules.Build(ItemUseRules.Potion(0) with { PetFoodAmount = 30 }, source, item,
                     new ItemUseCandidate(60, QuestJobRequirement.Priest, ItemUsePlace.Village, false), pet.ItemUid, f.Clock.GetUtcNow());
                 Assert.Equal(ItemUsability.Allowed, plan.Status);
                 using var footprint = new Dfo.Server.Application.Tests.Support.TestEffectFootprints.Lease(f.Session);
@@ -69,7 +69,7 @@ public sealed class CreatureRuntimeDomainServiceTests
                 }
                 else await tx.CommitAsync(default);
             }
-            Assert.Equal(failCommit ? 2 : 1, food.CountIn(3));
+            Assert.Equal(failCommit ? 2 : 1, food.CountIn(189));
             Assert.Equal(failCommit ? 50L : 80L, await f.StomachAsync());
             if (failCommit) Assert.Empty(f.Runtime.DrainProjections());
             else Assert.NotEmpty(f.Runtime.DrainProjections());
@@ -205,7 +205,11 @@ public sealed class CreatureRuntimeDomainServiceTests
         }
     }
 
-    private sealed class FoodInventory() : FakeMainInventory(7);
+    private sealed class FoodInventory() : FakeMainInventory(7, InventoryContainerType.Pet), IItemPlacementDefinitionSource
+    {
+        public ValueTask<ItemPlacement?> GetAsync(int itemId, CancellationToken ct) =>
+            ValueTask.FromResult<ItemPlacement?>(new(7, 100, new(BusinessInventorySpace.CreatureConsumable, 0, 50)));
+    }
 
     [Fact]
     public async Task Instance_read_projects_the_current_combat_balance_without_writing_storage()
