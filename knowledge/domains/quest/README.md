@@ -24,6 +24,7 @@ protocols:
   - NOTI-0x0164
   - NOTI-0x0166
   - NOTI-0x0167
+  - NOTI-0x01C1
   - NOTI-0x023F
   - NOTI-0x0286
   - NOTI-0x0287
@@ -139,6 +140,18 @@ PVF `[grade]` 映射为 `QuestGrade`（`QuestContent.cs`），服务端按分类
 - **登录异常计数校正**：选角入场同步（`QuestSynchronizationEntryParticipant`）会校正历史上区域型击杀任务因旧算法留下的异常剩余量（如 `509`），将其恢复至目标需求量，保留已有合法进度。
 
 ### 3.4 提交 (`CMD 0x0022`) 与任务敌人掉落
+
+#### 外传职业的时空碎片
+
+黑暗武士、缔造者的碎片总数取自本角色的任务完成记录。新增一片时，在 `etc/questpiece.etc` 的 `[piece quest list]` 登记唯一的序号与任务 ID，在 `n_quest/quest.lst` 登记任务，并在任务顶层声明 `[quest piece] 1`。例如 `1 4465` 与 `time_piece/Lorien_1.qst` 对应。序号标识碎片，跨序号交付任务不补齐中间档。
+
+- `PvfQuestDefinitionSource` 只认目录中可用且同时满足上述条件的任务。角色每个非零完成标记贡献一片。接取、收集到任务物品、可提交和事务回滚均不增加进度。没有第二份碎片计数需要迁移或修复。
+- [接取](../../../protocol/game/client-to-server/0x001F.md)与[交付](../../../protocol/game/client-to-server/0x0022.md)均复查等级、前置与目标职业。可接列表和单独检查使用同一套任务职业映射，职业 9、10 对应 `[demonic swordman]`、`[creator mage]`。保留装备职业映射的现有语义。
+- [进场与重新同步](../../../protocol/game/server-to-client/NOTI-0x0002.md)重算总数。普通交付提交后，若总数发生变化，给本人发 [NOTI-0x01C1](../../../protocol/game/server-to-client/NOTI-0x01C1.md)。本次已刷新完整属性时省略重复通知。完成券和请求重放通过既有永久属性刷新路径发送当前值。跳过前置的券不得清除永久属性任务。
+- 客户端累加 `n_quest/questparameter.etc` 中达到阈值的 `[piece reward]`。服务端不把这些加成写回基础四维。普通职业同步零片。碎片总数与 `[special reward status]` 任务列表是两个相邻的字段，互不推导。
+
+#### 提交与掉落
+
 - **提交校验**：交付 `seeking` 类任务前按当前持久化库存再次核对，防止旧 `trigger == 0` 但材料已移走时误发奖；确认 `PackedTrigger == 0` 后经统一结算编排执行扣料、发奖、写 `character_invisible_flags` 完成标记与刷新 `NOTI-0x0015` / `NOTI-0x0025` / `NOTI-0x000E`。
 - **`reward type = title` 承接**：称号型任务奖励不经普通背包重复发放，确认由称号簿映射规则承接后再允许完成；完成事件 `QuestCompleted` 驱动被动 `Title` 成就，再由 `AchievementCompleted` 解锁称号簿。
 - **任务敌人掉落（`IQuestEnemyDropDomainService`）**：
@@ -228,6 +241,7 @@ PVF `[grade]` 映射为 `QuestGrade`（`QuestContent.cs`），服务端按分类
 | `0x036F` | C2S / S2C CMD | 魔王契约八槽快照（含 slot 2 任务助手状态同步） | [0x036F.md](../../../protocol/game/client-to-server/0x036F.md) |
 | `NOTI-0x0015` | S2C NOTI | NPC 可接任务列表同步 | [NOTI-0x0015.md](../../../protocol/game/server-to-client/NOTI-0x0015.md) |
 | `NOTI-0x0164` | S2C NOTI | 已完成任务可见性/标记位全量同步 | [NOTI-0x0164.md](../../../protocol/game/server-to-client/NOTI-0x0164.md) |
+| `NOTI-0x01C1` | S2C NOTI | 本人时空碎片总数 | [NOTI-0x01C1.md](../../../protocol/game/server-to-client/NOTI-0x01C1.md) |
 | `NOTI-0x023F` | S2C NOTI | 已接取任务与当前 `trigger` 完整快照同步 | [NOTI-0x023F.md](../../../protocol/game/server-to-client/NOTI-0x023F.md) |
 | `NOTI-0x0105` | S2C NOTI | `EPLP_RECHALLENGE`（body `0x09`）：循环通关后邀请客户端原生检查并提交循环任务 | [NOTI-0x0105.md](../../../protocol/game/server-to-client/NOTI-0x0105.md) |
 | `NOTI-0x0286` / `0x0287` / `0x02BC` | S2C NOTI | 每日挑战进度快照、完成令牌与领奖通知 | [NOTI-0x0286.md](../../../protocol/game/server-to-client/NOTI-0x0286.md) · [NOTI-0x0287.md](../../../protocol/game/server-to-client/NOTI-0x0287.md) · [NOTI-0x02BC.md](../../../protocol/game/server-to-client/NOTI-0x02BC.md) |

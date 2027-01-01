@@ -353,6 +353,7 @@
 | `0x01BD` | [0x01BD.md](../protocol/game/client-to-server/0x01BD.md) | [组队、匹配与 P2P](domains/party-p2p/README.md) |
 | `0x01BE` | [0x01BE.md](../protocol/game/client-to-server/0x01BE.md) | [组队、匹配与 P2P](domains/party-p2p/README.md) |
 | `0x01C0` | [0x01C0.md](../protocol/game/client-to-server/0x01C0.md) | [角色、经验、技能与外观总览](domains/character/README.md) |
+| `NOTI-0x01C1` | [NOTI-0x01C1.md](../protocol/game/server-to-client/NOTI-0x01C1.md) | [任务系统总览](domains/quest/README.md) |
 | `NOTI-0x01C5` | [NOTI-0x01C5.md](../protocol/game/server-to-client/NOTI-0x01C5.md) | [活动消耗品、合成与功能券](domains/activities/stackable-actions.md) |
 | `NOTI-0x01C6` | [NOTI-0x01C6.md](../protocol/game/server-to-client/NOTI-0x01C6.md) | [活动消耗品、合成与功能券](domains/activities/stackable-actions.md) |
 | `NOTI-0x01C7` | [NOTI-0x01C7.md](../protocol/game/server-to-client/NOTI-0x01C7.md) | [角色、经验、技能与外观总览](domains/character/README.md) |

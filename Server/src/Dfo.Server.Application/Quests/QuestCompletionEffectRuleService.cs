@@ -108,13 +108,17 @@ internal sealed class QuestCompletionEffectRuleService(IQuestContentRuleService 
         return effects.ToImmutable();
     }
 
-    public async ValueTask<QuestCompletionPlan> CompleteAsync(ushort questId, QuestCompletionRewardPlan reward,
+    public async ValueTask<QuestCompletionPlan> CompleteAsync(QuestDefinition definition, QuestCompletionRewardPlan reward,
         QuestCompletionFacts facts, ImmutableArray<DomainEffect> rewardEffects, InventoryEffectHoldingsSnapshot after, CancellationToken ct)
     {
+        var questId = checked((ushort)definition.QuestId);
         var target = facts.DailyChallenge ? null : facts.Quests.Carried.First(x => x.QuestId == questId);
         var effects = ImmutableArray.CreateBuilder<DomainEffect>();
         if (target is not null) effects.Add(new SetCarriedQuestEffect(target, null));
-        effects.Add(new SetClearedQuestEffect(questId, facts.Quests.Cleared.FirstOrDefault(x => x.QuestId == questId)?.Mark, IQuestLog.ClearedMark));
+        effects.Add(new SetClearedQuestEffect(questId, facts.Quests.Cleared.FirstOrDefault(x => x.QuestId == questId)?.Mark, IQuestLog.ClearedMark)
+        {
+            GrantsPermanentAttributes = definition.GrantsPermanentAttributes,
+        });
         effects.AddRange(rewardEffects);
         var experienceBreakdown = ExperienceRuleService.ApplyBonuses(
             new ExperienceBreakdown(Base: reward.Experience), facts.ExperienceModifiers);

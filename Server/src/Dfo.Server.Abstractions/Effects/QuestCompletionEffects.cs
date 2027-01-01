@@ -72,6 +72,6 @@ public interface IQuestCompletionEffectRuleService
     ValueTask<ImmutableArray<CarriedQuest>> EffectiveAsync(QuestStateFacts quests, IEnumerable<ItemSnapshot> main, int gold, CancellationToken ct,
         IEnumerable<ItemSnapshot>? sharedMaterials = null);
     ValueTask<ImmutableArray<DomainEffect>> RewardsAsync(QuestCompletionRewardPlan reward, QuestCompletionFacts facts, CancellationToken ct);
-    ValueTask<QuestCompletionPlan> CompleteAsync(ushort questId, QuestCompletionRewardPlan reward,
+    ValueTask<QuestCompletionPlan> CompleteAsync(QuestDefinition definition, QuestCompletionRewardPlan reward,
         QuestCompletionFacts facts, ImmutableArray<DomainEffect> rewards, InventoryEffectHoldingsSnapshot after, CancellationToken ct);
 }

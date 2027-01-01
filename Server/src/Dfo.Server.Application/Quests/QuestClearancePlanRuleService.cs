@@ -23,7 +23,7 @@ internal sealed class QuestClearancePlanRuleService(IQuestContentRuleService que
             var definition = await quests.FindAsync(id, ct).ConfigureAwait(false);
             effects.Add(new SetClearedQuestEffect(id, marks.TryGetValue(id, out var mark) ? mark : null, IQuestLog.ClearedMark)
             {
-                GrantsPermanentAttributes = definition?.HasSpecialRewardStatus == true,
+                GrantsPermanentAttributes = definition?.GrantsPermanentAttributes == true,
             });
             if (definition is not null)
             {

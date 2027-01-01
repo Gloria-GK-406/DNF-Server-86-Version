@@ -306,6 +306,61 @@ public sealed class OrdinaryQuestEffectTests
     }
 
     [Fact]
+    public async Task Piece_hand_in_uses_the_clear_transaction_and_replays_current_attributes()
+    {
+        var rules = new Rules();
+        rules.Quest = rules.Quest with { GrantsQuestPiece = true, Grade = QuestGrade.Side, ItemRewards = QuestItemRewardDefinition.Empty };
+        using var shop = Shop(services => services.AddSingleton<IQuestContentRuleService>(rules));
+        shop.Sql("UPDATE characters SET job=9 WHERE character_id=1");
+        Carry(shop);
+
+        const string marks = "SELECT COUNT(*) FROM character_invisible_flags WHERE character_id=1 AND slot_index=2001 AND flag_value<>0";
+        await TestGameplay.RunAsync(shop.Services, async () =>
+        {
+            await using var rollback = shop.Services.GetRequiredService<DomainTransactionScope>().Begin();
+            var settlement = shop.Services.GetRequiredService<IQuestCompletionSettlementDomainService>();
+            var receipt = await TestEffectFootprints.Run(new EffectFootprintOwner(new(1), new(1), null),
+                cap => settlement.FinishAsync(new(1), new(1), 2001, ushort.MaxValue, 1, DateTimeOffset.UnixEpoch, cap, default));
+            Assert.True(receipt.Finished);
+            var replay = new EffectFootprintProjection(ReplayProjectionNeeds.None);
+            replay.RecordEffects(receipt.Applied!.Applied);
+            Assert.True(replay.Needs.HasFlag(ReplayProjectionNeeds.CharacterAppearance));
+        });
+        Assert.Equal(0, shop.Scalar(marks));
+        Assert.True((await Finish(shop)).Finished);
+        Assert.False((await Finish(shop)).Finished);
+        Assert.Equal(1, shop.Scalar(marks));
+    }
+
+    [Theory]
+    [InlineData(9, true, true)]
+    [InlineData(10, true, true)]
+    [InlineData(0, true, false)]
+    [InlineData(8, true, false)]
+    [InlineData(11, true, false)]
+    [InlineData(9, false, false)]
+    public async Task Piece_acceptance_and_hand_in_require_the_declared_character_and_prerequisites(
+        int job, bool prerequisite, bool eligible)
+    {
+        var rules = new Rules();
+        rules.Quest = rules.Quest with
+        {
+            GrantsQuestPiece = true, Grade = QuestGrade.Side, ItemRewards = QuestItemRewardDefinition.Empty,
+            TargetCharacterRestriction = new([QuestJobRequirement.DemonicSwordman, QuestJobRequirement.CreatorMage]),
+            CompletedQuestPrerequisiteGroups = [[99]], InitialTrigger = 0,
+        };
+        using var shop = Shop(services => services.AddSingleton<IQuestContentRuleService>(rules));
+        shop.Sql($"UPDATE characters SET job={job} WHERE character_id=1");
+        if (prerequisite) shop.Sql("INSERT INTO character_invisible_flags VALUES(1,99,1)");
+        var commands = new QuestTestCommands(shop);
+        var accepted = await commands.SendAsync(new QuestAcceptTestInput(new(1), new(1), 2001));
+        Assert.Equal(eligible, accepted.Accepted);
+        if (!eligible) Carry(shop); // A stale carried row cannot override the current requirements.
+        Assert.Equal(eligible, (await Finish(shop)).Finished);
+        Assert.Equal(eligible ? 1 : 0, shop.Scalar("SELECT COUNT(*) FROM character_invisible_flags WHERE slot_index=2001"));
+    }
+
+    [Fact]
     public async Task Rolling_back_completion_restores_shared_materials_carried_materials_and_quest()
     {
         await TestGameplay.RunAsync(async () =>

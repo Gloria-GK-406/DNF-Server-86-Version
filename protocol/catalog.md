@@ -2765,6 +2765,7 @@ seq 只在真正发送时递增（第五次会话少发一帧，其后每个 seq
 | `0x00` NOTI | `0x01BC` | `StreetAssaultInvitationMessage` | 隔离候选，B 邀请窗 | [0x01BC](game/server-to-client/NOTI-0x01BC.md) |
 | `0x00` NOTI | `0x01BD` | `StreetAssaultWaitingMessage` | 隔离候选，A 等待窗 | [0x01BD](game/server-to-client/NOTI-0x01BD.md) |
 | `0x00` NOTI | `0x01C0` | `DarkKnightComboStateMessage` | 仅证明 encoder 可产生该 identity | [0x01C0](game/server-to-client/NOTI-0x01C0.md) |
+| `0x00` NOTI | `0x01C1` | `QuestPieceCountMessage` 本人时空碎片总数 | A21 静态读取与自动测试，待实机 | [0x01C1](game/server-to-client/NOTI-0x01C1.md) |
 | `0x00` NOTI | `0x01C4` | `SeriaDecorationStage` | 仅证明 encoder 可产生该 identity | [0x01C4](game/server-to-client/NOTI-0x01C4.md) |
 | `0x00` NOTI | `0x01C7` | `HotkeyStateMessage`、`LoginHotkeyStateMessage` | 仅证明 encoder 可产生该 identity | [0x01C7](game/server-to-client/NOTI-0x01C7.md) |
 | `0x00` NOTI | `0x01EB` | `FatigueAccelerationStateMessage` | 仅证明 encoder 可产生该 identity | [0x01EB](game/server-to-client/NOTI-0x01EB.md) |

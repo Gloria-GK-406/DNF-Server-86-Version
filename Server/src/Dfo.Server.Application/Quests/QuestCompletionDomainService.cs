@@ -39,8 +39,8 @@ internal sealed class QuestCompletionDomainService(ICharacterDomainService chara
         if (RoundTableQuestPolicy.Owns(definition)
             && (!roundTable.AtQuestNpc(id, quest) || !await roundTable.IsOpenAsync(ct).ConfigureAwait(false)))
             return Refuse();
-        if (QuestAvailabilityRuleService.MayBeExpertJobQuest(definition)
-            && await availability.IsExpertJobQuestAsync(definition, ct).ConfigureAwait(false)
+        if ((definition.GrantsQuestPiece || QuestAvailabilityRuleService.MayBeExpertJobQuest(definition)
+            && await availability.IsExpertJobQuestAsync(definition, ct).ConfigureAwait(false))
             && !await availability.MeetsRequirementsAsync(definition,
                 await questFacts.SubjectAsync(account, id, ct).ConfigureAwait(false), ct).ConfigureAwait(false))
             return Refuse();
@@ -99,7 +99,7 @@ internal sealed class QuestCompletionDomainService(ICharacterDomainService chara
                     declared.Effects<ExperienceBenefit>().ToImmutableArray()),
             };
         }
-        var plan = await rules.CompleteAsync(quest, reward.Plan, facts, rewards, inventory.Holdings!, ct).ConfigureAwait(false);
+        var plan = await rules.CompleteAsync(definition, reward.Plan, facts, rewards, inventory.Holdings!, ct).ConfigureAwait(false);
         var profession = reward.Plan.ExpertJob is { } type
             ? new ExpertJobQuestGrant(new(account, id), quest, type) : null;
         return new(true, quest, definition.ObjectiveTypeCode, plan with { Reward = reward.Plan }, plan.Projection)

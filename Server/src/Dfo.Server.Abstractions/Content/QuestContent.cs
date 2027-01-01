@@ -236,6 +236,10 @@ public sealed record QuestDefinition(
     IReadOnlyList<int>? ClearedQuestRequirements = null,
     DungeonClearRequirement? DungeonClearRequirement = null)
 {
+    /// <summary>One registered side-story fragment, granted once by the persistent clear mark.</summary>
+    public bool GrantsQuestPiece { get; init; }
+    public bool GrantsPermanentAttributes => HasSpecialRewardStatus || GrantsQuestPiece;
+
     /// <summary>A quest offered regardless of grow type.</summary>
     public int? ObjectiveSubType { get; init; }
     /// <summary>

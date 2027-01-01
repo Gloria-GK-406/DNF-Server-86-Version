@@ -60,6 +60,30 @@ internal static class ContentArchive
 public sealed class PvfQuestDefinitionSourceTests
 {
     [SkippableFact]
+    public async Task Side_story_pieces_match_the_quest_piece_catalogue()
+    {
+        Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);
+        using var provider = ContentArchive.CreateProvider();
+        var source = new PvfQuestDefinitionSource(provider, Microsoft.Extensions.Logging.Abstractions.NullLogger<PvfQuestDefinitionSource>.Instance);
+        var all = await source.GetAllAsync(default);
+        Assert.Equal(new[] { 3044, 4465 }.Concat(Enumerable.Range(4477, 13)),
+            all.Where(q => q.GrantsQuestPiece).Select(q => q.QuestId).Order());
+        Assert.All(all.Where(q => q.GrantsQuestPiece), q =>
+            Assert.Equal([QuestJobRequirement.DemonicSwordman, QuestJobRequirement.CreatorMage],
+                q.TargetCharacterRestriction?.JobFamilies));
+    }
+
+    [Trait("Category", "Unit")]
+    [Theory]
+    [InlineData(new int[] { 1 })]
+    [InlineData(new int[] { 0, 31 })]
+    [InlineData(new int[] { 1, 0 })]
+    [InlineData(new int[] { 1, 31, 2, 31 })]
+    [InlineData(new int[] { 1, 31, 1, 45 })]
+    public void Invalid_piece_mappings_cannot_inflate_progress(int[] pairs) =>
+        Assert.Throws<InvalidDataException>(() => PvfQuestDefinitionSource.ProjectPieceQuestIds(pairs));
+
+    [SkippableFact]
     public async Task Restored_ancient_random_dailies_carry_their_Pvf_group()
     {
         Skip.IfNot(ContentArchive.Available, ContentArchive.SkipReason);

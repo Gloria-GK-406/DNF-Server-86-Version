@@ -137,6 +137,21 @@ public sealed class QuestClearCouponDomainServiceTests
     }
 
     [Fact]
+    public async Task An_authorized_clearance_refreshes_permanent_attributes_for_piece_quests()
+    {
+        await TestGameplay.RunAsync(async () =>
+        {
+            var rules = new OrdinaryQuestEffectTests.Rules();
+            rules.Quest = rules.Quest with { GrantsQuestPiece = true, Grade = QuestGrade.Side };
+            await using var f = Fixture(selected: [2001, 2001], content: rules);
+            await f.SeedAsync();
+            var result = await Use(f);
+            Assert.True(result.PermanentAttributesChanged);
+            Assert.Equal(1, f.Scalar("SELECT COUNT(*) FROM character_invisible_flags WHERE character_id=71 AND slot_index=2001"));
+        });
+    }
+
+    [Fact]
     public async Task Another_item_does_not_change_quest_state_or_consume()
     {
         await TestGameplay.RunAsync(async () =>

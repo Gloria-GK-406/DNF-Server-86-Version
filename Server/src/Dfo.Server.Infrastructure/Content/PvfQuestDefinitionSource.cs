@@ -205,6 +205,8 @@ internal sealed class PvfQuestDefinitionSource : IQuestDefinitionSource, Dfo.Ser
     {
         var tags = new QuestTags(archive);
         var dailyRandomGroups = ReadDailyRandomGroups(archive);
+        var pieceIds = ReadPieceQuestIds(archive);
+        var piece = PvfField.Int32("[quest piece]", optional: true);
         const string storyBookPath = "n_quest/storybookquest.lst";
         var sequence = PvfField.Int32List("[sequence]");
         var chapterIds = PvfDocument.TryOpen(archive, storyBookPath)?.Sections
@@ -229,8 +231,11 @@ internal sealed class PvfQuestDefinitionSource : IQuestDefinitionSource, Dfo.Ser
                 var storyChapter = chapterIds.Contains(questId)
                     && PvfDocument.Open(archive, $"{QuestDirectory}/{relativePath}").AtRoot()
                         .TryRead(accountQuest, out var shared) && shared == 1;
+                var grantsPiece = pieceIds.Contains(questId)
+                    && PvfDocument.Open(archive, $"{QuestDirectory}/{relativePath}").AtRoot()
+                        .TryRead(piece, out var flag) && flag == 1;
                 rawOrdered.Add(raw with { Definition = raw.Definition with
-                    { StoryStageLevel = stage, IsStoryBookChapter = storyChapter } });
+                    { StoryStageLevel = stage, IsStoryBookChapter = storyChapter, GrantsQuestPiece = grantsPiece } });
             }
             catch (InvalidDataException error)
             {
@@ -274,6 +279,32 @@ internal sealed class PvfQuestDefinitionSource : IQuestDefinitionSource, Dfo.Ser
             throw new InvalidOperationException($"{ListPath} yielded no valid quest definitions.");
 
         return new Catalog(ordered, byId, ReadTrainingAvailability(archive, tags));
+    }
+
+    private static HashSet<int> ReadPieceQuestIds(PvfArchive archive)
+    {
+        const string path = "etc/questpiece.etc";
+        if (PvfDocument.TryOpen(archive, path) is not { } document)
+            return [];
+        var list = PvfField.Int32List("[piece quest list]");
+        return ProjectPieceQuestIds(document.AtRoot().Read(list));
+    }
+
+    internal static HashSet<int> ProjectPieceQuestIds(IReadOnlyList<int> pairs)
+    {
+        if (pairs.Count % 2 != 0)
+            throw new InvalidDataException("etc/questpiece.etc: expected pairs of piece number and quest id.");
+        var numbers = new HashSet<int>();
+        var ids = new HashSet<int>();
+        for (var index = 0; index < pairs.Count; index += 2)
+        {
+            var number = pairs[index];
+            var id = pairs[index + 1];
+            if (number is < 1 or > byte.MaxValue || id is < MinimumClientQuestId or > MaximumClientQuestId
+                || !numbers.Add(number) || !ids.Add(id))
+                throw new InvalidDataException($"etc/questpiece.etc: invalid or duplicate piece {number}, quest {id}.");
+        }
+        return ids;
     }
 
     private static Dictionary<int, int> ReadDailyRandomGroups(PvfArchive archive)

@@ -795,8 +795,8 @@ internal static partial class StateSynchronizationPayloadCodec
         (4128, 1), (4123, 3),
     ];
 
-    /// <summary>Three state bytes, an empty account-entry count, and the quest-piece byte.</summary>
-    private static readonly byte[] SubtypeOneBeforeRewardQuests = [0x02, 0x00, 0x05, 0x00, 0x6F];
+    /// <summary>Three state bytes and an empty account-entry count.</summary>
+    private static readonly byte[] SubtypeOneBeforeQuestPieces = [0x02, 0x00, 0x05, 0x00];
 
     /// <summary>And what it writes after the manage point, to the end of the frame.</summary>
     private static readonly byte[] SubtypeOneAfterDimensionRest =
@@ -834,7 +834,8 @@ internal static partial class StateSynchronizationPayloadCodec
             writer.Write(value2);
         }
 
-        writer.Write(SubtypeOneBeforeRewardQuests);
+        writer.Write(SubtypeOneBeforeQuestPieces);
+        writer.Write(extras.QuestPieceCount);
         writer.Write(checked((uint)extras.SpecialRewardQuestIds.Count));
         foreach (var questId in extras.SpecialRewardQuestIds)
             writer.Write(checked((uint)questId));
