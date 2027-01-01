@@ -715,26 +715,24 @@ public sealed class SelectCharacterPayloadCodecTests
     }
 
     [Fact]
-    public void SelectCharacterPayload_Subtype1EndsWithTheA21DimensionRollAndItsConstantRuns()
+    [Trait("Category", "Unit")]
+    public void SelectCharacterPayload_Subtype1SendsNoPiecesBeforeTheFirstPieceQuest()
     {
         var result = SelectCharacterPayloadTestData.CreateComplete();
 
         var body = EncodeSelectedStateBody(result, 0x0002, 1);
 
-        // The reference capture has twenty-six dimension keys and an empty reward quest list.
-        //
-        // The values below are not a re-recording of whatever the encoder now produces: every byte
-        // is read off the reference session's own subtype 1, whose last 187 bytes this reproduces
-        // exactly. See patterns/data/traces/a21-entry-batch-diff-20260825.md.
+        // The reference session fixes the placement of the 26 dimensions and reward count.
+        // In between, the byte read by A21 at RVA 0x00FE65FC is this character's progress.
         var tail = body[^187..];
         Assert.Equal(26, tail[0]);
         Assert.Equal(11006u, BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(1, 4)));
         Assert.Equal(3, tail[6]);
         Assert.Equal(4123u, BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(1 + (25 * 6), 4)));
         Assert.Equal(3, tail[1 + (25 * 6) + 5]);
-        Assert.Equal(
-            new byte[] { 0x02, 0x00, 0x05, 0x00, 0x6F, 0x00, 0x00, 0x00, 0x00 },
-            tail[157..166]);
+        Assert.Equal(new byte[] { 0x02, 0x00, 0x05, 0x00 }, tail[157..161]);
+        Assert.Equal(0, tail[161]);
+        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(162, 4)));
         Assert.Equal(8, tail[166]);                                  // manage level, from the domain
         Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(167, 4)));
         Assert.Equal(
@@ -742,8 +740,11 @@ public sealed class SelectCharacterPayloadCodecTests
             tail[171..187]);
     }
 
-    [Fact]
-    public async Task SelectCharacterPayload_Subtype1EncodesPermanentQuestRewardsFromSqlite()
+    [Theory]
+    [InlineData(9, 2)]
+    [InlineData(10, 2)]
+    [InlineData(0, 0)]
+    public async Task SelectCharacterPayload_Subtype1EncodesPermanentQuestRewardsFromSqlite(byte job, byte pieces)
     {
         var path = Path.Combine(Path.GetTempPath(), $"dfo-row9-{Guid.NewGuid():N}.db");
         try
@@ -755,7 +756,7 @@ public sealed class SelectCharacterPayloadCodecTests
                 await using var command = connection.CreateCommand();
                 command.CommandText = """
                     INSERT INTO characters(character_id,account_id,name,job,level)
-                    VALUES(22,12,'row9',1,60);
+                    VALUES(22,12,'row9',$job,60);
                     INSERT INTO character_condition(character_id,pc_room_state) VALUES(22,0);
                     INSERT INTO character_stats(character_id) VALUES(22);
                     INSERT INTO character_pvp_record(character_id) VALUES(22); INSERT INTO character_pvp_skill_state(character_id) VALUES(22);
@@ -763,7 +764,7 @@ public sealed class SelectCharacterPayloadCodecTests
                     INSERT INTO character_expert_job(character_id) VALUES(22);
                     INSERT INTO character_skill_builds VALUES(22,0,1),(22,1,1);
                     INSERT INTO character_invisible_flags(character_id,slot_index,flag_value)
-                    VALUES(22,13502,1);
+                    VALUES(22,13502,1),(22,31,1),(22,45,2),(22,54,0),(22,77,1);
                     -- Two collect-box rows because the entry batch sends two box frames. The
                     -- boxes a character has now come from its stored progress rather than from a
                     -- hard-coded pair, so a fixture that omits them describes a character the
@@ -771,6 +772,7 @@ public sealed class SelectCharacterPayloadCodecTests
                     INSERT INTO character_collectbox_slots(character_id,box_index,slot_index,item_id)
                     VALUES(22,1,0,10007322),(22,2,0,10007322);
                     """;
+                command.Parameters.AddWithValue("$job", job);
                 await command.ExecuteNonQueryAsync();
             }
 
@@ -832,6 +834,7 @@ public sealed class SelectCharacterPayloadCodecTests
             }};
             var baseline = EncodeSelectedStateBody(withoutReward, 0x0002, 1);
             var rewardCountOffset = baseline.Length - 25;
+            Assert.Equal(pieces, body[rewardCountOffset - 1]);
             Assert.Equal(baseline.Length + sizeof(uint), body.Length);
             Assert.Equal(baseline[..rewardCountOffset], body[..rewardCountOffset]);
             Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(rewardCountOffset)));
@@ -869,10 +872,11 @@ public sealed class SelectCharacterPayloadCodecTests
             ValueTask.FromResult<IReadOnlyList<QuestDefinition>>([]);
 
         public ValueTask<QuestDefinition?> GetAsync(int questId, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(questId == specialQuestId
+            ValueTask.FromResult(questId == specialQuestId || questId is 31 or 45 or 54
                 ? new QuestDefinition(
-                    questId, "special", null, null, null, null, null, null, [], "", "",
-                    null, null, null, null, null, null, null, [], [], [], [], true)
+                    questId, "entry reward", null, null, null, null, null, null, [], "", "",
+                    null, null, null, null, null, null, null, [], [], [], [], questId == specialQuestId)
+                    { GrantsQuestPiece = questId != specialQuestId }
                 : null);
 
         public ValueTask<IReadOnlyList<TrainingQuestAvailability>> GetTrainingAvailabilityAsync(

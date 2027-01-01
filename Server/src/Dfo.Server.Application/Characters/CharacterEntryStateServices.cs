@@ -332,12 +332,16 @@ internal sealed class CharacterEntryStateDomainService(
             DerivedStats = CharacterBaseStatProjection.Apply(storedProfile.DerivedStats, stats),
         });
         var specialRewardQuestIds = new List<int>();
+        byte questPieces = 0;
         foreach (var clearFlag in clearFlags.Where(value => value.Value != 0))
         {
             var definition = await questDefinitions.FindAsync(clearFlag.SlotIndex, cancellationToken)
                 .ConfigureAwait(false);
             if (definition?.HasSpecialRewardStatus == true)
                 specialRewardQuestIds.Add(clearFlag.SlotIndex);
+            // Each character has at most one clear mark per quest. Its value is not a quantity.
+            if (storedProfile.Job is 9 or 10 && definition?.GrantsQuestPiece == true)
+                questPieces = checked((byte)(questPieces + 1));
         }
         var membership = await guilds.FindMembershipAsync(characterId, cancellationToken).ConfigureAwait(false);
         var publicState = profile.Public with
@@ -353,6 +357,7 @@ internal sealed class CharacterEntryStateDomainService(
             Extras = profile.Public.Extras with
             {
                 SpecialRewardQuestIds = specialRewardQuestIds,
+                QuestPieceCount = questPieces,
             },
         };
         var appearance = await clientSettings.ReadAppearanceAsync(accountId, checked((byte)publicState.VisibilityBits), cancellationToken).ConfigureAwait(false);

@@ -88,6 +88,7 @@ public sealed class GameFinishQuestCommandHandler(
             ?? throw new InvalidOperationException("Quest completion requires its exact selected request.");
         if (request.Recipient.Session != session)
             throw new InvalidOperationException("Quest completion changed its selected actor.");
+        var previousPieces = result.CharacterEntry.Public.Extras.QuestPieceCount;
         var input = new QuestCompletionInput(session.AccountId, session.CharacterId, message.QuestId,
             message.RewardSelection, message.CompletionCount,
             checked((uint)clock.GetUtcNow().ToUnixTimeSeconds()), session) { CouponSlot = message.CouponSlot };
@@ -302,6 +303,11 @@ public sealed class GameFinishQuestCommandHandler(
                 .SingleOrDefault(container => container.ContainerType == InventoryContainerType.Equipment)?.Items ?? [];
             frames.Add(new ExtendedUserStateMessage(result.Character, result.CharacterEntry.Public,
                 result.CharacterEntry.Skills, equipment, clock.GetUtcNow()));
+        }
+        else if (result.CharacterEntry.Public.Extras.QuestPieceCount != previousPieces)
+        {
+            // Career and slot refreshes above already carry the absolute value in USERINFO 1.
+            frames.Add(new QuestPieceCountMessage(result.CharacterEntry.Public.Extras.QuestPieceCount));
         }
 
         frames.Add(new AvailableQuestListMessage(

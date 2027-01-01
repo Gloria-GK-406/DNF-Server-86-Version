@@ -18,8 +18,7 @@ public sealed class AdventureGroupWireTests
     private static readonly AdventureGroupStanding Standing = new(3, 21570);
 
     /// <summary>
-    /// USERINFO subtype 1 ends with a 9-byte constant, the level u8, the points i32 and a 16-byte
-    /// constant.
+    /// USERINFO subtype 1 places the adventure group after the quest pieces and permanent rewards.
     /// </summary>
     [Fact]
     public void Userinfo_one_tail_carries_the_level_and_points()
@@ -27,7 +26,7 @@ public sealed class AdventureGroupWireTests
         var source = SelectCharacter.SelectCharacterPayloadTestData.CreateComplete();
         var publicState = source.CharacterEntry.Public with
         {
-            Extras = source.CharacterEntry.Public.Extras with { AdventureGroup = Standing },
+            Extras = source.CharacterEntry.Public.Extras with { AdventureGroup = Standing, QuestPieceCount = 7 },
         };
 
         var body = StateSynchronizationPayloadCodec.EncodeExtendedUserState(source.Character,
@@ -35,7 +34,7 @@ public sealed class AdventureGroupWireTests
 
         Assert.Equal(3, body[^21]);
         Assert.Equal(21570, BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(body.Length - 20)));
-        Assert.Equal(0x6F, body[^26]); // last non-zero byte of the constant run before the level
+        Assert.Equal(7, body[^26]);
         Assert.Equal(1, body[^10]);    // the 0x01 inside the constant run after the points
     }
 

@@ -94,6 +94,12 @@ internal sealed record AvailableQuestListMessage(
         StateSynchronizationPayloadCodec.EncodeAvailableQuests(CharacterLevel, AvailableQuests);
 }
 
+internal sealed record QuestPieceCountMessage(byte Count) : GameStateSynchronizationMessage, IGameNotiMessage
+{
+    internal override ushort Type => 0x01C1;
+    internal override byte[] EncodeBody() => [Count];
+}
+
 internal sealed record QuestVisibilityMessage(byte[] Flags) : GameStateSynchronizationMessage, IGameNotiMessage
 {
     internal override ushort Type => 0x0164;
@@ -599,6 +605,7 @@ internal static class StateSynchronizationEncoderRegistration
         AddNoti<DarkKnightComboStateMessage>(services);
         AddNoti<AvailableQuestListMessage>(services);
         AddNoti<QuestVisibilityMessage>(services);
+        AddNoti<QuestPieceCountMessage>(services);
         AddNoti<DailyChallengeStateMessage>(services);
         AddNoti<DailyChallengeClearMessage>(services);
         AddNoti<AccountGameOptionsMessage>(services);

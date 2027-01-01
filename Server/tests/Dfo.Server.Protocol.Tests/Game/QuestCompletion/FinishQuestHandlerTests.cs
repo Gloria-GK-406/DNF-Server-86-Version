@@ -157,6 +157,32 @@ public sealed class FinishQuestHandlerTests
     }
 
     [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Hand_in_reports_the_new_absolute_quest_piece_count_once_after_the_ack()
+    {
+        var ledger = new SkillPointLedger();
+        var entry = ExperienceFrameEntry.At(StartingLevel, StartingExperience);
+        SelectCharacterResult Having(byte count) => entry with
+        {
+            CharacterEntry = entry.CharacterEntry with
+            {
+                Public = entry.CharacterEntry.Public with
+                {
+                    Extras = entry.CharacterEntry.Public.Extras with { QuestPieceCount = count },
+                },
+            },
+        };
+        var sent = await Finish(ledger, new FixedCompletion(ledger), views: new ChangedView(Having(6), Having(7)));
+        Assert.True(Assert.IsType<FinishQuestAcknowledgement>(sent[0]).Finished);
+        var update = Assert.Single(sent.OfType<QuestPieceCountMessage>());
+        Assert.Equal(0x01C1, update.Type);
+        Assert.Equal(new byte[] { 7 }, update.EncodeBody());
+
+        var unchanged = await Finish(ledger, new FixedCompletion(ledger), views: new ChangedView(Having(7), Having(7)));
+        Assert.Empty(unchanged.OfType<QuestPieceCountMessage>());
+    }
+
+    [Fact]
     public async Task TheWireSelectionAndCompletionCountEnterTheCommand()
     {
         var ledger = new SkillPointLedger();

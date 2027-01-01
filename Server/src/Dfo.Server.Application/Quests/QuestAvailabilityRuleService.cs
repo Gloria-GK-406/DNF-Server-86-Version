@@ -30,13 +30,7 @@ internal sealed class QuestAvailabilityRuleService(IQuestContentRuleService ques
                 subject.EquippedCreatureItemId,
                 cancellationToken).ConfigureAwait(false)
             : null;
-        // A21 quest offers distinguish Dark Knight and Creator from the shared equipment families.
-        var requirement = subject.Job switch
-        {
-            9 => QuestJobRequirement.DemonicSwordman,
-            10 => QuestJobRequirement.CreatorMage,
-            _ => CharacterJobFamilies.Resolve(subject.Job),
-        };
+        var requirement = QuestJob(subject.Job);
         var offerable = new List<OfferableQuestState>();
         var eligibleDailies = new List<QuestDefinition>();
         var carriedDailies = new List<QuestDefinition>();
@@ -148,13 +142,21 @@ internal sealed class QuestAvailabilityRuleService(IQuestContentRuleService ques
     private static OfferableQuestState Offer(QuestDefinition quest) =>
         new(quest.QuestId, quest.Name, quest.GrowTypeRequirement ?? QuestDefinition.AnyGrowType);
 
+    // Quest targets distinguish the two side-story jobs from the shared equipment families.
+    private static QuestJobRequirement QuestJob(byte job) => job switch
+    {
+        9 => QuestJobRequirement.DemonicSwordman,
+        10 => QuestJobRequirement.CreatorMage,
+        _ => CharacterJobFamilies.Resolve(job),
+    };
+
     public async ValueTask<bool> MeetsRequirementsAsync(QuestDefinition quest,
         WorldContentSubject subject, CancellationToken cancellationToken)
     {
         var training = await quests.TrainingAvailabilityAsync(cancellationToken).ConfigureAwait(false);
         var creature = subject.EquippedCreatureItemId > 0
             ? await creatures.FindByEquipmentAsync(subject.EquippedCreatureItemId, cancellationToken).ConfigureAwait(false) : null;
-        return await MeetsRequirementsAsync(quest, subject, CharacterJobFamilies.Resolve(subject.Job), training,
+        return await MeetsRequirementsAsync(quest, subject, QuestJob(subject.Job), training,
             creature, cancellationToken).ConfigureAwait(false);
     }
 
